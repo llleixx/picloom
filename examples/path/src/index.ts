@@ -1,21 +1,16 @@
-import { PluginError, type Definition } from "@picloom/plugin-sdk";
+import { definePlugin, PluginError } from "@picloom/plugin-sdk";
 
-export default {
+export default definePlugin({
   id: "example.date-path",
-
-  kind: "path",
   version: "1.0.0",
-  apiVersion: 1,
-  // #region implementation
+  kind: "path",
   defaultLocale: "en-US",
-  nameKey: "package.name",
   messages: {
     "en-US": {
       "package.name": "Example date path",
     },
     "zh-CN": { "package.name": "日期路径示例" },
   },
-
   configSchemaVersion: 1,
   async createInstance() {
     return {
@@ -34,5 +29,4 @@ export default {
       },
     };
   },
-  // #endregion implementation
-} satisfies Definition<"path">;
+});

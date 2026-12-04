@@ -1,11 +1,8 @@
-import { scanScope, decodeCursor, encodeCursor } from "../shared/enumeration";
 import { readDirectory, type DirectoryEntry } from "./enumeration";
-import { logicalKey as storageKey, retainStream } from "@picloom/plugin-sdk";
-import {
-  PluginError,
-  type Definition,
-  type Locator,
-} from "@picloom/plugin-sdk";
+import { definePlugin, PluginError, type Locator } from "@picloom/plugin-sdk";
+import { logicalKey as storageKey, retainStream } from "@picloom/plugin-sdk/fs";
+import { timeoutSignal } from "@picloom/plugin-sdk/http";
+import { decodeCursor, encodeCursor, scanScope } from "@picloom/plugin-sdk/scan";
 
 function endpoint(value: string) {
   const url = new URL(value);
@@ -33,7 +30,9 @@ function validKey(value: string) {
   try {
     return storageKey(value);
   } catch {
-    throw new PluginError("INVALID_INPUT", "Invalid WebDAV object path", false);
+    throw new PluginError("INVALID_INPUT", "Invalid WebDAV object path", {
+      retryable: false,
+    });
   }
 }
 
@@ -51,15 +50,19 @@ function failure(operation: string, status: number) {
           ? "RESOURCE_LIMIT"
           : "SERVICE",
     "WebDAV " + operation + " failed (HTTP " + status + ")",
-    [408, 409, 423, 425, 429].includes(status) ||
-      (status >= 500 && status !== 507),
+    {
+      retryable:
+        [408, 409, 423, 425, 429].includes(status) ||
+        (status >= 500 && status !== 507),
+    },
   );
 }
 
-export const webdavStorage: Definition<"storage"> = {
+export const webdavStorage = definePlugin({
+  id: "builtin.webdav",
+  version: "1.0.0",
+  kind: "storage",
   defaultLocale: "en-US",
-  nameKey: "package.name",
-  descriptionKey: "package.description",
   messages: {
     "en-US": {
       "package.name": "WebDAV Storage",
@@ -88,14 +91,7 @@ export const webdavStorage: Definition<"storage"> = {
       "settings.password.label": "密码或应用密码",
     },
   },
-
-  id: "builtin.webdav",
-
-  kind: "storage",
-  version: "1.0.0",
-  apiVersion: 1,
   configSchemaVersion: 1,
-
   configSchema: {
     type: "object",
     properties: {
@@ -105,7 +101,6 @@ export const webdavStorage: Definition<"storage"> = {
           descriptionKey: "settings.endpoint.description",
         },
         type: "string",
-
         format: "uri",
         "x-immutable": true,
       },
@@ -115,14 +110,12 @@ export const webdavStorage: Definition<"storage"> = {
           descriptionKey: "settings.keyPrefix.description",
         },
         type: "string",
-
         default: "",
         "x-immutable": true,
       },
       timeoutMs: {
         "x-ui": { labelKey: "settings.timeoutMs.label", advanced: true },
         type: "integer",
-
         minimum: 100,
         maximum: 120000,
         default: 30000,
@@ -130,7 +123,6 @@ export const webdavStorage: Definition<"storage"> = {
       username: {
         "x-ui": { labelKey: "settings.username.label" },
         type: "string",
-
         minLength: 1,
         pattern: "^[^:\\u0000-\\u001f\\u007f]+$",
         "x-sensitive": true,
@@ -138,7 +130,6 @@ export const webdavStorage: Definition<"storage"> = {
       password: {
         "x-ui": { labelKey: "settings.password.label" },
         type: "string",
-
         minLength: 1,
         pattern: "^[^\\u0000-\\u001f\\u007f]+$",
         "x-sensitive": true,
@@ -163,12 +154,12 @@ export const webdavStorage: Definition<"storage"> = {
   },
   async createInstance({ config, services }) {
     const signalFor = (signal: AbortSignal) =>
-      AbortSignal.any([signal, AbortSignal.timeout(Number(config.timeoutMs))]);
+      timeoutSignal(signal, Number(config.timeoutMs));
     const base = endpoint(String(config.endpoint));
     const prefix = config.keyPrefix
       ? validKey(String(config.keyPrefix)) + "/"
       : "";
-    const secrets = (await services.readSecrets()).value;
+    const secrets = await services.readSecrets();
     const authorization =
       "Basic " +
       Buffer.from(
@@ -179,7 +170,9 @@ export const webdavStorage: Definition<"storage"> = {
       if (locator === null) return validKey(logical);
       if (typeof locator === "object" && typeof locator.key === "string")
         return validKey(locator.key);
-      throw new PluginError("INVALID_INPUT", "Invalid WebDAV locator", false);
+      throw new PluginError("INVALID_INPUT", "Invalid WebDAV locator", {
+        retryable: false,
+      });
     };
     const objectUrl = (path: string) =>
       new URL(
@@ -204,16 +197,13 @@ export const webdavStorage: Definition<"storage"> = {
           body,
           signal,
           redirect: "manual",
-          // Required by runtimes that enforce streaming request bodies.
           duplex: "half",
         };
         return await fetch(url, init);
       } catch {
-        throw new PluginError(
-          "NETWORK",
-          "WebDAV " + method + " request failed",
-          true,
-        );
+        throw new PluginError("NETWORK", "WebDAV " + method + " request failed", {
+          retryable: true,
+        });
       }
     };
     const ensureParents = async (path: string, signal: AbortSignal) => {
@@ -227,8 +217,6 @@ export const webdavStorage: Definition<"storage"> = {
         const response = await request(url, "MKCOL", signal);
         const status = response.status;
         await discard(response);
-        // RFC 4918: 405 means the resource already exists, possibly a file.
-        // Do not claim it is a collection; the subsequent child request must succeed.
         if (![200, 201, 204, 405].includes(status))
           throw failure("MKCOL", status);
       }
@@ -347,7 +335,7 @@ export const webdavStorage: Definition<"storage"> = {
           throw new PluginError(
             "INVALID_INPUT",
             "WebDAV PUT requires a known file size",
-            false,
+            { retryable: false },
           );
         const path = validKey(logical);
         await ensureParents(path, signal);
@@ -398,17 +386,15 @@ export const webdavStorage: Definition<"storage"> = {
           const status = response.status;
           await discard(response);
           if (status === 412)
-            throw new PluginError(
-              "CONFLICT",
-              "WebDAV object already exists",
-              false,
-            );
+            throw new PluginError("CONFLICT", "WebDAV object already exists", {
+              retryable: false,
+            });
           if (![200, 201, 204].includes(status)) throw failure("PUT", status);
           if (!complete)
             throw new PluginError(
               "INVALID_DATA",
               "WebDAV server accepted an incomplete request",
-              false,
+              { retryable: false },
             );
           return { locator: { key: path } };
         } finally {
@@ -429,26 +415,14 @@ export const webdavStorage: Definition<"storage"> = {
           const status = response.status;
           await discard(response);
           if (status === 404)
-            throw new PluginError(
-              "NOT_FOUND",
-              "WebDAV object not found",
-              false,
-            );
+            throw new PluginError("NOT_FOUND", "WebDAV object not found", {
+              retryable: false,
+            });
           throw failure("GET", status);
         }
-        const length = response.headers.get("content-length");
-        const size =
-          length !== null && /^\d+$/.test(length) ? Number(length) : NaN;
         return {
           type: "stream",
           stream: retainStream(response.body, () => {}, signal),
-          mimeType: response.headers.get("content-type") ?? undefined,
-          byteSize:
-            Number.isSafeInteger(size) &&
-            (!response.headers.get("content-encoding") ||
-              response.headers.get("content-encoding") === "identity")
-              ? size
-              : undefined,
         };
       },
       async delete({ storageKey: logical, locator }, ctx) {
@@ -466,9 +440,8 @@ export const webdavStorage: Definition<"storage"> = {
         );
         const status = response.status;
         await discard(response);
-        // 202 is asynchronous and 207 may contain failures; neither proves deletion.
         if (![200, 204, 404].includes(status)) throw failure("DELETE", status);
       },
     };
   },
-};
+});

@@ -15,7 +15,6 @@ export function useSite() {
   return {
     settings: query.data,
     pending: query.isPending,
-    homeTitle: computed(() => text("name")),
     name: computed(() => text("name")),
     description: computed(() => text("description")),
     logoUrl: computed(() => query.data.value?.siteLogoUrl ?? ""),

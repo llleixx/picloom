@@ -24,10 +24,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, response, errorText } from "@/lib/api";
 import { locale, t } from "@/lib/i18n";
-import { localizePlugin } from "../../../shared/plugin-localization";
-import { fieldText } from "../../../shared/package-localization";
 import {
+  fieldText,
   initialValue,
+  localizePackage,
   pointer,
   readPointer,
   type FieldHint,
@@ -51,7 +51,7 @@ const query = useQuery({
 const groups = computed(() =>
   (query.data.value ?? [])
     .filter((group) => Object.keys(group.paramsSchema.properties ?? {}).length)
-    .map((group) => localizePlugin(group, locale.value)),
+    .map((group) => localizePackage(group, locale.value)),
 );
 const fields = computed(() => {
   const result = new Map<

@@ -41,10 +41,7 @@ export interface Instance extends Entity {
   config_version: number;
   config_schema_version: number;
   secrets_encrypted: string | null;
-  secrets_version: number;
-  state_json: Config;
-  state_version: number;
-  last_init_error: string | null;
+  init_error_json: import("../../shared/config").InitError | null;
 }
 export interface Group extends Entity {
   name: string;
@@ -313,16 +310,9 @@ export interface Repositories {
   storageUsage(ids: string[]): Promise<Map<string, number>>;
   storageUsedBytes(id: string): Promise<number>;
   saveInstance(value: Instance, expectedVersion?: number): Promise<void>;
-  initError(id: string, error: string | null): Promise<void>;
-  updateSecrets(
+  initError(
     id: string,
-    value: string,
-    expectedVersion: number,
-  ): Promise<void>;
-  updateState(
-    id: string,
-    value: Config,
-    expectedVersion: number,
+    error: import("../../shared/config").InitError | null,
   ): Promise<void>;
   group(id: string): Promise<Group | null>;
   groups(): Promise<Group[]>;

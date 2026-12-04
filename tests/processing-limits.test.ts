@@ -41,9 +41,8 @@ test("upload limits leave historical originals, cached and uncached transforms r
       }
     }
     expect((await f.upload()).status).toBe(413);
-    const schema = await (
-      await f.request("/api/plugins/builtin.sharp/versions/1.0.0")
-    ).json();
+    const plugins = await (await f.request("/api/plugins")).json();
+    const schema = plugins.find((p: any) => p.id === "builtin.sharp").manifest;
     expect(
       schema.stages.upload.configSchema.properties.maxPixels,
     ).toBeUndefined();

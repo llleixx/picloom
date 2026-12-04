@@ -1,12 +1,11 @@
-import type { Definition } from "@picloom/plugin-sdk";
-export const postSaveFixture: Definition<"processor"> = {
+import { definePlugin } from "@picloom/plugin-sdk";
+
+export const postSaveFixture = definePlugin({
   id: "test.post-save",
   version: "1.0.0",
-  apiVersion: 1,
   kind: "processor",
   defaultLocale: "en-US",
-  nameKey: "name",
-  messages: { "en-US": { name: "Test post-save" } },
+  messages: { "en-US": { "package.name": "Test post-save" } },
   stages: {
     post_save: {
       configSchemaVersion: 1,
@@ -24,4 +23,4 @@ export const postSaveFixture: Definition<"processor"> = {
       },
     },
   },
-};
+});

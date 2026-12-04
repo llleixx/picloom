@@ -1,5 +1,6 @@
 import { postSaveFixture } from "./post-save-fixture";
 import type { ParamsSchema } from "@picloom/plugin-sdk";
+import { assertParamsSchema } from "@picloom/package-rules";
 import { test, expect, spyOn } from "bun:test";
 import sharp from "sharp";
 import { fixture } from "./helpers";
@@ -7,7 +8,8 @@ import { requestParameters, parseQuery } from "../src/core/request-params";
 import { cacheKey } from "../src/core/cache";
 import { entity } from "../src/persistence/port";
 import { instance } from "./persistence.contract";
-import { assertParamsSchema } from "../shared/params-schema";
+import { sharpProcessor } from "../src/builtins/processor/sharp";
+
 const plugin = {
   pluginId: "builtin.sharp",
   version: "1.0.0",
@@ -18,14 +20,12 @@ const plugin = {
 test("stage definitions filter support; upload Sharp transforms the stored original", async () => {
   const f = await fixture();
   try {
-    f.app.plugins.register(postSaveFixture, "external");
+    f.app.plugins.register(postSaveFixture, { source: "external" });
     const summaries = await (await f.request("/api/plugins")).json();
     expect(summaries.find((p: any) => p.id === "test.post-save")).toMatchObject(
       { kind: "processor", supportedStages: ["post_save"] },
     );
-    const view = await (
-      await f.request("/api/plugins/builtin.sharp/versions/1.0.0")
-    ).json();
+    const view = summaries.find((p: any) => p.id === "builtin.sharp")!.manifest;
     expect(view.configSchema).toBeUndefined();
     expect(view.stages.upload.configSchema.properties.w.type).toBe("integer");
     expect(view.stages.access.paramsSchema.properties.w.type).toBe("integer");
@@ -265,8 +265,20 @@ test("multipart params override enabled upload settings only; malformed requests
 test("cache configuration is only prepared for cacheable image access", async () => {
   const f = await fixture();
   const config = spyOn(f.app.plugins, "cacheConfiguration");
-  let lease: ReturnType<typeof f.app.plugins.acquire<"access">> | undefined;
   try {
+    f.app.plugins.register(
+      {
+        manifest: {
+          ...sharpProcessor.manifest,
+          id: "test.sharp-uncached",
+          stages: {
+            access: { ...sharpProcessor.manifest.stages.access!, cacheable: false },
+          },
+        },
+        module: { stages: { access: sharpProcessor.module.stages.access! } },
+      },
+      { source: "external" },
+    );
     const chain = await f.app.configuration.savePipeline({
       name: "Upload transform",
       kind: "upload",
@@ -288,8 +300,6 @@ test("cache configuration is only prepared for cacheable image access", async ()
     const access = (await f.app.configuration.pipelines()).find(
       (p) => p.kind === "access",
     )!;
-    lease = f.app.plugins.acquire(access.steps[0]!.key!, "access");
-    expect(config).not.toHaveBeenCalled();
     const read = async (width: number) => {
       const result = await f.request(
         new URL(file.url).pathname + `?w=${width}`,
@@ -300,12 +310,26 @@ test("cache configuration is only prepared for cacheable image access", async ()
     expect((await read(8)).width).toBe(8);
     expect(config).toHaveBeenCalledTimes(1);
     config.mockClear();
-    lease.runtime.cacheable = false;
+    await f.app.configuration.savePipeline(
+      {
+        ...access,
+        expectedVersion: access.configVersion,
+        steps: [
+          {
+            pluginId: "test.sharp-uncached",
+            version: "1.0.0",
+            config: {},
+            enabledParams: ["w"],
+            onNotApplicable: "abort",
+          },
+        ],
+      },
+      access.id,
+    );
     expect((await read(10)).width).toBe(10);
     expect(config).not.toHaveBeenCalled();
   } finally {
     config.mockRestore();
-    await lease?.release();
     await f.close();
   }
 });

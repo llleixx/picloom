@@ -1,17 +1,14 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import type {
   ThemeContext,
   OrganizationItem,
   OrganizationKind,
 } from "@picloom/theme-sdk";
+import { useTheme } from "@picloom/theme-sdk/vue";
 const props = defineProps<{ context: ThemeContext; kind: OrganizationKind }>();
-const ctx = props.context,
-  snapshot = ref(ctx.getSnapshot());
-const stop = ctx.subscribe((value) => {
-  snapshot.value = value;
-});
-onUnmounted(stop);
+const ctx = props.context;
+const { state: snapshot, t } = useTheme(ctx);
 const search = ref(""),
   offset = ref(0),
   items = ref<OrganizationItem[]>([]),
@@ -84,7 +81,7 @@ defineExpose({ selectedItems, toggle });
   <fieldset class="organization-picker" :disabled="busy">
     <legend>
       {{
-        ctx.t(
+        t(
           kind === "tags" ? "organization.tags" : "organization.collections",
         )
       }}
@@ -92,9 +89,9 @@ defineExpose({ selectedItems, toggle });
     <div class="organization-search">
       <input
         v-model="search"
-        :placeholder="ctx.t('organization.search')"
+        :placeholder="t('organization.search')"
         :aria-label="
-          ctx.t(
+          t(
             kind === 'tags' ? 'organization.tags' : 'organization.collections',
           )
         "
@@ -104,7 +101,7 @@ defineExpose({ selectedItems, toggle });
         :disabled="!search.trim() || selected.length >= 100"
         @click="create"
       >
-        {{ ctx.t("organization.create") }}
+        {{ t("organization.create") }}
       </button>
     </div>
     <div class="organization-options">

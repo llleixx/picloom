@@ -1,43 +1,107 @@
-import type { ConfigSchema, ParamsSchema } from "@picloom/plugin-sdk";
-import type { PluginLocalization } from "@picloom/plugin-sdk";
-import type { Json, Config, FieldHint } from "@picloom/plugin-sdk";
-export type { Json, Config, FieldHint } from "@picloom/plugin-sdk";
-export type PluginKind = "path" | "storage" | "processor";
-export interface StageView {
-  configSchemaVersion: number;
-  configSchema: ConfigSchema;
-  paramsSchema?: ParamsSchema;
+import {
+  assetPath,
+  assertSchema,
+  cloneJson,
+  DeclarationError,
+  equalJson,
+  fieldText,
+  formatMessage,
+  initialConfig,
+  initialValue,
+  isCanonicalLocale,
+  localizePackage,
+  messageText,
+  pointer,
+  readPointer,
+  resolveLocalizedValue,
+  sameParameterConstraints,
+  sameParameterDefault,
+  schemaEntries,
+  schemaNodes,
+  schemaOrEmpty,
+  sensitivePaths,
+  themeAssetUrl,
+  writePointer,
+  type Config,
+  type ConfigSchema,
+  type FieldHint,
+  type FieldSchema,
+  type Json,
+  type LocalizedPackage,
+  type MessageCatalog,
+  type PackageLocalization,
+  type ParamsSchema,
+  type PluginKind,
+  type PluginManifest,
+  type Schema,
+  type Stage,
+  type StageManifest,
+  type ThemeManifest,
+} from "@picloom/package-rules";
+import type { PluginErrorCode } from "@picloom/plugin-sdk";
+
+export {
+  assetPath,
+  assertSchema,
+  cloneJson,
+  DeclarationError,
+  equalJson,
+  fieldText,
+  formatMessage,
+  initialConfig,
+  initialValue,
+  isCanonicalLocale,
+  localizePackage,
+  localizePackage as localizePlugin,
+  messageText,
+  pointer,
+  readPointer,
+  resolveLocalizedValue,
+  sameParameterConstraints,
+  sameParameterDefault,
+  schemaEntries,
+  schemaNodes,
+  schemaOrEmpty,
+  sensitivePaths,
+  themeAssetUrl,
+  writePointer,
+  type Config,
+  type ConfigSchema,
+  type FieldHint,
+  type FieldSchema,
+  type Json,
+  type LocalizedPackage,
+  type MessageCatalog,
+  type PackageLocalization,
+  type ParamsSchema,
+  type PluginKind,
+  type PluginManifest,
+  type Schema,
+  type StageManifest,
+  type ThemeManifest,
+};
+
+export type PipelineKind = Stage;
+
+export interface InitError {
+  code: PluginErrorCode;
+  message?: string;
 }
-interface PluginIdentity extends PluginLocalization {
+
+export interface PackageView extends PackageLocalization {
   id: string;
   version: string;
-}
-export type PluginView = PluginIdentity &
-  (
-    | {
-        kind: "path" | "storage";
-        configSchemaVersion: number;
-        configSchema: ConfigSchema;
-      }
-    | {
-        kind: "processor";
-        stages: Partial<Record<PipelineKind, StageView>>;
-        supportedStages: PipelineKind[];
-      }
-  );
-export type PluginSummary = PluginIdentity & {
-  source?: "builtin" | "external";
   kind: PluginKind;
-  supportedStages?: PipelineKind[];
-};
-export interface PackageView extends PluginSummary {
   author?: string;
+  supportedStages?: PipelineKind[];
+  manifest: PluginManifest;
   source: "builtin" | "external";
   status: "loaded" | "failed";
   error: string | null;
   canUninstall: boolean;
   instances: Array<{ id: string; name: string }>;
 }
+
 export interface PluginUsage {
   key: string;
   version: string;
@@ -47,27 +111,44 @@ export interface PluginUsage {
   stage?: PipelineKind;
   stepIndex?: number;
 }
-export interface PackageInspection {
-  id: string;
-  kind: PluginKind;
-  version: string;
+
+export interface ThemeView {
+  manifest: ThemeManifest;
+  config: Config;
+  baseUrl: string;
+  source: "builtin" | "external";
+}
+
+export interface InstalledTheme extends ThemeView {
+  status: "loaded" | "failed";
+  error: string | null;
+  compatible: boolean;
+  active: boolean;
+  canUninstall: boolean;
+}
+
+export interface PackageInspection<M = PluginManifest> {
   ticket: string;
+  manifest: M;
   fileCount: number;
   expandedBytes: number;
 }
+
 export interface SecretEdit {
   action: "preserve" | "replace" | "clear";
   value?: Json;
 }
+
 export interface UpgradeIntent {
   fromVersion: string;
   configVersion: number;
-  secretsVersion: number;
 }
+
 export interface UpgradePreview {
   configuration: PluginConfiguration;
   fields: Array<{ path: string; message: string }>;
 }
+
 export interface PluginConfiguration {
   upgrade?: UpgradeIntent;
   key?: string;
@@ -78,15 +159,18 @@ export interface PluginConfiguration {
   secretPresence?: Record<string, boolean>;
   ready?: boolean;
   error?: string | null;
+  errorCode?: PluginErrorCode | null;
 }
+
 export interface ConfiguredStep extends PluginConfiguration {
   enabledParams?: string[];
   onNotApplicable?: "skip" | "abort";
 }
+
 export type ProfileEditor = Omit<ProfileView, "pathInstanceId"> & {
   path: PluginConfiguration;
 };
-export type PipelineKind = "upload" | "post_save" | "access";
+
 export interface PipelineView {
   id: string;
   name: string;
@@ -95,18 +179,22 @@ export interface PipelineView {
   steps: ConfiguredStep[];
   references: Reference[];
 }
+
 export type PipelineInput = Pick<PipelineView, "name" | "kind" | "steps"> & {
   expectedVersion?: number;
 };
+
 export interface Reference {
   type: string;
   id: string;
   name: string;
 }
+
 export interface InstanceView {
   maxStorageBytes: number | null;
   usedStorageBytes: number;
   canImport: boolean;
+  maxFileBytes?: number;
   replicaCount: number;
   id: string;
   pluginId: string;
@@ -117,13 +205,16 @@ export interface InstanceView {
   configVersion: number;
   ready: boolean;
   error: string | null;
+  errorCode: PluginErrorCode | null;
   secretPresence: Record<string, boolean>;
   references: Reference[];
 }
+
 export interface PipelineStep {
   instanceId: string;
   onNotApplicable?: "skip" | "abort";
 }
+
 export interface GroupView {
   id: string;
   name: string;
@@ -132,6 +223,7 @@ export interface GroupView {
   configVersion: number;
   members: Array<{ instanceId: string; weight: number }>;
 }
+
 export interface ProfileView {
   id: string;
   name: string;
@@ -146,12 +238,15 @@ export interface ProfileView {
   uploadPipelineId: string | null;
   postSavePipelineId: string | null;
 }
+
 export type GroupInput = Omit<GroupView, "id" | "configVersion"> & {
   expectedVersion?: number;
 };
+
 export type ProfileInput = Omit<ProfileView, "id" | "configVersion"> & {
   expectedVersion?: number;
 };
+
 export interface OperationsView {
   replicas: Array<{
     id: string;
@@ -172,19 +267,8 @@ export interface OperationsView {
     pipelineId: string | null;
   }>;
 }
-export {
-  cloneJson,
-  pointer,
-  readPointer,
-  writePointer,
-  sensitivePaths,
-  initialValue,
-  initialConfig,
-  assertSchema,
-  DeclarationError,
-} from "./field-schema";
 
-export interface AccessParameterGroup extends PluginLocalization {
+export interface AccessParameterGroup extends PackageLocalization {
   id: string;
   plugin: { id: string };
   paramsSchema: ParamsSchema;

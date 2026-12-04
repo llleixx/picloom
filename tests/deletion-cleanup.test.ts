@@ -9,7 +9,7 @@ test("list and detail distinguish retrying deletion from failure, and retry only
   let fail = true;
   const f = await fixture({
     beforeDelete: async () => {
-      if (fail) throw new PluginError("ACCESS_DENIED", "Denied", false);
+      if (fail) throw new PluginError("ACCESS_DENIED", "Denied", { retryable: false });
     },
   });
   try {
@@ -43,7 +43,7 @@ test("list and detail distinguish retrying deletion from failure, and retry only
 test("termination requires admin, CSRF, confirmation and deletion failure, removing records while keeping objects", async () => {
   const f = await fixture({
     beforeDelete: async () => {
-      throw new PluginError("ACCESS_DENIED", "Denied", false);
+      throw new PluginError("ACCESS_DENIED", "Denied", { retryable: false });
     },
   });
   try {
@@ -121,7 +121,7 @@ test("termination rejects running deletion while unrelated files continue", asyn
       if (++calls === 1) {
         entered.resolve();
         await release.promise;
-        throw new PluginError("ACCESS_DENIED", "Denied", false);
+        throw new PluginError("ACCESS_DENIED", "Denied", { retryable: false });
       }
     },
   });
@@ -157,7 +157,7 @@ test.each(["delete", "detach", "terminate"] as const)(
     const f = await fixture({
       beforeDelete: async () => {
         if (mode === "terminate")
-          throw new PluginError("ACCESS_DENIED", "Denied", false);
+          throw new PluginError("ACCESS_DENIED", "Denied", { retryable: false });
       },
     });
     try {

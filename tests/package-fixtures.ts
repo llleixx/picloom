@@ -1,5 +1,6 @@
-import { crc32 } from "../src/plugins/archive";
-import { deflateRawSync } from "node:zlib";
+import { crc32, deflateRawSync } from "node:zlib";
+import { pathToFileURL } from "node:url";
+
 export function zip(
   entries: Record<string, string | Uint8Array>,
   options: { deflate?: boolean; mode?: number } = {},
@@ -12,7 +13,7 @@ export function zip(
       data = Buffer.from(text),
       raw = options.deflate ? deflateRawSync(data) : data,
       method = options.deflate ? 8 : 0,
-      crc = crc32(data);
+      crc = crc32(data) >>> 0;
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50);
     local.writeUInt16LE(20, 4);
@@ -47,18 +48,29 @@ export function zip(
   end.writeUInt32LE(offset, 16);
   return Buffer.concat([...locals, directory, end]);
 }
-export const demoCode = `export default {id:'example.date',defaultLocale:"en-US",nameKey:"package.name",messages:{"en-US":{"package.name":'Example path plugin'}},version:'1.0.0',kind:'path',apiVersion:1,configSchemaVersion:1,configSchema:{type:'object',properties:{},additionalProperties:false},async createInstance(){return {async generate({fileId}){return {logicalKey:'example/'+fileId+'.png'}}}}}`;
+
+export const demoManifest = {
+  id: "example.date",
+  version: "1.0.0",
+  kind: "path" as const,
+  apiVersion: 1 as const,
+  entry: "index.js",
+  defaultLocale: "en-US",
+  messages: { "en-US": { "package.name": "Example path plugin" } },
+  configSchemaVersion: 1,
+  configSchema: {
+    type: "object" as const,
+    properties: {},
+    additionalProperties: false as const,
+  },
+};
+
+export const demoCode = `export default {manifest:${JSON.stringify(demoManifest)},module:{async createInstance(){return {async generate({record}){return {logicalKey:'example/'+record.id+'.png'}}}}}};`;
+
 export function demoPackage(code = demoCode) {
   return zip(
     {
-      "plugin.json": JSON.stringify({
-        id: "example.date",
-
-        version: "1.0.0",
-        kind: "path",
-        apiVersion: 1,
-        entry: "index.js",
-      }),
+      "plugin.json": JSON.stringify(demoManifest),
       "index.js": code,
     },
     { deflate: true },
@@ -66,7 +78,11 @@ export function demoPackage(code = demoCode) {
 }
 
 // Build a self-contained external package: no imports back into the application.
-export async function bundledPackage(id: string, kind: string, source: string) {
+export async function bundledPackage(
+  _id: string,
+  _kind: string,
+  source: string,
+) {
   const { mkdtemp, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
@@ -80,21 +96,25 @@ export async function bundledPackage(id: string, kind: string, source: string) {
       format: "esm",
     });
     if (!build.success) throw new Error(build.logs.join("\n"));
+    const code = await build.outputs[0]!.text();
+    const outPath = join(dir, "index.js");
+    await Bun.write(outPath, code);
+    const imported = await import(
+      pathToFileURL(outPath).href + "?v=" + crypto.randomUUID()
+    );
+    const manifest = imported.default?.manifest;
+    if (!manifest) {
+      throw new Error("Bundled plugin must export { manifest, module }");
+    }
     return zip({
-      "plugin.json": JSON.stringify({
-        id,
-
-        kind,
-        version: "1.0.0",
-        apiVersion: 1,
-        entry: "index.js",
-      }),
-      "index.js": await build.outputs[0]!.text(),
+      "plugin.json": JSON.stringify(manifest),
+      "index.js": code,
     });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 }
+
 export function externalBuiltin(
   name: string,
   symbol: string,
@@ -108,6 +128,6 @@ export function externalBuiltin(
   return bundledPackage(
     id,
     kind,
-    `import { ${symbol} } from ${JSON.stringify(path)}; export default { ...${symbol}, id: ${JSON.stringify(id)}, defaultLocale: "en-US", nameKey:"package.name", messages: { ...${symbol}.messages, "en-US": { ...${symbol}.messages["en-US"], "package.name": ${JSON.stringify(id)} } } };`,
+    `import { ${symbol} } from ${JSON.stringify(path)}; export default { manifest: { ...${symbol}.manifest, id: ${JSON.stringify(id)}, messages: { ...${symbol}.manifest.messages, "en-US": { ...${symbol}.manifest.messages["en-US"], "package.name": ${JSON.stringify(id)} } } }, module: ${symbol}.module };`,
   );
 }

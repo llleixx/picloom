@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import sharp from "sharp";
+import { createTestServices } from "@picloom/plugin-sdk/testing";
 import { sharpProcessor } from "../src/builtins/processor/sharp";
 import { watermark } from "../src/builtins/processor/watermark";
 import { fixture } from "./helpers";
 import { taskFailure } from "../src/core/errors";
 import type {
   Config,
-  InstanceServices,
-  Output,
+  OutputToken,
   PostSaveContext,
   PostSaveProcessInput,
 } from "@picloom/plugin-sdk";
@@ -15,7 +15,7 @@ import type {
 const context = {
   signal: new AbortController().signal,
 } as PostSaveContext;
-const services = { images: { sharp } } as InstanceServices;
+const services = createTestServices();
 const watermarkConfig = {
   type: "text",
   text: "A",
@@ -34,13 +34,17 @@ async function input(mimeType = "image/png") {
   })
     .png()
     .toBuffer();
-  let bytes = png;
+  let bytes: Buffer = png;
   let reads = 0;
   const file = {
     metadata: { mimeType, byteSize: png.length, width: 40, height: 30 },
     async openRead() {
       reads++;
       return new Blob([new Uint8Array(png)]).stream();
+    },
+    async readBytes() {
+      reads++;
+      return new Uint8Array(png);
     },
   };
   const value: PostSaveProcessInput = {
@@ -58,14 +62,12 @@ async function input(mimeType = "image/png") {
     previousResults: [],
     limits: { maxDimension: 1000, maxPixels: 1_000_000 },
     file,
-    async createOutput(): Promise<Output> {
-      return {
-        ...file,
-        handle: "output",
-        async write(stream) {
-          bytes = Buffer.from(await new Response(stream).arrayBuffer());
-        },
-      };
+    async writeOutput(source): Promise<OutputToken> {
+      bytes =
+        source instanceof Uint8Array
+          ? Buffer.from(source)
+          : Buffer.from(await new Response(source).arrayBuffer());
+      return { __outputToken: "output" } as unknown as OutputToken;
     },
   };
   return { value, bytes: () => bytes, reads: () => reads };
@@ -75,12 +77,13 @@ for (const [definition, config, noop] of [
   [sharpProcessor, { w: 20 }, {}],
   [watermark, watermarkConfig, { type: "text", text: "" }],
 ] as const) {
-  test(`${definition.id} processes fixed post-save configuration and rejects unsupported content`, async () => {
-    const stage = definition.stages.post_save!;
-    expect(stage).not.toHaveProperty("paramsSchema");
+  test(`${definition.manifest.id} processes fixed post-save configuration and rejects unsupported content`, async () => {
+    const stageManifest = definition.manifest.stages?.post_save!;
+    const stage = definition.module.stages.post_save!;
+    expect(stageManifest).not.toHaveProperty("paramsSchema");
     const runtime = await stage.createInstance({
       id: "test",
-      config,
+      config: config as never,
       services,
     });
     const source = await input();
@@ -88,7 +91,9 @@ for (const [definition, config, noop] of [
     expect(result.status).toBe("replace");
     expect(source.reads()).toBe(1);
     const output = await sharp(source.bytes()).metadata();
-    expect(output.width).toBe(definition.id === "builtin.sharp" ? 20 : 40);
+    expect(output.width).toBe(
+      definition.manifest.id === "builtin.sharp" ? 20 : 40,
+    );
     const unsupported = await input("image/svg+xml");
     await expect(
       runtime.process(unsupported.value, context),
@@ -98,7 +103,7 @@ for (const [definition, config, noop] of [
     expect(unsupported.reads()).toBe(0);
     const disabled = await stage.createInstance({
       id: "disabled",
-      config: noop as Config,
+      config: noop as Config as never,
       services,
     });
     expect(await disabled.process(unsupported.value, context)).toEqual({

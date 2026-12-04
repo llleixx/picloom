@@ -1,15 +1,19 @@
 import { expect, spyOn, test } from "bun:test";
 import { fixture } from "./helpers";
 import { pipelineData } from "../src/core/pipeline-data";
-import type { PostSavePlugin, PostSaveDisposition } from "@picloom/plugin-sdk";
+import {
+  definePlugin,
+  type PostSavePlugin,
+  type PostSaveDisposition,
+} from "@picloom/plugin-sdk";
 
 const input = (
   currentDisposition: PostSaveDisposition,
 ): Parameters<PostSavePlugin["process"]>[0] => ({
   operationId: "task:notification",
   limits: { maxDimension: 8192, maxPixels: 16000000 },
-  async createOutput() {
-    throw new Error("Must not create output");
+  async writeOutput() {
+    throw new Error("Must not write output");
   },
   record: {
     id: "image-id",
@@ -25,7 +29,7 @@ const input = (
     {
       stepId: "review",
       pluginId: "test.review",
-      pluginVersion: "1",
+      pluginVersion: "1.0.0",
       completedAt: 1,
       status: "block",
       details: { label: "<Review>", score: 80 },
@@ -34,6 +38,9 @@ const input = (
   file: {
     metadata: { mimeType: "image/png", byteSize: 10, width: 1, height: 1 },
     async openRead() {
+      throw new Error("Notifications must not read image bytes");
+    },
+    async readBytes() {
       throw new Error("Notifications must not read image bytes");
     },
   },
@@ -207,38 +214,38 @@ test("moderation followed by Telegram preserves block/delete even when delivery 
       : Response.json({ ok: true, result: { message_id: 9 } });
   }) as typeof fetch);
   try {
-    f.app.plugins.register({
-      defaultLocale: "en-US",
-      nameKey: "package.name",
-      messages: { "en-US": { "package.name": "Review" } },
-
-      id: "test.review",
-
-      kind: "processor",
-      apiVersion: 1,
-      version: "1",
-      stages: {
-        post_save: {
-          configSchemaVersion: 1,
-          configSchema: { type: "object" },
-          async createInstance() {
-            return {
-              async process() {
-                return {
-                  status: status,
-                  details: { suggestion: status },
-                };
-              },
-            };
+    f.app.plugins.register(
+      definePlugin({
+        defaultLocale: "en-US",
+        messages: { "en-US": { "package.name": "Review" } },
+        id: "test.review",
+        kind: "processor",
+        apiVersion: 1,
+        version: "1.0.0",
+        stages: {
+          post_save: {
+            configSchemaVersion: 1,
+            configSchema: { type: "object" } as const,
+            async createInstance() {
+              return {
+                async process() {
+                  return {
+                    status: status,
+                    details: { suggestion: status },
+                  };
+                },
+              };
+            },
           },
         },
-      },
-    });
+      }),
+      { source: "external" },
+    );
     const chain = await f.app.configuration.savePipeline({
       name: "Review and notify",
       kind: "post_save",
       steps: [
-        { pluginId: "test.review", version: "1", config: {} },
+        { pluginId: "test.review", version: "1.0.0", config: {} },
         {
           pluginId: "builtin.telegram-notification",
           version: "1.0.0",

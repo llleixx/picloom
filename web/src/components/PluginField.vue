@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import type { Schema } from "../../../shared/field-schema";
 import SchemaField from "./SchemaField.vue";
 import SecretField from "./SecretField.vue";
 import { t } from "@/lib/i18n";
-import { schemaNodes } from "../../../shared/package-localization";
 import {
+  schemaNodes,
   sensitivePaths,
   type Config,
   type Json,
+  type MessageCatalog,
+  type Schema,
   type SecretEdit,
 } from "../../../shared/config";
-import type { MessageCatalog } from "../../../shared/package-localization";
 const props = defineProps<{
   schema: Schema;
   config: Config;

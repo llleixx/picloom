@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import { test, expect, spyOn } from "bun:test";
+import { definePlugin, type AccessPlugin } from "@picloom/plugin-sdk";
 import { fixture } from "./helpers";
-import type { AccessPlugin } from "../src/plugins/api";
 
 test("parameterless access executes; lazy reads share a source; untouched chains retain redirects", async () => {
   const f = await fixture();
@@ -21,7 +21,7 @@ test("parameterless access executes; lazy reads share a source; untouched chains
         : realRead(input, ctx);
     },
   );
-  const runtime: AccessPlugin = {
+  const runtime: AccessPlugin<Record<string, never>> = {
     async process(input, ctx) {
       expect("file" in input).toBe(false);
       expect(input.metadata.mimeType).toBe("image/png");
@@ -37,37 +37,41 @@ test("parameterless access executes; lazy reads share a source; untouched chains
       return { status: "pass" };
     },
   };
-  f.app.plugins.register({
-    defaultLocale: "en-US",
-    nameKey: "package.name",
-    messages: { "en-US": { "package.name": "Lazy" } },
-
-    id: "test.lazy",
-
-    kind: "processor",
-    version: "1",
-    apiVersion: 1,
-    stages: {
-      access: {
-        configSchemaVersion: 1,
-        configSchema: { type: "object", properties: {} },
-        async createInstance() {
-          return runtime;
+  const registerLazy = (version: string, cacheable?: boolean) =>
+    f.app.plugins.register(
+      definePlugin({
+        defaultLocale: "en-US",
+        messages: { "en-US": { "package.name": "Lazy" } },
+        id: "test.lazy",
+        kind: "processor",
+        version,
+        apiVersion: 1,
+        stages: {
+          access: {
+            ...(cacheable === undefined ? {} : { cacheable }),
+            configSchemaVersion: 1,
+            configSchema: { type: "object", properties: {} } as const,
+            async createInstance() {
+              return runtime;
+            },
+          },
         },
-      },
-    },
-  });
+      }),
+      { source: "external" },
+    );
+  registerLazy("1.0.0");
+  registerLazy("2.0.0", false);
   try {
-    const access = (await f.app.configuration.pipelines()).find(
+    let access = (await f.app.configuration.pipelines()).find(
       (p) => p.kind === "access",
     )!;
-    await f.app.configuration.savePipeline(
+    access = await f.app.configuration.savePipeline(
       {
         ...access,
         expectedVersion: access.configVersion,
         steps: [0, 1].map(() => ({
           pluginId: "test.lazy",
-          version: "1",
+          version: "1.0.0",
           config: {},
           onNotApplicable: "abort",
         })),
@@ -91,7 +95,19 @@ test("parameterless access executes; lazy reads share a source; untouched chains
     expect(cached.headers.get("etag")).toBeTruthy();
     expect(cached.headers.get("cache-control")).toContain("public");
     await cached.arrayBuffer();
-    runtime.cacheable = false;
+    access = await f.app.configuration.savePipeline(
+      {
+        ...access,
+        expectedVersion: access.configVersion,
+        steps: [0, 1].map(() => ({
+          pluginId: "test.lazy",
+          version: "2.0.0",
+          config: {},
+          onNotApplicable: "abort",
+        })),
+      },
+      access.id,
+    );
     for (let i = 0; i < 2; i++) {
       const fresh = await f.request(path);
       expect(fresh.headers.get("cache-control")).toBe("no-store");
@@ -112,69 +128,68 @@ test("later access steps see replacements; parameterless output is cached", asyn
   const uploaded = await (await f.upload()).json();
   const path = new URL(uploaded.url).pathname;
   let checks = 0;
-  f.app.plugins.register({
-    defaultLocale: "en-US",
-    nameKey: "package.name",
-    messages: { "en-US": { "package.name": "Inspect" } },
-
-    id: "test.inspect",
-
-    kind: "processor",
-    version: "1",
-    apiVersion: 1,
-    stages: {
-      access: {
-        configSchemaVersion: 1,
-        configSchema: { type: "object", properties: {} },
-        async createInstance({ services }) {
-          return {
-            async process(input) {
-              checks++;
-              const file = await input.getFile();
-              const output = await input.createOutput();
-              const bytes = await new Response(
-                await file.openRead(),
-              ).arrayBuffer();
-              const image = services.images
-                .sharp(Buffer.from(bytes))
-                .resize(7, 5)
-                .png();
-              await output.write(
-                Readable.toWeb(image) as unknown as ReadableStream<Uint8Array>,
-              );
-              return { status: "replace" as const, output };
-            },
-          };
+  f.app.plugins.register(
+    definePlugin({
+      defaultLocale: "en-US",
+      messages: { "en-US": { "package.name": "Inspect" } },
+      id: "test.inspect",
+      kind: "processor",
+      version: "1.0.0",
+      apiVersion: 1,
+      stages: {
+        access: {
+          configSchemaVersion: 1,
+          configSchema: { type: "object", properties: {} } as const,
+          async createInstance({ services }) {
+            return {
+              async process(input) {
+                checks++;
+                const file = await input.getFile();
+                const bytes = await file.readBytes();
+                const image = services.images
+                  .sharp(Buffer.from(bytes))
+                  .resize(7, 5)
+                  .png();
+                const output = await input.writeOutput(
+                  Readable.toWeb(
+                    image,
+                  ) as unknown as ReadableStream<Uint8Array>,
+                );
+                return { status: "replace" as const, output };
+              },
+            };
+          },
         },
       },
-    },
-  });
-  f.app.plugins.register({
-    defaultLocale: "en-US",
-    nameKey: "package.name",
-    messages: { "en-US": { "package.name": "Observe" } },
-
-    id: "test.observe",
-
-    kind: "processor",
-    version: "1",
-    apiVersion: 1,
-    stages: {
-      access: {
-        configSchemaVersion: 1,
-        configSchema: { type: "object", properties: {} },
-        async createInstance() {
-          return {
-            async process(input) {
-              expect(input.metadata.width).toBe(7);
-              expect((await input.getFile()).metadata.height).toBe(5);
-              return { status: "pass" as const };
-            },
-          };
+    }),
+    { source: "external" },
+  );
+  f.app.plugins.register(
+    definePlugin({
+      defaultLocale: "en-US",
+      messages: { "en-US": { "package.name": "Observe" } },
+      id: "test.observe",
+      kind: "processor",
+      version: "1.0.0",
+      apiVersion: 1,
+      stages: {
+        access: {
+          configSchemaVersion: 1,
+          configSchema: { type: "object", properties: {} } as const,
+          async createInstance() {
+            return {
+              async process(input) {
+                expect(input.metadata.width).toBe(7);
+                expect((await input.getFile()).metadata.height).toBe(5);
+                return { status: "pass" as const };
+              },
+            };
+          },
         },
       },
-    },
-  });
+    }),
+    { source: "external" },
+  );
   try {
     const access = (await f.app.configuration.pipelines()).find(
       (p) => p.kind === "access",
@@ -185,7 +200,7 @@ test("later access steps see replacements; parameterless output is cached", asyn
         expectedVersion: access.configVersion,
         steps: ["test.inspect", "test.observe"].map((pluginId) => ({
           pluginId,
-          version: "1",
+          version: "1.0.0",
           config: {},
           onNotApplicable: "abort",
         })),

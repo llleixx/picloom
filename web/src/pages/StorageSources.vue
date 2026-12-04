@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { t, locale, formatNumber } from "@/lib/i18n";
-import { localizePlugin } from "../../../shared/plugin-localization";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
@@ -26,10 +25,11 @@ import SourceCleanup from "@/components/SourceCleanup.vue";
 import ImportSheet from "@/components/ImportSheet.vue";
 import { createPluginDraft } from "@/lib/plugin-draft";
 import PluginConfigurationEditor from "@/components/PluginConfigurationEditor.vue";
-import type {
-  PluginSummary,
-  InstanceView,
-  PluginConfiguration,
+import {
+  localizePackage,
+  type InstanceView,
+  type PackageView,
+  type PluginConfiguration,
 } from "../../../shared/config";
 const instances = useQuery({
   queryKey: ["sources"],
@@ -38,11 +38,13 @@ const instances = useQuery({
 });
 const plugins = useQuery({
   queryKey: ["plugins"],
-  queryFn: ({ signal }) => api<PluginSummary[]>("/api/plugins", { signal }),
+  queryFn: ({ signal }) => api<PackageView[]>("/api/plugins", { signal }),
   select: computed(() => {
     const language = locale.value;
-    return (items: PluginSummary[]) =>
-      items.map((item) => localizePlugin(item, language));
+    return (items: PackageView[]) =>
+      items
+        .filter((item) => item.status === "loaded")
+        .map((item) => localizePackage(item, language));
   }),
 });
 const conflict = ref(false),
@@ -128,13 +130,10 @@ watch(
         (p) => p.id + "@" + p.version === choice,
       );
       if (plugin) {
-        busy.value = true;
         try {
-          storage.value = await createPluginDraft(plugin.id, plugin.version);
+          storage.value = createPluginDraft(plugin);
         } catch (e) {
           error.value = errorText(e);
-        } finally {
-          busy.value = false;
         }
       }
     }
@@ -156,6 +155,7 @@ function setInstance(value?: InstanceView) {
         secretEdits: {},
         ready: value.ready,
         error: value.error,
+        errorCode: value.errorCode,
       }
     : { pluginId: "", version: "", config: {} };
 }
@@ -293,7 +293,12 @@ async function remove() {
               )?.name ?? item.pluginId
             }}
             · v{{ item.version }}
-            <span v-if="!item.ready">· {{ t("ui.unavailable") }}</span>
+            <span v-if="!item.ready"
+              >· {{ t("ui.unavailable")
+              }}<template v-if="item.errorCode">
+                ({{ item.errorCode }})</template
+              ></span
+            >
             ·
             {{
               t("configuration.references", {

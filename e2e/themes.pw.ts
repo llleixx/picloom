@@ -28,7 +28,8 @@ test("theme installation, drafts, preview, full replacement, upload, isolation a
     .getByLabel("I trust this theme and its access to login credentials.")
     .check();
   await page.getByRole("button", { name: "Install", exact: true }).click();
-  await page.getByRole("button", { name: "Configure", exact: true }).click();
+  await expect(page.getByText("example.theme", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Configure", exact: true }).last().click();
   await page.getByLabel("heading", { exact: true }).fill("Published");
   await page
     .getByRole("button", { name: "Apply to site", exact: true })
@@ -97,10 +98,16 @@ test("default bypass works when theme API fails and broken mount falls back", as
     service.url + "/api/themes/inspect",
     {
       headers: { "X-CSRF-Token": csrf },
-      data: themePackage(
-        "1.0.0",
-        'export function mount(){throw new Error("broken")}',
-      ),
+      multipart: {
+        file: {
+          name: "theme.zip",
+          mimeType: "application/zip",
+          buffer: themePackage(
+            "1.0.0",
+            'export function mount(){throw new Error("broken")}',
+          ),
+        },
+      },
     },
   );
   const stage = await stageResponse.json();
@@ -108,7 +115,7 @@ test("default bypass works when theme API fails and broken mount falls back", as
     (
       await page.request.post(service.url + "/api/themes/install", {
         headers: { "X-CSRF-Token": csrf },
-        data: { ticket: stage.ticket, confirmed: true },
+        data: { ticket: stage.ticket, confirmTrusted: true },
       })
     ).ok(),
   ).toBeTruthy();
@@ -117,10 +124,6 @@ test("default bypass works when theme API fails and broken mount falls back", as
     data: {
       id: "example.theme",
       version: "1.0.0",
-      defaultLocale: "en-US",
-      languageRevision: (
-        await (await page.request.get(service.url + "/api/themes")).json()
-      )[0].languageRevision,
     },
   });
   await page.goto(service.url + "/");
@@ -154,22 +157,24 @@ test("late async mounts are disposed after a page switch", async ({
   const staged = await (
     await page.request.post(service.url + "/api/themes/inspect", {
       headers: { "X-CSRF-Token": csrf },
-      data: themePackage("1.0.0", entry),
+      multipart: {
+        file: {
+          name: "theme.zip",
+          mimeType: "application/zip",
+          buffer: themePackage("1.0.0", entry),
+        },
+      },
     })
   ).json();
   await page.request.post(service.url + "/api/themes/install", {
     headers: { "X-CSRF-Token": csrf },
-    data: { ticket: staged.ticket, confirmed: true },
+    data: { ticket: staged.ticket, confirmTrusted: true },
   });
   await page.request.put(service.url + "/api/theme", {
     headers: { "X-CSRF-Token": csrf },
     data: {
       id: "example.theme",
       version: "1.0.0",
-      defaultLocale: "en-US",
-      languageRevision: (
-        await (await page.request.get(service.url + "/api/themes")).json()
-      )[0].languageRevision,
     },
   });
   await page.goto(service.url + "/");
@@ -197,12 +202,10 @@ test("localized arrays have one structure and persist edits without language fal
     buffer: zip({
       "theme.json": JSON.stringify({
         id: "test.arrays",
-        version: "1",
+        version: "1.0.0",
         apiVersion: 1,
         defaultLocale: "en-US",
-        supportedLocales: ["en-US", "zh-CN"],
-        nameKey: "name",
-        messages: { "en-US": { name: "Arrays" } },
+        messages: { "en-US": { "package.name": "Arrays" } },
         pages: { home: { entry: "entry.js" } },
         configSchema: {
           type: "object",
@@ -236,7 +239,8 @@ test("localized arrays have one structure and persist edits without language fal
     .getByLabel("I trust this theme and its access to login credentials.")
     .check();
   await page.getByRole("button", { name: "Install", exact: true }).click();
-  await page.getByRole("button", { name: "Configure", exact: true }).click();
+  await expect(page.getByText("test.arrays", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Configure", exact: true }).last().click();
   await expect(page.getByLabel("choice", { exact: true })).toHaveValue(
     JSON.stringify({ a: 1, b: 2 }),
   );
@@ -300,9 +304,7 @@ test("theme entry, styles, preview and context assets preserve literal percent p
     version: "1.0.0",
     apiVersion: 1,
     defaultLocale: "en-US",
-    supportedLocales: ["en-US"],
-    nameKey: "name",
-    messages: { "en-US": { name: "Paths" } },
+    messages: { "en-US": { "package.name": "Paths" } },
     pages: { home: { entry, styles: [style] } },
     preview: "资源/preview%2F.png",
   };
@@ -323,7 +325,16 @@ test("theme entry, styles, preview and context assets preserve literal percent p
   });
   const inspected = await page.request.post(
     service.url + "/api/themes/inspect",
-    { headers, data: bytes },
+    {
+      headers,
+      multipart: {
+        file: {
+          name: "paths.zip",
+          mimeType: "application/zip",
+          buffer: bytes,
+        },
+      },
+    },
   );
   expect(inspected.ok()).toBeTruthy();
   const stage = await inspected.json();
@@ -331,7 +342,7 @@ test("theme entry, styles, preview and context assets preserve literal percent p
     (
       await page.request.post(service.url + "/api/themes/install", {
         headers,
-        data: { ticket: stage.ticket, confirmed: true },
+        data: { ticket: stage.ticket, confirmTrusted: true },
       })
     ).ok(),
   ).toBeTruthy();
@@ -350,9 +361,6 @@ test("theme entry, styles, preview and context assets preserve literal percent p
         ),
     )
     .toBeTruthy();
-  const themes = await (
-    await page.request.get(service.url + "/api/themes")
-  ).json();
   expect(
     (
       await page.request.put(service.url + "/api/theme", {
@@ -360,8 +368,6 @@ test("theme entry, styles, preview and context assets preserve literal percent p
         data: {
           id: manifest.id,
           version: manifest.version,
-          defaultLocale: "en-US",
-          languageRevision: themes[0].languageRevision,
         },
       })
     ).ok(),

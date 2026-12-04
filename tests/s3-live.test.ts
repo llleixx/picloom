@@ -65,6 +65,9 @@ for (const multipart of [false, true])
           async openRead() {
             return new Blob([new Uint8Array(bytes)]).stream();
           },
+          async readBytes() {
+            return new Uint8Array(bytes);
+          },
         };
       try {
         locator =

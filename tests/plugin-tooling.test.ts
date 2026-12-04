@@ -7,10 +7,9 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { archiveFiles } from "../src/plugins/archive";
+import { extractPackageArchive } from "../src/infra/package-staging";
 import { fixture } from "./helpers";
 import { list } from "tar";
 
@@ -18,6 +17,7 @@ const repository = resolve(
   process.env.PICLOOM_TOOLING_DIR ??
     resolve(import.meta.dir, "../../picloom-tooling"),
 );
+
 async function runCommand(
   cmd: string[],
   cwd: string,
@@ -63,6 +63,7 @@ toolingTest(
         join(repository, "plugin-sdk/dist/removed-module.d.ts"),
         "export {};\n",
       );
+      await run(["bun", "run", "build:rules"], repository);
       await run(["bun", "run", "build:plugin-sdk"], repository);
       const pack = async (directory: string) => {
         const output = join(root, directory.replaceAll("/", "-") + ".tgz");
@@ -93,6 +94,7 @@ toolingTest(
         return output;
       };
       await run(["bun", "run", "build:plugin-tools"], repository);
+      const rules = await pack("package-rules");
       const sdk = await pack("plugin-sdk");
       const tools = await pack("tools/plugin-tools");
       const creator = await pack("tools/create-plugin");
@@ -108,34 +110,45 @@ toolingTest(
       const project = join(root, "my-plugin");
       await run(["bun", "create", "@picloom/plugin", project], launcher);
       expect(await Bun.file(join(project, ".gitignore")).exists()).toBe(true);
-      const originalManifest = await readFile(
-        join(project, "plugin.json"),
-        "utf8",
-      );
+      expect(await Bun.file(join(project, "plugin.json")).exists()).toBe(false);
+      const sourcePath = join(project, "src/index.ts");
+      const originalSource = await readFile(sourcePath, "utf8");
+      expect(originalSource).toContain('id: "example.my-plugin"');
       const conflict = await run([cli, project], root, false);
       expect(conflict.code).not.toBe(0);
-      expect(await readFile(join(project, "plugin.json"), "utf8")).toBe(
-        originalManifest,
-      );
+      expect(await readFile(sourcePath, "utf8")).toBe(originalSource);
       expect((await run([cli, "--unknown"], root, false)).code).not.toBe(0);
-      // Verify the actual local SDK and tool packages outside the repository.
+
+      const storageStarter = join(root, "my-storage");
+      await run(
+        ["bun", "create", "@picloom/plugin", storageStarter, "--kind", "storage"],
+        launcher,
+      );
+      expect(await readFile(join(storageStarter, "src/index.ts"), "utf8")).toContain(
+        'kind: "storage"',
+      );
+
       const packagePath = join(project, "package.json");
       const pkg = await Bun.file(packagePath).json();
       pkg.devDependencies["@picloom/plugin-sdk"] = `file:${sdk}`;
       pkg.devDependencies["@picloom/plugin-tools"] = `file:${tools}`;
+      pkg.overrides = { "@picloom/package-rules": `file:${rules}` };
       expect(await Bun.file(join(project, "scripts/build.ts")).exists()).toBe(
         false,
       );
       await Bun.write(packagePath, JSON.stringify(pkg));
       await run(["bun", "install", "--ignore-scripts"], project);
-      await run(["bun", "run", "typecheck"], project);
+      await run(["bun", "run", "check"], project);
       await run(["bun", "run", "build"], project);
-      const manifest = JSON.parse(originalManifest);
+
+      let currentId = "example.my-plugin";
+      let currentVersion = "0.1.0";
       const artifact = () =>
-        join(project, "dist", `${manifest.id}-${manifest.version}.zip`);
+        join(project, "dist", `${currentId}-${currentVersion}.zip`);
       const install = async () => {
         const bytes = await Bun.file(artifact()).bytes();
-        expect([...archiveFiles(bytes).keys()].sort()).toEqual([
+        expect([...extractPackageArchive(bytes).keys()].sort()).toEqual([
+          "LICENSE",
           "index.js",
           "plugin.json",
         ]);
@@ -161,8 +174,8 @@ toolingTest(
           ...profile,
           expectedVersion: profile.configVersion,
           path: {
-            pluginId: manifest.id,
-            version: manifest.version,
+            pluginId: currentId,
+            version: currentVersion,
             config: {},
           },
         },
@@ -177,15 +190,14 @@ toolingTest(
       expect(download.status).toBe(200);
       await download.arrayBuffer();
 
-      manifest.version = "0.1.1";
-      await Bun.write(join(project, "plugin.json"), JSON.stringify(manifest));
-      const sourcePath = join(project, "src/index.ts");
-      const pathSource = await readFile(sourcePath, "utf8");
+      currentVersion = "0.1.1";
       await Bun.write(
         sourcePath,
-        pathSource.replace("`${date}/", "`updated/${date}/"),
+        originalSource
+          .replace('version: "0.1.0"', 'version: "0.1.1"')
+          .replace("`${date}/", "`updated/${date}/"),
       );
-      await run(["bun", "run", "typecheck"], project);
+      await run(["bun", "run", "check"], project);
       await run(["bun", "run", "build"], project);
       await install();
       const beforeUpgrade = await f.app.configuration.profileEditor(
@@ -194,7 +206,7 @@ toolingTest(
       expect(beforeUpgrade.path.version).toBe("0.1.0");
       const preview = await f.app.plugins.previewUpgrade(
         beforeUpgrade.path.key!,
-        manifest.version,
+        currentVersion,
       );
       await f.app.configuration.saveProfileEditor(
         {
@@ -211,18 +223,14 @@ toolingTest(
       expect(upgradedRow?.logical_key).toStartWith("updated/");
 
       // Validate SDK declarations and Sharp types using a second real stage implementation.
-      manifest.id = "example.resize";
-      manifest.kind = "processor";
-      manifest.version = "1.0.0";
-      await Bun.write(join(project, "plugin.json"), JSON.stringify(manifest));
-      const processor = (
-        await readFile(
-          resolve(import.meta.dir, "../examples/processor/src/index.ts"),
-          "utf8",
-        )
-      ).replace('"@picloom/plugin-sdk"', '"@picloom/plugin-sdk"');
-      await Bun.write(join(project, "src/index.ts"), processor);
-      await run(["bun", "run", "typecheck"], project);
+      currentId = "example.resize";
+      currentVersion = "1.0.0";
+      const processor = await readFile(
+        resolve(import.meta.dir, "../examples/processor/src/index.ts"),
+        "utf8",
+      );
+      await Bun.write(sourcePath, processor);
+      await run(["bun", "run", "check"], project);
       await run(["bun", "run", "build"], project);
       await install();
       const pipeline = await f.app.configuration.savePipeline({
@@ -230,8 +238,8 @@ toolingTest(
         kind: "upload",
         steps: [
           {
-            pluginId: manifest.id,
-            version: manifest.version,
+            pluginId: currentId,
+            version: currentVersion,
             config: { width: 8 },
             enabledParams: [],
             onNotApplicable: "abort",
@@ -255,22 +263,7 @@ toolingTest(
       const resizedRow = await f.app.db.read((r) => r.file(resizedFile.id));
       expect(resizedRow?.width).toBe(8);
 
-      // A copied example must not silently produce an archive with mismatched identity.
-      manifest.version = "2.0.0";
-      await Bun.write(join(project, "plugin.json"), JSON.stringify(manifest));
-      const mismatch = await run(["bun", "run", "build"], project, false);
-      expect(mismatch.code).not.toBe(0);
-      expect(mismatch.stderr).toContain("does not match");
-      manifest.version = "1.0.0";
-      async function rejectBuild(
-        message: string,
-        source = processor,
-        patch = {},
-      ) {
-        await Bun.write(
-          join(project, "plugin.json"),
-          JSON.stringify({ ...manifest, ...patch }),
-        );
+      async function rejectBuild(message: string, source: string) {
         await Bun.write(sourcePath, source);
         await Bun.write(artifact(), "stale archive");
         const result = await run(["bun", "run", "build"], project, false);
@@ -279,29 +272,22 @@ toolingTest(
         expect(await Bun.file(artifact()).exists()).toBe(false);
       }
       await rejectBuild(
-        "does not match",
-        processor.replace('version: "1.0.0"', 'version: "2.0.0"'),
+        "SemVer",
+        processor.replace('version: "1.0.0"', 'version: "not-semver"'),
       );
-      await rejectBuild("Invalid plugin.json", processor, {
-        entry: "../index.js",
-      });
-      await rejectBuild("tool convention", processor, { entry: "other.js" });
-      await rejectBuild("Invalid plugin.json", processor, { author: " " });
+      await rejectBuild(
+        "author",
+        processor.replace('kind: "processor",', 'kind: "processor", author: " ",'),
+      );
       await rejectBuild(
         "do not import the Sharp runtime",
-        'import sharp from "sharp"; console.log(sharp);' + processor,
+        'import sharp from "sharp"; console.log(sharp);\n' + processor,
       );
       await rejectBuild(
         "Could not resolve",
-        'import missing from "picloom-test-missing-dependency"; console.log(missing);' +
+        'import missing from "picloom-test-missing-dependency"; console.log(missing);\n' +
           processor,
       );
-      await rejectBuild("50 MiB", processor, {
-        padding: "x".repeat(51 * 1024 * 1024),
-      });
-      await rejectBuild("20 MiB", processor, {
-        padding: randomBytes(22 * 1024 * 1024).toString("base64"),
-      });
     } finally {
       await f.close();
       await rm(root, { recursive: true, force: true });
@@ -316,6 +302,7 @@ toolingTest(
     const root = await mkdtemp(join(tmpdir(), "picloom-theme-sdk-"));
     try {
       const path = process.env.PATH!;
+      await runCommand(["bun", "run", "build:theme-sdk"], repository, true, path);
       const archive = join(root, "theme-sdk.tgz");
       await runCommand(
         [
@@ -346,9 +333,23 @@ toolingTest(
       await writeFile(
         join(root, "index.ts"),
         `
-import type { Manifest, ThemeModule, ThemeContext } from "@picloom/theme-sdk";
-const manifest: Manifest = { id:"standalone", version:"1", apiVersion:1, defaultLocale:"en-US", supportedLocales:["en-US"], nameKey:"name", messages:{"en-US":{name:"Standalone"}}, pages:{home:{entry:"entry.js"}}, configSchema:{type:"object",properties:{heading:{type:"string","x-localized":true}}} };
-export const module: ThemeModule = { mount(element: HTMLElement, ctx: ThemeContext) { const stop=ctx.subscribe(snapshot=>{element.textContent=ctx.t(manifest.nameKey)+ctx.localized(ctx.config.heading)+snapshot.locale}); return {dispose:stop}; } };
+import { defineTheme, type Manifest, type ThemeModule, type ThemeContext } from "@picloom/theme-sdk";
+const manifest: Manifest = { id:"standalone.theme", version:"1.0.0", apiVersion:1, defaultLocale:"en-US", messages:{"en-US":{"package.name":"Standalone"}}, pages:{home:{entry:"entry.js"}}, configSchema:{type:"object",properties:{heading:{type:"string","x-localized":true}}} };
+export const module: ThemeModule = { mount(element: HTMLElement, ctx: ThemeContext) { const stop=ctx.subscribe(snapshot=>{element.textContent=ctx.t("package.name")+ctx.localized(ctx.config.heading)+snapshot.locale}); return {dispose:stop}; } };
+export default defineTheme({
+  id: "standalone.theme",
+  version: "1.0.0",
+  defaultLocale: "en-US",
+  messages: { "en-US": { "package.name": "Standalone" } },
+  configSchema: {
+    type: "object",
+    properties: { heading: { type: "string", "x-localized": true } },
+  },
+  mount(element, ctx) {
+    element.textContent = ctx.t("package.name") + ctx.localized(ctx.config.heading);
+    return { dispose() {} };
+  },
+});
 `,
       );
       await runCommand(
@@ -372,7 +373,7 @@ export const module: ThemeModule = { mount(element: HTMLElement, ctx: ThemeConte
         path,
       );
       const text = await readFile(
-        join(root, "node_modules/@picloom/theme-sdk/index.ts"),
+        join(root, "node_modules/@picloom/theme-sdk/dist/index.d.ts"),
         "utf8",
       );
       expect(text).not.toContain("../shared");

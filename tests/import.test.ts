@@ -1,9 +1,11 @@
 import type { Locator } from "../src/plugins/api";
+import { definePlugin } from "@picloom/plugin-sdk";
 import { test, expect, spyOn } from "bun:test";
 import { mkdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
 import { fixture } from "./helpers";
+import { localStorage } from "../src/builtins/storage/local";
 import { importMimeTypes } from "../shared/import";
 const ctx = () => ({
   signal: AbortSignal.timeout(10000),
@@ -31,6 +33,46 @@ async function scan(
   expect(res.status).toBe(200);
   return res.json();
 }
+test("a storage plugin can disable import per instance by omitting listFiles", async () => {
+  const f = await fixture();
+  try {
+    const manifest = {
+      ...localStorage.manifest,
+      id: "test.import-disabled",
+    };
+    f.app.plugins.register({
+      manifest,
+      module: {
+        ...localStorage.module,
+        async createInstance(ctx: Parameters<typeof localStorage.module.createInstance>[0]) {
+          const { listFiles: _omit, ...runtime } =
+            await localStorage.module.createInstance(ctx);
+          return runtime;
+        },
+      },
+    });
+    const src = await f.app.plugins.save({
+      pluginId: manifest.id,
+      version: manifest.version,
+      name: "Import disabled",
+      config: { root: join(f.root, "disabled") },
+    });
+    const sources = await (await f.request("/api/storage-sources")).json();
+    expect(sources.find((s: { id: string }) => s.id === src.id)).toMatchObject({
+      ready: true,
+      canImport: false,
+    });
+    const response = await f.request(`/api/storage-sources/${src.id}/import`, "POST", {
+      publicPrefix: "/legacy/",
+      mimeTypes: ["image/png"],
+    });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("IMPORT_UNSUPPORTED");
+  } finally {
+    await f.close();
+  }
+});
+
 test("local in-place import preserves paths, metadata, duplicate safety, reads, restart and physical deletion", async () => {
   const f = await fixture();
   try {
@@ -265,48 +307,48 @@ test("optional enumeration validates entries and never reads content; opaque loc
       { storageKey: "../bad.png" },
       { storageKey: "negative.png", byteSize: -1 },
     ];
-    f.app.plugins.register({
-      defaultLocale: "en-US",
-      nameKey: "package.name",
-      messages: {
-        "en-US": {
-          "package.name": "Enumerate",
+    f.app.plugins.register(
+      definePlugin({
+        defaultLocale: "en-US",
+        messages: {
+          "en-US": {
+            "package.name": "Enumerate",
+          },
         },
-      },
-
-      id: "test.enumerate",
-
-      version: "1.0.0",
-      apiVersion: 1,
-      configSchemaVersion: 1,
-      kind: "storage",
-      configSchema: {
-        type: "object",
-        properties: {},
-        additionalProperties: false,
-      },
-      async createInstance() {
-        return {
-          async write() {
-            throw new Error("must not write");
-          },
-          async read() {
-            throw new Error("must not read");
-          },
-          async delete() {},
-          ...(enumeration
-            ? {
-                async listFiles() {
-                  return {
-                    items: entries,
-                    nextCursor: null,
-                  };
-                },
-              }
-            : {}),
-        };
-      },
-    });
+        id: "test.enumerate",
+        version: "1.0.0",
+        apiVersion: 1,
+        configSchemaVersion: 1,
+        kind: "storage",
+        configSchema: {
+          type: "object",
+          properties: {},
+          additionalProperties: false,
+        } as const,
+        async createInstance() {
+          return {
+            async write() {
+              throw new Error("must not write");
+            },
+            async read() {
+              throw new Error("must not read");
+            },
+            async delete() {},
+            ...(enumeration
+              ? {
+                  async listFiles() {
+                    return {
+                      items: entries,
+                      nextCursor: null,
+                    };
+                  },
+                }
+              : {}),
+          };
+        },
+      }),
+      { source: "external" },
+    );
     const src = await f.app.plugins.save({
       pluginId: "test.enumerate",
       version: "1.0.0",

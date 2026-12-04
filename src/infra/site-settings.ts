@@ -1,37 +1,37 @@
 import { AppError } from "../core/errors";
-import { readFile, writeFile, rename, rm, mkdir } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { DeliverySettings } from "../../shared/api";
-import type { Config } from "@picloom/theme-sdk";
+import type { Config } from "@picloom/package-rules";
+
 export interface ThemeState {
-  drafts: Record<string, Config>;
-  draftLanguages?: Record<
-    string,
-    { defaultLocale: string; languageRevision: number }
-  >;
-  active: { key: string; config: Config } | null;
+  configs: Record<string, Config>;
+  active: { id: string; version: string; config: Config } | null;
 }
+
 export interface SiteSnapshot {
   format: 1;
-  languageRevision: number;
   delivery?: DeliverySettings;
   themes: ThemeState;
 }
-/** One atomic publication point for site settings and theme configuration. */
+
+/** Single atomic publication point for site delivery settings and theme state. */
 export class SiteSettings {
   private value: SiteSnapshot = {
     format: 1,
-    languageRevision: 0,
-    themes: { drafts: {}, active: null },
+    themes: { configs: {}, active: null },
   };
   private loaded = false;
   private pending: Promise<unknown> = Promise.resolve();
   readonly validators: Array<(next: SiteSnapshot) => void> = [];
   readonly listeners: Array<(next: SiteSnapshot) => void> = [];
+
   constructor(readonly root: string) {}
-  get() {
+
+  get(): SiteSnapshot {
     return structuredClone(this.value);
   }
+
   async load() {
     if (this.loaded) return;
     const read = async (name: string) => {
@@ -51,16 +51,30 @@ export class SiteSettings {
         typeof saved.delivery !== "object" ||
         Array.isArray(saved.delivery) ||
         !saved.themes ||
-        !saved.themes.drafts ||
-        typeof saved.themes.drafts !== "object" ||
-        Array.isArray(saved.themes.drafts) ||
-        !Number.isInteger(saved.languageRevision)
+        !saved.themes.configs ||
+        typeof saved.themes.configs !== "object" ||
+        Array.isArray(saved.themes.configs) ||
+        (saved.themes.active !== null &&
+          (!saved.themes.active ||
+            typeof saved.themes.active.id !== "string" ||
+            typeof saved.themes.active.version !== "string" ||
+            !saved.themes.active.config ||
+            typeof saved.themes.active.config !== "object" ||
+            Array.isArray(saved.themes.active.config)))
       )
         throw new AppError("INVALID_INPUT", "Invalid site settings snapshot");
-      this.value = saved;
+      this.value = {
+        format: 1,
+        delivery: saved.delivery,
+        themes: {
+          configs: saved.themes.configs,
+          active: saved.themes.active,
+        },
+      };
     }
     this.loaded = true;
   }
+
   private async persist(value: SiteSnapshot) {
     await mkdir(this.root, { recursive: true });
     const path = join(this.root, "site-settings.json");
@@ -71,19 +85,12 @@ export class SiteSettings {
       await rm(path + ".tmp", { force: true });
     }
   }
+
   update(change: (next: SiteSnapshot) => void) {
     const operation = this.pending.then(async () => {
       const next = this.get();
       change(next);
       for (const validate of this.validators) validate(next);
-      const before = this.value.delivery,
-        after = next.delivery;
-      if (
-        before?.defaultLocale !== after?.defaultLocale ||
-        JSON.stringify(before?.enabledLocales) !==
-          JSON.stringify(after?.enabledLocales)
-      )
-        next.languageRevision++;
       await this.persist(next);
       this.value = next;
       for (const notify of this.listeners) notify(this.get());
@@ -92,6 +99,7 @@ export class SiteSettings {
     this.pending = operation.catch(() => {});
     return operation;
   }
+
   async close() {
     await this.pending;
   }

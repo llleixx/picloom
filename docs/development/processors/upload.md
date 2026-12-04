@@ -1,57 +1,16 @@
 # 上传处理
 
-上传处理在图片保存前运行。下面把超过 1280 像素宽的静态图片缩小，后续步骤及存储接收到缩小后的内容。
+上传处理在图片写入存储前同步执行，适合压缩尺寸、转换格式、加水印或在保存前自动归类。这一步产出的图片会成为最终保存的原图。
 
-## 最小实现
+## 完整示例
 
-按[快速开始](../plugin-tooling.md)创建项目，将 `plugin.json.kind` 设为 `processor`，保留自己的 ID 和版本。将 `src/index.ts` 替换为以下外层代码，再用下一段实现替换注释行：
+下面的示例使用宿主提供的 `services.images.sharp`，把超过 1280px 宽的静态图片缩小，并支持通过请求参数 `width` 临时覆盖宽度：
 
-```ts
-import { Readable } from "node:stream";
-import {
-  PluginError,
-  withAbortSignal,
-  type Definition,
-} from "@picloom/plugin-sdk";
-import manifest from "../plugin.json";
+<<< ../../../examples/processor/src/index.ts
 
-const { kind, apiVersion } = manifest;
-if (kind !== "processor" || apiVersion !== 1)
-  throw new Error("Expected processor plugin API 1");
+安装后，在后台创建上传处理链并添加 **缩放示例**，绑定到上传配置即可验证。
 
-export default {
-  id: manifest.id,
-  version: manifest.version,
-  kind,
-  apiVersion,
-  // 将下一段实现放在这里
-} satisfies Definition<"processor">;
-```
-
-<<< ../../../examples/processor/src/index.ts#implementation
-
-`process` 判断格式，通过宿主 Sharp 缩放，再写入本次输出。示例将输入读入内存，不放大小图。
-
-大文件处理应评估内存或采用流式实现，并遵守宿主传入的 `limits` 和取消信号。
-
-## 安装与验证
-
-在独立项目中运行 `bun run build`，使用生成的 `dist/<插件ID>-<版本>.zip`。
-后台选择示例字典中的名称（随界面语言显示），或你自己修改后的名称：
-
-1. 安装生成的 ZIP，创建上传流水线，添加 **Example resize**。
-2. 将固定宽度设为 `1280`，关联到一个上传配置，先不启用请求参数。
-3. 上传宽于 1280 像素的静态 JPEG、PNG 或 WebP，打开不带处理参数的链接，确认宽度为 1280。
-
-本例不放大小图；测试时不要同时配置访问缩放，避免混淆保存结果与访问结果。
-
-## 接口行为
-
-配置与实例声明见[插件基础](../plugin-start.md#配置描述字段)，文件和上下文见[宿主服务](../plugin-services.md)。
-
-### process：执行处理
-
-宿主为流水线中的每个步骤调用一次此方法。固定配置从实例闭包读取。
+## 接口说明
 
 ```ts
 process(
@@ -60,43 +19,34 @@ process(
 ): Promise<UploadResult>;
 ```
 
-#### 输入与上下文
+### 输入
 
-| `input` 成员 | 类型 | 用法 |
-| --- | --- | --- |
-| `params` | `Parameters` | 已校验的请求参数，不含固定配置 |
-| `file` | `FileInput` | 前序步骤接受的图片，通过 `metadata` 或 `openRead()` 读取 |
-| `record` | `FileContext` | 当前文件的身份、归属和归类，见[文件上下文](../plugin-services.md#文件上下文与归类) |
-| `limits` | `{ maxDimension: number; maxPixels: number }` | 单边像素数和总像素数上限 |
-| `createOutput()` | `() => Promise<Output>` | 创建本次调用的替换输出 |
+| 字段 | 说明 |
+| --- | --- |
+| `params` | 本次上传传入且已在处理链步骤中开放的请求参数（不含固定配置） |
+| `file` | 当前图片，读元数据用 `file.metadata`，读内容用 `file.openRead()` 或 `file.readBytes()` |
+| `record` | 当前文件身份、归属和归类信息 |
+| `limits` | `{ maxDimension: number; maxPixels: number }`，宿主配置的宽高和总像素上限，传给 Sharp 等解码器防大图炸内存 |
+| `writeOutput(source)` | `(source: ReadableStream<Uint8Array> \| Uint8Array) => Promise<OutputToken>`，写入替换后的图片字节或流，异步返回不透明令牌 `OutputToken`（非大文件可直接传 `await image.toBuffer()`，免去流转换） |
 
-通过 `context.organization` 查找或创建分类，见[文件上下文与归类](../plugin-services.md#文件上下文与归类)。取消信号、日志等共用成员见[调用上下文](../plugin-services.md#调用上下文)。
+`context` 除了 `signal`、`requestId`、`log` 和步骤间临时共享的 `data`，还提供 `context.organization` 用来查找或创建注册用户的标签与集合（详见[文件上下文与归类](../plugin-config.md#文件上下文与归类)）。
 
-管理员在步骤中启用 `width` 后，本次上传可通过 `params` 指定宽度；不传则使用固定配置。见 [配置与请求参数示例](../plugin-config.md#固定配置与请求参数)。
-
-#### 返回值
+### 返回值
 
 ```ts
 type UploadResult =
   | { status: "pass"; organization?: OrganizationUpdate }
-  | { status: "replace"; output: Output; organization?: OrganizationUpdate }
+  | { status: "replace"; output: OutputToken; organization?: OrganizationUpdate }
   | { status: "reject"; reason: string }
   | { status: "unsupported"; reason?: string };
 ```
 
-| `status` | 效果 |
+| `status` | 宿主行为 |
 | --- | --- |
-| `pass` | 保留当前图片，继续下一步 |
-| `replace` | 校验输出并更新当前图片，继续下一步 |
-| `reject` | 中止本次上传并报错 |
-| `unsupported` | 由步骤策略决定跳过或中止 |
+| `pass` | 保持当前图片不变，进入下一步 |
+| `replace` | 用本次 `await writeOutput(...)` 返回的 `output` 替换当前图片，进入下一步 |
+| `reject` | 业务拒绝，直接中止上传并返回 `reason` |
+| `unsupported` | 当前图片不适用（如动图），按步骤配置决定跳过还是中止 |
 
-输出来自本次 `createOutput()`，写入完成后才能返回。输出接口见 [文件与输出](../plugin-services.md#文件与输出)。
-
-后续步骤和路径插件读取已接受的图片与归类。
-
-返回 `organization: { tagIds, collectionIds }` 设置完整目标关系；省略字段保留该项，空数组清空。每项最多 100 个 ID，仅可选择当前归属范围内的分类。核心完整校验图片输出及归类后才同时接受；无效结果不会部分更新。仅需归类时返回 `{ status: "pass", organization: { tagIds: [tag.id] } }`。
-
-#### 失败行为
-
-执行失败时抛出 [`PluginError`](../plugin-errors.md#pluginerror-字段)。仅在输入确实不适用时返回 `unsupported`。
+- **设置归类**：`organization: { tagIds?, collectionIds? }` 对传入的字段执行**整项覆盖**（省略某个字段则保留原值，传 `[]` 则清空；若想在保留已有标签的基础上**追加**新标签，请合并 `[...record.organization.tags.map((t) => t.id), newTag.id]`）。每项最多 100 个 ID，仅限注册用户自己的分类。
+- **执行出错**：网络、IO 或内部异常抛出 [`PluginError`](../plugin-errors.md#pluginerror)，不要伪装成 `unsupported`。

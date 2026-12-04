@@ -9,7 +9,7 @@ test("manual retry persists across restart, counts attempts cumulatively and nev
       throw new PluginError(
         retryable ? "NETWORK" : "ACCESS_DENIED",
         "Failed",
-        retryable,
+        { retryable },
       );
     },
   });

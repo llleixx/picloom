@@ -1,72 +1,92 @@
-import { DeclarationError } from "../../shared/config";
-import {
-  equalJson,
-  schemaOrEmpty,
-  type Schema,
-} from "../../shared/field-schema";
-import { assertLocalDirectory, directoryRoot } from "./local-directory";
+import { realpathSync, statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { join, parse, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 import sharp from "sharp";
-import { assertParamsSchema } from "../../shared/params-schema";
 import {
-  assertPluginIdentity,
-  assertPluginFieldMessages,
-  PluginDeclarationError,
-} from "./declaration";
+  assetPath,
+  DeclarationError,
+  equalJson,
+  pointer,
+  readPointer,
+  sanitizePlainMessage,
+  sensitivePaths,
+  writePointer,
+  type Config,
+  type ConfigSchema,
+  type Json,
+  type ParamsSchema,
+  type PluginManifest,
+  type Schema,
+  type Stage,
+} from "@picloom/package-rules";
 import {
   compileSchema,
-  assertDeclaration,
   schemaErrors,
-} from "../core/schema-validation";
-
-import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import type { ConfigSchema, ParamsSchema } from "@picloom/plugin-sdk";
+  validatePluginManifest,
+} from "@picloom/package-rules/validate";
+import {
+  isPluginError,
+  normalizePluginErrorCode,
+  PluginError,
+  type DefinedPlugin,
+  type InstanceServices,
+  type LogLevel,
+  type PackageResources,
+  type PluginKind,
+  type PluginModule,
+  type Runtime,
+  type Runtimes,
+  type StageModule,
+  type StoragePlugin,
+} from "@picloom/plugin-sdk";
 import { AppError, Conflict, requireValue } from "../core/errors";
 import { Mutex } from "../core/concurrency";
 import { Secrets } from "../infra/secrets";
-import { safePath } from "../infra/files";
-import { parseManifest } from "./archive";
+import { contained, safePath } from "../infra/files";
 import type { Persistence, Instance } from "../persistence/port";
 import { entity } from "../persistence/port";
-import {
-  assertSchema,
-  pointer,
-  sensitivePaths,
-  readPointer,
-  writePointer,
-  type SecretEdit,
-  type UpgradeIntent,
-  type UpgradePreview,
-} from "../../shared/config";
 import type {
-  Config,
-  Definition,
-  Kind,
-  Runtimes,
-  Runtime,
-  InstanceServices,
-  Json,
-  Stage,
-  Descriptor,
-  StageDefinitions,
-} from "./api";
-type LoadedDefinition =
-  | (Definition<"path" | "storage"> & { configSchema: ConfigSchema })
-  | (Omit<Definition<"processor">, "stages"> & {
-      stages: {
-        [K in Stage]?: NonNullable<StageDefinitions[K]> & {
-          configSchema: ConfigSchema;
-        };
-      };
-    });
+  InitError,
+  InstanceView,
+  PluginConfiguration,
+  SecretEdit,
+  UpgradeIntent,
+  UpgradePreview,
+} from "../../shared/config";
+
+export interface LoadedPlugin {
+  manifest: PluginManifest;
+  module: PluginModule;
+  source: "builtin" | "external";
+  packageRoot?: string;
+}
+
+export interface ResolvedDescriptor {
+  id: string;
+  version: string;
+  kind: PluginKind;
+  packageRoot?: string;
+  configSchemaVersion: number;
+  configSchema: ConfigSchema;
+  paramsSchema?: ParamsSchema;
+  cacheable?: boolean;
+  maxFileBytes?: number;
+  localDirectory?: { configPath: string };
+  createInstance: StageModule<Runtime>["createInstance"];
+  validateConfig?: StageModule<Runtime>["validateConfig"];
+  migrateConfig?: StageModule<Runtime>["migrateConfig"];
+}
+
 interface Slot {
   record: Instance;
   runtime: Runtime;
+  workers: Set<Worker>;
   refs: number;
   retired: boolean;
   disposed: boolean;
 }
+
 function freeze<T>(value: T): T {
   if (value && typeof value === "object") {
     for (const child of Object.values(value)) freeze(child);
@@ -74,6 +94,7 @@ function freeze<T>(value: T): T {
   }
   return value;
 }
+
 function split(
   value: Config,
   schema: Schema,
@@ -98,6 +119,7 @@ function split(
   }
   return { config, secrets };
 }
+
 export function mergeConfig(a: Config, b: Config): Config {
   const out = structuredClone(a);
   for (const [k, v] of Object.entries(b)) {
@@ -114,158 +136,203 @@ export function mergeConfig(a: Config, b: Config): Config {
   }
   return out;
 }
+
+export function createStructuredLogger(base: Record<string, Json>) {
+  return (level: LogLevel, event: string, fields?: Record<string, Json>) => {
+    const safeLevel: LogLevel =
+      level === "warn" || level === "error" ? level : "info";
+    const safeFields: Record<string, Json> = {};
+    if (fields && typeof fields === "object" && !Array.isArray(fields)) {
+      let count = 0;
+      for (const [key, val] of Object.entries(fields)) {
+        if (count >= 16) break;
+        if (!key || key in base || key === "level" || key === "event") continue;
+        safeFields[key.slice(0, 64)] = val;
+        count++;
+      }
+    }
+    const payload = JSON.stringify({
+      level: safeLevel,
+      event: String(event).slice(0, 120),
+      ...base,
+      ...safeFields,
+    });
+    if (safeLevel === "error") console.error(payload);
+    else if (safeLevel === "warn") console.warn(payload);
+    else console.info(payload);
+  };
+}
+
+function resolveContainedSync(packageRoot: string, relPath: string): string {
+  if (!assetPath(relPath)) {
+    throw new PluginError("INVALID_INPUT", `Invalid package asset path: ${relPath}`);
+  }
+  const candidate = contained(packageRoot, relPath);
+  let realRoot: string;
+  let realTarget: string;
+  try {
+    realRoot = realpathSync(packageRoot);
+    realTarget = realpathSync(candidate);
+    if (!statSync(realTarget).isFile()) {
+      throw new PluginError("NOT_FOUND", `Package asset is not a file: ${relPath}`);
+    }
+  } catch (error) {
+    if (isPluginError(error)) throw error;
+    throw new PluginError("NOT_FOUND", `Package asset not found: ${relPath}`);
+  }
+  if (realTarget !== realRoot && !realTarget.startsWith(realRoot + sep)) {
+    throw new PluginError("INVALID_INPUT", `Package asset escapes root: ${relPath}`);
+  }
+  return realTarget;
+}
+
+function assertStageModule(mod: unknown, location: string): asserts mod is StageModule<Runtime> {
+  if (!mod || typeof mod !== "object") {
+    throw new DeclarationError(`${location}: Missing runtime module`);
+  }
+  const m = mod as Record<string, unknown>;
+  if (typeof m.createInstance !== "function") {
+    throw new DeclarationError(`${location}: createInstance must be a function`);
+  }
+  if (m.validateConfig !== undefined && typeof m.validateConfig !== "function") {
+    throw new DeclarationError(`${location}: validateConfig must be a function`);
+  }
+  if (m.migrateConfig !== undefined && typeof m.migrateConfig !== "function") {
+    throw new DeclarationError(`${location}: migrateConfig must be a function`);
+  }
+}
+
+function assertDirectoryRoot(config: Config, configPath: string): string {
+  const value = readPointer(config, configPath);
+  if (typeof value !== "string" || !value.trim()) {
+    throw new Error("Local directory must be a non-empty string");
+  }
+  const resolved = resolve(value);
+  if (resolved !== value || resolved === parse(resolved).root) {
+    throw new Error("Local directory must be a normalized non-root absolute path");
+  }
+  return resolved;
+}
+
 export class PluginManager {
-  private definitions = new Map<string, LoadedDefinition>();
+  private definitions = new Map<string, LoadedPlugin>();
   private builtins = new Map<string, string>();
   private slots = new Map<string, Slot>();
   private retired = new Set<Slot>();
   private mutex = new Mutex();
+
   constructor(
     private db: Persistence,
     private secrets: Secrets,
     private dataRoot: string,
   ) {}
-  register(definition: Definition, source: "builtin" | "external" = "builtin") {
-    const def: Definition =
-      definition.kind === "processor"
-        ? {
-            ...definition,
-            stages: Object.fromEntries(
-              Object.entries(definition.stages ?? {}).map(([key, desc]) => [
-                key,
-                desc && { ...desc },
-              ]),
-            ),
-          }
-        : { ...definition };
-    let location = "package";
-    try {
-      if (
-        !def.id ||
-        !def.version ||
-        def.apiVersion !== 1 ||
-        !["path", "storage", "processor"].includes(def.kind)
-      )
-        throw new Error("Invalid identity");
-      const descriptions =
-        def.kind === "processor"
-          ? Object.entries(def.stages ?? {})
-          : [[null, def] as const];
-      if (!descriptions.length) throw new Error("No stages");
-      assertPluginIdentity(def);
-      for (const [stage, desc] of descriptions) {
-        location = stage ?? "package";
-        if (
-          stage !== null &&
-          desc &&
-          [
-            "messages",
-            "defaultLocale",
-            "nameKey",
-            "descriptionKey",
-            "name",
-            "description",
-            "content",
-            "translations",
-            "uiHints",
-          ].some((key) => key in desc)
-        )
-          throw new DeclarationError(
-            "/: Stage localization is not supported; use the package catalog",
-          );
-        if (
-          stage !== null &&
-          !["upload", "access", "post_save"].includes(stage)
-        )
-          throw new Error("Unknown stage");
-        if (
-          !desc ||
-          typeof desc.createInstance !== "function" ||
-          (desc.migrateConfig !== undefined &&
-            typeof desc.migrateConfig !== "function") ||
-          !Number.isInteger(desc.configSchemaVersion) ||
-          desc.configSchemaVersion < 1
-        )
-          throw new Error("Invalid stage");
-        desc.configSchema = structuredClone(schemaOrEmpty(desc.configSchema));
-        assertSchema(desc.configSchema, "/configSchema");
-        if (
-          desc.configSchema.type !== "object" ||
-          desc.configSchema["x-sensitive"]
-        )
-          throw new DeclarationError(
-            "/configSchema: Root must be a non-sensitive object",
-          );
-        if (stage === "access" || stage === "upload")
-          Object.assign(desc, {
-            paramsSchema: structuredClone(
-              schemaOrEmpty(
-                "paramsSchema" in desc
-                  ? (desc.paramsSchema as ParamsSchema | undefined)
-                  : undefined,
-              ),
-            ),
-          });
-        assertPluginFieldMessages(
-          def,
-          desc.configSchema,
-          "paramsSchema" in desc
-            ? (desc.paramsSchema as ParamsSchema)
-            : undefined,
-        );
-        assertDeclaration(desc.configSchema, "/configSchema");
-        if ("paramsSchema" in desc && desc.paramsSchema !== undefined) {
-          if (stage !== "access" && stage !== "upload")
-            throw new Error(
-              "Request parameters require upload or access stage",
-            );
-          assertParamsSchema(desc.paramsSchema as ParamsSchema);
-          assertDeclaration(desc.paramsSchema as ParamsSchema, "/paramsSchema");
-        }
-      }
-      assertLocalDirectory(def);
-    } catch (error) {
-      throw new PluginDeclarationError(location, error);
+
+  register(
+    plugin: {
+      readonly manifest: PluginManifest | DefinedPlugin["manifest"];
+      readonly module: PluginModule;
+    },
+    options: { source?: "builtin" | "external"; packageRoot?: string } = {},
+  ) {
+    const source = options.source ?? "builtin";
+    if (!plugin || typeof plugin !== "object" || !plugin.manifest || !plugin.module) {
+      throw new DeclarationError("/: Expected plugin created with definePlugin()");
     }
-    const k = def.id + "@" + def.version;
-    if (this.definitions.has(k))
+    const manifest = validatePluginManifest(structuredClone(plugin.manifest), {
+      allowBuiltin: source === "builtin",
+    });
+    const mod = plugin.module;
+    if (manifest.kind === "processor") {
+      if (!("stages" in mod) || !mod.stages || typeof mod.stages !== "object") {
+        throw new DeclarationError("/stages: Missing processor stage modules");
+      }
+      const manifestStages = Object.keys(manifest.stages ?? {}) as Stage[];
+      const moduleStages = Object.keys(mod.stages) as Stage[];
+      if (
+        manifestStages.length !== moduleStages.length ||
+        manifestStages.some((stage) => !moduleStages.includes(stage))
+      ) {
+        throw new DeclarationError("/stages: Stage modules do not match manifest");
+      }
+      for (const stage of manifestStages) {
+        assertStageModule(mod.stages[stage], `/stages/${stage}`);
+      }
+    } else {
+      assertStageModule(mod, "");
+    }
+
+    const key = `${manifest.id}@${manifest.version}`;
+    if (this.definitions.has(key)) {
       throw new Conflict("Plugin version already loaded");
-    if (source === "builtin" && this.builtins.has(def.id))
+    }
+    if (source === "builtin" && this.builtins.has(manifest.id)) {
       throw new Conflict("Built-in plugin already loaded");
-    this.definitions.set(k, def as LoadedDefinition);
-    if (source === "builtin") this.builtins.set(def.id, def.version);
+    }
+    this.definitions.set(key, {
+      manifest,
+      module: mod,
+      source,
+      packageRoot: options.packageRoot ? resolve(options.packageRoot) : undefined,
+    });
+    if (source === "builtin") {
+      this.builtins.set(manifest.id, manifest.version);
+    }
   }
-  async loadPackage(directory: string) {
-    const manifest = parseManifest(
-      JSON.parse(await readFile(join(directory, "plugin.json"), "utf8")),
-    );
-    if (manifest.apiVersion !== 1)
+
+  async loadPackage(directory: string): Promise<PluginManifest> {
+    const raw = JSON.parse(
+      await readFile(join(directory, "plugin.json"), "utf8"),
+    ) as Record<string, unknown>;
+    if (raw && typeof raw === "object" && "apiVersion" in raw && raw.apiVersion !== 1) {
       throw new AppError("PLUGIN_VERSION", "Incompatible API version");
+    }
+    const manifest = validatePluginManifest(raw, { allowBuiltin: false });
     const entry = await safePath(directory, manifest.entry);
-    const module = await import(
+    if (!(await Bun.file(entry).exists())) {
+      throw new AppError("PLUGIN_INVALID", "Plugin entry file does not exist");
+    }
+    for (const workerPath of Object.values(manifest.workers ?? {})) {
+      const resolvedWorker = await safePath(directory, workerPath);
+      if (!(await Bun.file(resolvedWorker).exists())) {
+        throw new AppError("PLUGIN_INVALID", `Missing worker file: ${workerPath}`);
+      }
+    }
+    const imported = await import(
       pathToFileURL(entry).href + "?load=" + crypto.randomUUID()
     );
-    const def = module.default as Definition;
+    const exported = imported.default as DefinedPlugin | undefined;
     if (
-      def.id !== manifest.id ||
-      def.version !== manifest.version ||
-      def.kind !== manifest.kind
-    )
+      !exported ||
+      typeof exported !== "object" ||
+      !exported.manifest ||
+      !exported.module ||
+      exported.manifest.id !== manifest.id ||
+      exported.manifest.version !== manifest.version ||
+      exported.manifest.kind !== manifest.kind
+    ) {
       throw new AppError("PLUGIN_INVALID", "Manifest does not match module");
-    this.register(def, "external");
-    return def;
+    }
+    this.register(
+      { manifest, module: exported.module },
+      { source: "external", packageRoot: directory },
+    );
+    return manifest;
   }
+
   exclusive<T>(work: () => Promise<T>) {
     return this.mutex.run(work);
   }
+
   async initializePackageInstances(id: string, version: string) {
     for (const instance of await this.db.read((r) => r.instances()))
       if (instance.plugin_id === id && instance.plugin_version === version)
         await this.initialize(instance);
   }
+
   isBuiltin(id: string, version: string) {
     return this.builtins.get(id) === version;
   }
+
   async assertPackageUnused(id: string, version: string) {
     if (this.isBuiltin(id, version))
       throw new AppError("PLUGIN_BUILTIN", "内置插件不可卸载", 409);
@@ -290,78 +357,183 @@ export class PluginManager {
     )
       throw new Conflict("插件仍有在途调用或文件流");
   }
+
   forgetPackage(id: string, version: string) {
     if (this.isBuiltin(id, version))
       throw new AppError("PLUGIN_BUILTIN", "内置插件不可卸载", 409);
     this.definitions.delete(id + "@" + version);
   }
-  definition(record: Pick<Instance, "plugin_id" | "plugin_version">) {
+
+  loaded(record: Pick<Instance, "plugin_id" | "plugin_version">): LoadedPlugin {
     return requireValue(
       this.definitions.get(record.plugin_id + "@" + record.plugin_version),
       "Plugin is not loaded",
     );
   }
-  descriptor(record: Pick<Instance, "plugin_id" | "plugin_version" | "stage">) {
-    const root = this.definition(record);
-    if (root.kind !== "processor") {
-      if (record.stage)
+
+  definition(record: Pick<Instance, "plugin_id" | "plugin_version">): PluginManifest {
+    return this.loaded(record).manifest;
+  }
+
+  maxFileBytes(
+    record: Pick<Instance, "plugin_id" | "plugin_version" | "kind">,
+  ): number | undefined {
+    if (record.kind !== "storage") return undefined;
+    const item = this.definitions.get(
+      record.plugin_id + "@" + record.plugin_version,
+    );
+    return item?.manifest.kind === "storage"
+      ? item.manifest.maxFileBytes
+      : undefined;
+  }
+
+  canImport(
+    record: Instance,
+    runtime: Runtime | undefined,
+  ): runtime is StoragePlugin & Required<Pick<StoragePlugin, "listFiles">> {
+    return record.kind === "storage" &&
+      !!runtime && "listFiles" in runtime && typeof runtime.listFiles === "function";
+  }
+
+  descriptor(
+    record: Pick<Instance, "plugin_id" | "plugin_version" | "stage">,
+  ): ResolvedDescriptor {
+    const item = this.loaded(record);
+    const { manifest, module: mod, packageRoot } = item;
+    if (manifest.kind !== "processor") {
+      if (record.stage) {
         throw new AppError("CONFIG_INVALID", "Unexpected stage");
-      return { ...root, paramsSchema: undefined as ParamsSchema | undefined };
+      }
+      const stageMod = mod as StageModule<Runtime>;
+      return {
+        id: manifest.id,
+        version: manifest.version,
+        kind: manifest.kind,
+        packageRoot,
+        configSchemaVersion: manifest.configSchemaVersion,
+        configSchema: manifest.configSchema,
+        maxFileBytes:
+          manifest.kind === "storage" ? manifest.maxFileBytes : undefined,
+        localDirectory:
+          manifest.kind === "storage" ? manifest.localDirectory : undefined,
+        createInstance: stageMod.createInstance,
+        validateConfig: stageMod.validateConfig,
+        migrateConfig: stageMod.migrateConfig,
+      };
     }
-    const stage = record.stage && root.stages[record.stage];
-    if (!stage)
+    const stageKey = record.stage;
+    const stageManifest = stageKey ? manifest.stages?.[stageKey] : undefined;
+    const procMod = mod as PluginModule<"processor">;
+    const stageMod = stageKey ? procMod.stages[stageKey] : undefined;
+    if (!stageManifest || !stageMod) {
       throw new AppError("CONFIG_INVALID", "Unsupported processor stage");
+    }
     return {
-      ...root,
-      ...stage,
-      paramsSchema:
-        "paramsSchema" in stage
-          ? (stage.paramsSchema as ParamsSchema | undefined)
-          : undefined,
+      id: manifest.id,
+      version: manifest.version,
+      kind: manifest.kind,
+      packageRoot,
+      configSchemaVersion: stageManifest.configSchemaVersion,
+      configSchema: stageManifest.configSchema,
+      paramsSchema: stageManifest.paramsSchema,
+      cacheable: stageManifest.cacheable,
+      createInstance: stageMod.createInstance as StageModule<Runtime>["createInstance"],
+      validateConfig: stageMod.validateConfig,
+      migrateConfig: stageMod.migrateConfig,
     };
   }
+
   localDirectory(
     record: Instance,
   ): { id: string; root: string; configPath: string } | null {
     if (record.kind !== "storage") return null;
-    const def = this.definition(record);
-    if (def.kind !== "storage" || !def.localDirectory) return null;
-    const configPath = def.localDirectory.configPath;
+    const loaded = this.loaded(record);
+    if (loaded.manifest.kind !== "storage" || !loaded.manifest.localDirectory) {
+      return null;
+    }
+    const configPath = loaded.manifest.localDirectory.configPath;
     return {
       id: record.id,
-      root: directoryRoot(record.config_json, configPath),
+      root: assertDirectoryRoot(record.config_json, configPath),
       configPath,
     };
   }
-  private services(id: string): InstanceServices {
+
+  private packageResources(
+    packageRoot: string | undefined,
+    workers: Set<Worker>,
+  ): PackageResources {
+    const requireRoot = () => {
+      if (!packageRoot) {
+        throw new PluginError("NOT_FOUND", "Plugin package root is unavailable");
+      }
+      return packageRoot;
+    };
     return {
-      images: { sharp },
-      log(event) {
-        console.info(
-          JSON.stringify({ event: event.slice(0, 120), instanceId: id }),
-        );
+      async resolveAsset(path) {
+        return resolveContainedSync(requireRoot(), path);
       },
-      readSecrets: async () => {
-        const r = requireValue(await this.db.read((x) => x.instance(id)));
-        return {
-          value: this.secrets.decrypt(r.secrets_encrypted, id),
-          version: r.secrets_version,
-        };
+      async readAsset(path) {
+        const root = requireRoot();
+        if (!assetPath(path)) {
+          throw new PluginError("INVALID_INPUT", `Invalid package asset path: ${path}`);
+        }
+        const full = await safePath(root, path);
+        const file = Bun.file(full);
+        if (!(await file.exists())) {
+          throw new PluginError("NOT_FOUND", `Package asset not found: ${path}`);
+        }
+        return file.bytes();
       },
-      updateSecrets: async (value, version) => {
-        await this.db.transaction((x) =>
-          x.updateSecrets(id, this.secrets.encrypt(value, id), version),
-        );
+      async openAsset(path) {
+        const root = requireRoot();
+        if (!assetPath(path)) {
+          throw new PluginError("INVALID_INPUT", `Invalid package asset path: ${path}`);
+        }
+        const full = await safePath(root, path);
+        const file = Bun.file(full);
+        if (!(await file.exists())) {
+          throw new PluginError("NOT_FOUND", `Package asset not found: ${path}`);
+        }
+        return file.stream();
       },
-      readState: async () => {
-        const r = requireValue(await this.db.read((x) => x.instance(id)));
-        return { value: r.state_json, version: r.state_version };
-      },
-      updateState: async (value, version) => {
-        await this.db.transaction((x) => x.updateState(id, value, version));
+      createWorker(entry) {
+        const full = resolveContainedSync(requireRoot(), entry);
+        const worker = new Worker(pathToFileURL(full).href);
+        workers.add(worker);
+        worker.addEventListener?.("close", () => {
+          workers.delete(worker);
+        });
+        return worker;
       },
     };
   }
+
+  private services(
+    record: Pick<Instance, "id" | "secrets_encrypted">,
+    packageRoot: string | undefined,
+    workers: Set<Worker>,
+  ): InstanceServices {
+    return {
+      images: { sharp },
+      package: this.packageResources(packageRoot, workers),
+      log: createStructuredLogger({ instanceId: record.id }),
+      readSecrets: async () =>
+        freeze(this.secrets.decrypt(record.secrets_encrypted, record.id)),
+    };
+  }
+
+  private terminateWorkers(workers: Set<Worker>) {
+    for (const worker of workers) {
+      try {
+        void worker.terminate();
+      } catch {
+        /* Ignore already-terminated workers */
+      }
+    }
+    workers.clear();
+  }
+
   private async dispose(slot: Slot) {
     if (slot.retired && slot.refs === 0 && !slot.disposed) {
       slot.disposed = true;
@@ -375,10 +547,12 @@ export class PluginManager {
           }),
         );
       } finally {
+        this.terminateWorkers(slot.workers);
         this.retired.delete(slot);
       }
     }
   }
+
   async retire(id: string) {
     const slot = this.slots.get(id);
     if (slot) {
@@ -388,7 +562,9 @@ export class PluginManager {
       await this.dispose(slot);
     }
   }
+
   private async initialize(record: Instance) {
+    const workers = new Set<Worker>();
     try {
       const def = this.descriptor(record);
       if (record.config_schema_version !== def.configSchemaVersion)
@@ -396,7 +572,7 @@ export class PluginManager {
       const runtime = await def.createInstance({
         id: record.id,
         config: freeze(structuredClone(record.config_json)),
-        services: this.services(record.id),
+        services: this.services(record, def.packageRoot, workers),
       });
       const required = {
         path: ["generate"],
@@ -416,29 +592,36 @@ export class PluginManager {
       this.slots.set(record.id, {
         record,
         runtime,
+        workers,
         refs: 0,
         retired: false,
         disposed: false,
       });
       await this.db.transaction((x) => x.initError(record.id, null));
       return true;
-    } catch {
-      await this.db.transaction((x) =>
-        x.initError(
-          record.id,
-          "Plugin initialization failed; check configuration and credentials",
-        ),
-      );
+    } catch (error) {
+      this.terminateWorkers(workers);
+      const initErr: InitError = isPluginError(error)
+        ? {
+            code: normalizePluginErrorCode(error.code),
+            ...(sanitizePlainMessage(error.message, 240)
+              ? { message: sanitizePlainMessage(error.message, 240) }
+              : {}),
+          }
+        : { code: "FAILED" };
+      await this.db.transaction((x) => x.initError(record.id, initErr));
       return false;
     }
   }
+
   async start() {
     for (const record of await this.db.read((x) => x.instances()))
       await this.initialize(record);
   }
+
   private async migrateConfiguration(
     old: Instance,
-    target: Descriptor<Runtime>,
+    target: ResolvedDescriptor,
     config: Config,
   ): Promise<Config> {
     try {
@@ -463,6 +646,7 @@ export class PluginManager {
       );
     }
   }
+
   private upgradeTarget(old: Instance, version: string) {
     if (
       this.isBuiltin(old.plugin_id, old.plugin_version) ||
@@ -481,6 +665,7 @@ export class PluginManager {
       );
     return target;
   }
+
   async previewUpgrade(id: string, version: string): Promise<UpgradePreview> {
     const old = requireValue(await this.db.read((r) => r.instance(id)));
     const target = this.upgradeTarget(old, version);
@@ -489,7 +674,16 @@ export class PluginManager {
     for (const path of sensitivePaths(this.descriptor(old).configSchema))
       writePointer(full, path, readPointer(secrets, path));
     const migrated = await this.migrateConfiguration(old, target, full);
-    const validate = compileSchema(target.configSchema);
+    if (target.localDirectory) {
+      const value = readPointer(migrated, target.localDirectory.configPath);
+      if (typeof value === "string" && value.trim())
+        writePointer(
+          migrated,
+          target.localDirectory.configPath,
+          resolve(this.dataRoot, value.trim()),
+        );
+    }
+    const validate = compileSchema(target.configSchema, "plugin");
     validate(migrated);
     const fields = schemaErrors(validate.errors);
     const parts = split(migrated, target.configSchema);
@@ -512,11 +706,11 @@ export class PluginManager {
         upgrade: {
           fromVersion: old.plugin_version,
           configVersion: old.config_version,
-          secretsVersion: old.secrets_version,
         },
       },
     };
   }
+
   async prepareCopy(id: string) {
     const old = requireValue(await this.db.read((r) => r.instance(id)));
     const secrets = this.secrets.decrypt(old.secrets_encrypted, id);
@@ -536,18 +730,21 @@ export class PluginManager {
       ),
     });
   }
-  async prepare(input: {
-    id?: string;
-    stage?: Stage;
-    pluginId: string;
-    version: string;
-    name: string;
-    config: Config;
-    maxStorageBytes?: number | null;
-    expectedVersion?: number;
-    secretEdits?: Record<string, SecretEdit>;
-    upgrade?: UpgradeIntent;
-  }) {
+
+  async prepare(
+    input: {
+      id?: string;
+      stage?: Stage;
+      pluginId: string;
+      version: string;
+      name: string;
+      config: Config;
+      maxStorageBytes?: number | null;
+      expectedVersion?: number;
+      secretEdits?: Record<string, SecretEdit>;
+      upgrade?: UpgradeIntent;
+    },
+  ) {
     const old = input.id
       ? requireValue(await this.db.read((x) => x.instance(input.id!)))
       : null;
@@ -569,8 +766,7 @@ export class PluginManager {
         !old ||
         old.plugin_version === input.version ||
         input.upgrade.fromVersion !== old.plugin_version ||
-        input.upgrade.configVersion !== old.config_version ||
-        input.upgrade.secretsVersion !== old.secrets_version
+        input.upgrade.configVersion !== old.config_version
       )
         throw new Conflict();
       this.upgradeTarget(old, input.version);
@@ -600,7 +796,16 @@ export class PluginManager {
     }
     if (!input.name?.trim() || input.name.length > 100)
       throw new AppError("CONFIG_INVALID", "实例名称须为 1–100 字符");
-    const validate = compileSchema(def.configSchema);
+    if (def.localDirectory) {
+      const value = readPointer(full, def.localDirectory.configPath);
+      if (typeof value === "string" && value.trim())
+        writePointer(
+          full,
+          def.localDirectory.configPath,
+          resolve(this.dataRoot, value.trim()),
+        );
+    }
+    const validate = compileSchema(def.configSchema, "plugin");
     if (!validate(full))
       throw new AppError(
         "CONFIG_INVALID",
@@ -608,13 +813,9 @@ export class PluginManager {
         400,
         schemaErrors(validate.errors),
       );
-    if ("localDirectory" in def && def.localDirectory) {
+    if (def.localDirectory) {
       try {
-        const path = def.localDirectory.configPath;
-        const value = readPointer(full, path);
-        if (typeof value !== "string" || !value.trim()) throw new Error();
-        writePointer(full, path, resolve(this.dataRoot, value));
-        directoryRoot(full, path);
+        assertDirectoryRoot(full, def.localDirectory.configPath);
       } catch {
         throw new AppError(
           "CONFIG_INVALID",
@@ -631,7 +832,9 @@ export class PluginManager {
           400,
           errors.map((e) => ({
             path: e.path ?? "",
-            message: "Field does not meet plugin requirements.",
+            message:
+              (typeof e.message === "string" && sanitizePlainMessage(e.message)) ||
+              "Field does not meet plugin requirements.",
           })),
         );
     }
@@ -682,35 +885,29 @@ export class PluginManager {
       config_version: (old?.config_version ?? 0) + 1,
       config_schema_version: def.configSchemaVersion,
       secrets_encrypted: null,
-      secrets_version: (old?.secrets_version ?? 0) + 1,
-      state_json: old?.state_json ?? {},
-      state_version: old?.state_version ?? 1,
-      last_init_error: null,
+      init_error_json: null,
       updated_at: Date.now(),
     };
     record.secrets_encrypted = this.secrets.encrypt(parts.secrets, record.id);
 
     return { record, old };
   }
+
   async persistPrepared(
     x: import("../persistence/port").Repositories,
     prepared: Awaited<ReturnType<PluginManager["prepare"]>>,
   ) {
     const { record, old } = prepared;
-    if (old) {
-      const current = requireValue(await x.instance(old.id));
-      if (current.secrets_version !== old.secrets_version) throw new Conflict();
-      record.state_json = current.state_json;
-      record.state_version = current.state_version;
-    }
     await x.saveInstance(record, old?.config_version);
   }
+
   async activate(id: string) {
     await this.retire(id);
     await this.initialize(
       requireValue(await this.db.read((r) => r.instance(id))),
     );
   }
+
   async save(input: {
     id?: string;
     stage?: Stage;
@@ -732,12 +929,14 @@ export class PluginManager {
       );
     });
   }
+
   cacheConfiguration(record: Instance): Config {
     return mergeConfig(
       record.config_json,
       this.secrets.decrypt(record.secrets_encrypted, record.id),
     );
   }
+
   acquire<K extends keyof Runtimes>(
     id: string,
     kind: K,
@@ -771,54 +970,28 @@ export class PluginManager {
       },
     };
   }
+
   async close() {
     for (const id of [...this.slots.keys()]) await this.retire(id);
     if ([...this.retired].some((s) => s.refs))
       throw new Error("Plugin calls still active");
   }
-  definitionsView(): import("../../shared/config").PluginView[] {
-    const view = (
-      d: Descriptor<Runtime> & {
-        configSchema: ConfigSchema;
-        paramsSchema?: ParamsSchema;
-      },
-    ) => ({
-      configSchemaVersion: d.configSchemaVersion,
-      configSchema: structuredClone(d.configSchema),
-      ...(d.paramsSchema
-        ? { paramsSchema: structuredClone(d.paramsSchema) }
-        : {}),
-    });
-    return [...this.definitions.values()].map((d) => ({
-      id: d.id,
 
-      version: d.version,
-      ...(d.kind === "processor"
-        ? {
-            kind: d.kind,
-            defaultLocale: d.defaultLocale,
-            nameKey: d.nameKey,
-            descriptionKey: d.descriptionKey,
-            messages: structuredClone(d.messages),
-            supportedStages: Object.keys(d.stages) as Stage[],
-            stages: Object.fromEntries(
-              Object.entries(d.stages).map(([key, desc]) => [key, view(desc)]),
-            ),
-          }
-        : {
-            ...view(d),
-            kind: d.kind,
-            defaultLocale: d.defaultLocale,
-            nameKey: d.nameKey,
-            descriptionKey: d.descriptionKey,
-            messages: structuredClone(d.messages),
-          }),
+  manifestsView(): Array<{
+    manifest: PluginManifest;
+    source: "builtin" | "external";
+  }> {
+    return [...this.definitions.values()].map((item) => ({
+      manifest: structuredClone(item.manifest),
+      source: item.source,
     }));
   }
-  isReady(id: string, kind?: Kind) {
+
+  isReady(id: string, kind?: PluginKind) {
     const slot = this.slots.get(id);
     return !!slot && (!kind || slot.record.kind === kind);
   }
+
   async revealSecret(id: string, path: string): Promise<Json | undefined> {
     const record = requireValue(await this.db.read((r) => r.instance(id)));
     if (!sensitivePaths(this.descriptor(record).configSchema).includes(path))
@@ -828,17 +1001,25 @@ export class PluginManager {
       path,
     );
   }
-  configurationView(record: Instance) {
+
+  configurationView(record: Instance): PluginConfiguration & {
+    key: string;
+    secretPresence: Record<string, boolean>;
+    ready: boolean;
+    error: string | null;
+    errorCode: InitError["code"] | null;
+  } {
     const id = record.id;
-    const definition = this.definitions.get(
+    const loaded = this.definitions.get(
       record.plugin_id + "@" + record.plugin_version,
     );
     const secret = this.secrets.decrypt(record.secrets_encrypted, id);
     const presence: Record<string, boolean> = {};
-    for (const path of definition
+    for (const path of loaded
       ? sensitivePaths(this.descriptor(record).configSchema)
       : [])
       presence[path] = readPointer(secret, path) !== undefined;
+    const initErr = record.init_error_json;
     return {
       key: id,
       pluginId: record.plugin_id,
@@ -846,16 +1027,21 @@ export class PluginManager {
       config: structuredClone(record.config_json),
       secretPresence: presence,
       ready: this.isReady(id),
-      error: record.last_init_error ? "插件初始化失败，请检查配置后重试" : null,
+      error: initErr
+        ? (initErr.message ?? "插件初始化失败，请检查配置后重试")
+        : null,
+      errorCode: initErr?.code ?? null,
     };
   }
-  async view(id: string): Promise<import("../../shared/config").InstanceView> {
+
+  async view(id: string): Promise<InstanceView> {
     return this.db.read(
       async (r) =>
         (await this.instanceViews(r, [requireValue(await r.instance(id))]))[0]!,
     );
   }
-  async storageViews(): Promise<import("../../shared/config").InstanceView[]> {
+
+  async storageViews(): Promise<InstanceView[]> {
     return this.db.read(async (r) =>
       this.instanceViews(
         r,
@@ -863,16 +1049,18 @@ export class PluginManager {
       ),
     );
   }
+
   private async instanceViews(
     r: import("../persistence/port").Repositories,
     records: Instance[],
-  ): Promise<import("../../shared/config").InstanceView[]> {
+  ): Promise<InstanceView[]> {
     const ids = records.map((i) => i.id);
     const references = await r.referencesForInstances(ids);
     const counts = await r.replicaCounts(ids);
     const usage = await r.storageUsage(ids);
     return records.map((record) => {
       const { key, ...configuration } = this.configurationView(record);
+      const maxFileBytes = this.maxFileBytes(record);
       return {
         ...configuration,
         id: key,
@@ -881,18 +1069,14 @@ export class PluginManager {
         maxStorageBytes: record.max_storage_bytes ?? null,
         usedStorageBytes: usage.get(record.id) ?? 0,
         configVersion: record.config_version,
-        canImport:
-          record.kind === "storage" &&
-          typeof (
-            this.slots.get(record.id)?.runtime as
-              | import("./api").StoragePlugin
-              | undefined
-          )?.listFiles === "function",
+        ...(maxFileBytes !== undefined ? { maxFileBytes } : {}),
+        canImport: this.canImport(record, this.slots.get(record.id)?.runtime),
         references: references.get(record.id) ?? [],
         replicaCount: counts.get(record.id) ?? 0,
       };
     });
   }
+
   async reinitialize(id: string) {
     return this.mutex.run(async () => {
       const record = requireValue(await this.db.read((r) => r.instance(id)));
@@ -901,6 +1085,7 @@ export class PluginManager {
       return this.view(id);
     });
   }
+
   async remove(id: string) {
     return this.mutex.run(async () => {
       requireValue(await this.db.read((r) => r.instance(id)));

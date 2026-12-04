@@ -1,10 +1,14 @@
 # 架构与代码导航
 
-Picloom 的核心负责决定文件如何上传、访问和清理，插件负责执行路径生成、存储和图片处理。数据库记录文件、副本与任务的状态，图片内容由存储插件保存；前端通过 HTTP API 操作这些能力。
+Picloom 核心负责协调文件上传、公开访问、副本调度与清理，路径生成、底层存储和图片处理由插件执行。数据库记录文件、副本与任务状态，图片字节由存储插件管理；管理后台与公开主题通过 HTTP API 操作核心能力。
 
 ## 仓库边界
 
-`picloom` 维护应用、内置实现、默认主题和宿主集成示例；`picloom-tooling` 维护公共 SDK、规则、工具及脚手架；`picloom-extensions` 维护官方可选插件和主题。主程序和扩展通过包入口依赖工具链，不通过跨仓相对路径读取源码。主题模板独立维护，不在构建时读取宿主默认主题。
+- `picloom`：主程序、内置插件、内置默认主题（`themes/default`）与宿主集成示例（`examples`）。
+- `picloom-tooling`：公共规则、插件/主题 SDK、打包检查工具与项目脚手架。
+- `picloom-extensions`：官方外置插件与主题。
+
+主程序与官方扩展均通过包入口（`@picloom/*`）依赖工具链，不跨仓库引用源码路径。
 
 ## 启动流程
 
@@ -13,31 +17,31 @@ flowchart TD
   main[main.ts：进程入口] --> runtime[runtime.ts：运行期协调]
   runtime --> bootstrap[bootstrap.ts：组装应用]
   bootstrap --> db[打开数据库并初始化结构]
-  db --> services[创建业务服务与插件管理器]
-  services --> recovery[加载插件并恢复未完成工作]
+  db --> services[创建业务服务、插件与主题管理器]
+  services --> recovery[加载插件与主题，恢复未完成工作]
   recovery --> ready[初始化默认配置与 Owner]
   ready --> serve[HTTP 服务与维护循环]
 ```
 
 | 入口 | 职责 |
 | --- | --- |
-| `src/main.ts` | 启动 Bun HTTP 服务，解析可信代理地址，接收停机信号 |
-| `src/runtime.ts` | 调用应用组装、首次初始化，协调请求、维护循环、备份与停机 |
-| `src/bootstrap.ts` | 打开持久化层、连接业务服务、加载插件、恢复文件和上传会话，提供应用关闭方法 |
-| `src/cli.ts` | 执行初始化、密码恢复等命令；不启动 HTTP 服务 |
+| `src/main.ts` | 启动 Bun HTTP 服务，解析可信代理地址，监听停机信号 |
+| `src/runtime.ts` | 驱动应用组装与首次初始化，协调在线请求、定时维护、备份恢复与优雅停机 |
+| `src/bootstrap.ts` | 打开持久化层、组装核心服务、加载插件与主题、恢复未完成文件与分片会话 |
+| `src/cli.ts` | 执行 `init-db`、`init-dev`、`reset-owner-password` 等离线命令，不启动 HTTP 服务 |
 
-数据目录锁防止多个应用实例同时使用同一目录。CLI 也需要这个锁，运行初始化前应停止使用该目录的服务。
+数据目录锁防止多个进程同时读写同一 `DATA_DIR`；执行 CLI 命令前需先停止占用同一数据目录的服务进程。
 
 ## 备份与停机协调
 
-`runtime.ts` 协调维护操作与任务执行器，先阻止新工作，再等待已有工作退出：
+`runtime.ts` 在维护与停机时先阻断新工作，再等待在途操作排空：
 
 | 场景 | 协调顺序 |
 | --- | --- |
-| 备份或恢复 | 进入维护状态 → 等待在途请求与维护工作 → 暂停任务领取并等待运行任务 → 关闭应用 → 备份或恢复 → 重新打开应用 |
-| 停机 | 停止 HTTP 服务与维护循环 → 等待已有维护操作和在途工作 → 暂停任务领取 → 关闭业务服务、取消并等待剩余任务 → 释放插件、数据库和目录锁 |
+| 备份或恢复 | 进入维护状态 → 等待在途请求与维护循环 → 暂停任务领取并等待运行中任务 → 关闭应用 → 执行备份或恢复 → 重新打开应用 |
+| 停机 | 停止 HTTP 服务与维护循环 → 等待已有维护操作和在途请求 → 暂停任务领取 → 关闭业务服务、取消并等待剩余任务 → 释放插件、数据库和目录锁 |
 
-备份期间可能重新创建应用；若同时收到停机请求，重新打开后仍需暂停任务领取，随后完成关闭。文件状态恢复见[取消与重启](./states.md#取消与重启)，备份操作见[数据、备份与升级](../operations/data.md)。
+若备份重开应用期间收到停机信号，重新打开后会立即暂停任务领取并衔接关闭流程。文件恢复规则见[取消与重启](./states.md#取消与重启)，备份说明见[数据、备份与升级](../operations/data.md)。
 
 ## 上传流程
 
@@ -45,7 +49,7 @@ flowchart TD
 flowchart TD
   request[HTTP 上传请求] --> intake[认证、额度与上传配置校验]
   intake --> temporary[接收内容到临时缓存]
-  temporary --> processing[上传处理流水线]
+  temporary --> processing["上传处理链"]
   processing --> path[路径插件生成存储路径]
   path --> register[事务登记文件、副本与写入任务]
   register --> write[任务执行器并发写入副本]
@@ -54,7 +58,7 @@ flowchart TD
   publish --> tasks[其他副本继续写入与保存后处理]
 ```
 
-分片会话由 `core/uploads.ts` 管理，合并后的内容进入文件上传流程。`core/files.ts` 负责上传编排、流水线和文件操作；返回成功时不要求所有副本写入与保存后处理全部完成。
+分片上传会话由 `core/uploads.ts` 管理，合并完成后进入同一上传主流程。`core/files.ts` 负责上传编排、处理链执行和文件生命周期；首份副本就绪并发布即向客户端返回成功，其余副本写入与保存后处理在后台继续执行。
 
 ## 图片访问流程
 
@@ -65,41 +69,45 @@ flowchart TD
   processing -->|否| original[选择可用副本，返回内容流或跳转]
   processing -->|是| cache{派生缓存命中？}
   cache -->|是| stream[返回缓存文件流]
-  cache -->|否| transform[读取原图并执行访问流水线]
+  cache -->|否| transform["读取原图并执行访问处理链"]
   transform --> response[返回结果，符合条件时写入缓存]
 ```
 
-`core/derived-images.ts` 协调派生处理与共享工作，`core/cache.ts` 管理派生缓存，`core/image-response.ts` 组织图片响应。同一派生结果可以被多个请求共同等待；其中一个请求取消，不应终止其他请求仍需要的处理。
+`core/derived-images.ts` 合并并发同参请求并调度访问处理，`core/cache.ts` 管理磁盘派生缓存，`core/image-response.ts` 生成响应头与字节流。多个请求共享同一派生计算时，单个客户端断开不会中止其余请求仍在等待的处理。
 
 ## 模块职责
 
-| 位置 | 负责什么 | 修改时注意 |
+| 位置 | 职责 | 修改边界 |
 | --- | --- | --- |
-| `src/http` | 路由、认证、输入解析、响应转换 | 业务状态变化交给核心服务 |
-| `src/core` | 上传、访问、配置、账号、导入和任务等业务规则 | 当前 `files.ts` 仍承担多项文件编排，先沿调用链定位 |
-| `src/persistence` | 数据访问接口、查询与初始化 | 核心通过接口访问数据；两种数据库共用查询实现 |
-| `src/plugins` | 安装包、配置验证、实例创建与释放 | 插件调用期间持有实例租约 |
-| `src/builtins` | 内置插件实现 | 遵循与外部插件相同的公共协议 |
-| `picloom-tooling/plugin-sdk`（独立仓库） | 插件类型、宿主服务协议和辅助函数 | 协议变更需同步示例与开发文档 |
-| `src/infra` | 文件、临时空间、图片、密钥和备份等基础能力 | 外部资源不随数据库事务回滚 |
-| `shared` | 前后端共用的类型、校验和设置定义 | 不放入只属于服务端的依赖 |
-| `web` | Vue 上传与管理界面 | 通过 API 读取和修改状态 |
+| `src/http` | HTTP 路由、鉴权、请求解析、防盗链与响应转换 | 业务状态变更委托给 `src/core` |
+| `src/core` | 上传、访问、替换、导入、源清理、归类、配置、鉴权与后台任务编排 | 通过异步持久化接口读写数据，外部 IO 置于数据库事务外 |
+| `src/persistence` | 持久化接口（`port.ts`）、Kysely 共用查询与 SQLite / PostgreSQL 适配 | 核心层不依赖具体 SQL 方言 |
+| `src/plugins` | 插件包安装发现（`packages.ts`）、配置校验/迁移与运行实例租约管理（`manager.ts`） | 插件调用期间持有实例租约，内置与外置插件走同一协议 |
+| `src/themes` | 主题包安装、清单与配置校验、启用状态及预览管理（`manager.ts`） | 主题状态与配置持久化到 `site-settings.json` |
+| `src/builtins` | 内置路径、存储与图片处理插件 | 仅使用 `@picloom/plugin-sdk` 公共能力 |
+| `themes/default` | 内置默认公开首页与登录页主题 | 遵循 `@picloom/theme-sdk` 浏览器端契约 |
+| `src/infra` | 文件安全路径、临时空间、包解压暂存、站点设置存储、加密与备份 | 外部文件与远端对象不随数据库事务回滚 |
+| `shared` | 前后端共用的 API 类型、本地化、归类、运行设置与默认主题清单 | 纯浏览器兼容代码，不引入数据库或服务端模块 |
+| `web` | Vue 3 管理后台与公开页面主题挂载容器 | 通过 HTTP API 读写状态 |
 
 ## 按任务查找代码
 
-| 需求 | 优先查看 |
+| 任务 | 入口文件（服务端省略 `src/` 前缀） |
 | --- | --- |
-| 上传限制、分片与取消 | `core/uploads.ts`、`core/files.ts` |
-| 图片访问、变换或缓存 | `core/files.ts`、`core/derived-images.ts`、`core/cache.ts` |
-| 后台领取、重试与删除 | `core/tasks.ts`、`core/files.ts`、`persistence/repositories.ts` |
-| 上传配置与流水线配置 | `core/configuration.ts`、`core/request-params.ts` |
-| 设置及默认值 | `shared/runtime-settings.ts`、`src/config.ts`、`core/delivery-settings.ts` |
-| 备份与停机 | `src/runtime.ts`、`infra/backup.ts` |
+| 上传限制、分片会话与取消 | `core/uploads.ts`、`core/files.ts` |
+| 图片替换、存量扫描导入与存储源批量清理 | `core/file-replacement.ts`、`core/import.ts`、`core/source-cleanups.ts` |
+| 图片访问、派生变换与缓存 | `core/files.ts`、`core/derived-images.ts`、`core/cache.ts`、`core/image-response.ts` |
+| 后台任务调度、重试与副本清理 | `core/tasks.ts`、`core/files.ts`、`persistence/repositories.ts` |
+| 标签与集合归类 | `core/organization.ts`、`http/organization.ts` |
+| 上传配置、存储组与处理链配置 | `core/configuration.ts`、`core/request-params.ts`、`http/configuration.ts` |
+| 插件包与主题包安装、实例及前端主题上下文 | `plugins/packages.ts`、`plugins/manager.ts`、`themes/manager.ts`、`web/src/themes/context.ts` |
+| 站点运行设置与默认值 | `shared/runtime-settings.ts`、`src/config.ts`、`core/delivery-settings.ts`、`infra/site-settings.ts` |
+| 应用内备份、恢复与停机协调 | `src/runtime.ts`、`infra/backup.ts` |
 
-表中省略的服务端路径均以 `src/` 为根。涉及数据库修改继续阅读 [数据访问与初始化](./persistence.md)；涉及异步工作继续阅读 [文件、副本与任务状态机](./states.md)。
+数据库事务与双库适配详见[数据访问与初始化](./persistence.md)；文件、副本与任务状态流转详见[文件、副本与任务状态机](./states.md)。
 
 ## 包配置与文案
 
-`@picloom/package-rules` 仅统一宿主与主题工具应保持一致的资源路径规则、作者文案回退和草稿默认值生成。语言注册、字段文案组装及声明校验留在宿主的 `shared/` 中。`shared/field-schema.ts` 与 `src/core/schema-validation.ts` 负责公共字段规则。插件声明入口为 `src/plugins/declaration.ts`，主题入口为 `src/themes/schema.ts`，分别限制允许的扩展和编辑行为。
+插件与主题的 ZIP 解压检查、两阶段暂存确认由 `src/plugins/packages.ts` 与 `src/themes/manager.ts` 共用 `src/infra/package-staging.ts` 完成；插件运行实例的生命周期、配置校验与版本迁移由 `src/plugins/manager.ts` 管理。
 
-作者文案通过 `fieldText()` 解析，管理员配置值不经过文案回退。两个 SDK 独立发布协议类型，不依赖宿主模块；主题通过注入的 `ctx.t()` 使用字典。
+包标识/版本规则、资源相对路径约束、Schema 校验及多语言文案解析统一由 `@picloom/package-rules` 提供，供宿主与构建工具共用；插件与主题开发侧协议分别由 `@picloom/plugin-sdk` 与 `@picloom/theme-sdk` 导出。表单关键字与多语言回退规则见[配置表单与多语言](./schema.md)。

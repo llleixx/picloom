@@ -1,7 +1,12 @@
 import type { Settings } from "../config";
 import { AppError } from "../core/errors";
+import { resolveRequestOrigin } from "./origin";
 
-export function checkHotlink(request: Request, config: Settings) {
+export function checkHotlink(
+  request: Request,
+  config: Settings,
+  requestOrigin = resolveRequestOrigin(request),
+) {
   if (!config.hotlinkEnabled) return;
   const referer = request.headers.get("referer");
   if (!referer && config.hotlinkAllowEmpty) return;
@@ -11,7 +16,7 @@ export function checkHotlink(request: Request, config: Settings) {
       if (["http:", "https:"].includes(url.protocol)) {
         // The site itself must be able to display uploads and process previews.
         if (
-          url.origin === (config.origin || new URL(request.url).origin) ||
+          url.origin === (config.origin || requestOrigin) ||
           url.origin === config.imageOrigin
         )
           return;

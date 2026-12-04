@@ -1,27 +1,24 @@
 import { test, expect } from "bun:test";
+import { definePlugin } from "@picloom/plugin-sdk";
 import { fixture } from "./helpers";
 import { entity } from "../src/persistence/port";
-import type { Definition } from "../src/plugins/api";
 import { prefix, scopedInput } from "../src/infra/files";
 test("path collision protects managed images and deletion releases the path", async () => {
   const f = await fixture();
   try {
-    const def: Definition<"path"> = {
+    const def = definePlugin({
       defaultLocale: "en-US",
-      nameKey: "package.name",
       messages: {
         "en-US": {
           "package.name": "fixed",
         },
       },
-
       id: "test.fixed",
-
-      version: "1",
+      version: "1.0.0",
       apiVersion: 1,
       configSchemaVersion: 1,
       kind: "path",
-      configSchema: { type: "object" },
+      configSchema: { type: "object" } as const,
       async createInstance() {
         return {
           async generate() {
@@ -29,11 +26,11 @@ test("path collision protects managed images and deletion releases the path", as
           },
         };
       },
-    };
-    f.app.plugins.register(def);
+    });
+    f.app.plugins.register(def, { source: "external" });
     const inst = await f.app.plugins.save({
-      pluginId: def.id,
-      version: "1",
+      pluginId: def.manifest.id,
+      version: "1.0.0",
       name: "fixed",
       config: {},
     });

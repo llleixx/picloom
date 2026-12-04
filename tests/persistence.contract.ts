@@ -1038,10 +1038,6 @@ export function persistenceContract(
             r.saveInstance({ ...value, config_version: 2 }, 1),
           ),
         ).rejects.toBeInstanceOf(Conflict);
-        await f.db.transaction((r) => r.updateState(value.id, { n: 1 }, 1));
-        await expect(
-          f.db.transaction((r) => r.updateState(value.id, { n: 2 }, 1)),
-        ).rejects.toBeInstanceOf(Conflict);
       } finally {
         await f.close();
       }
@@ -1140,7 +1136,7 @@ export function instance(): Instance {
   return {
     ...entity(),
     plugin_id: "test",
-    plugin_version: "1",
+    plugin_version: "1.0.0",
     kind: "processor",
     stage: "access",
     name: "test",
@@ -1148,9 +1144,6 @@ export function instance(): Instance {
     config_version: 1,
     config_schema_version: 1,
     secrets_encrypted: null,
-    secrets_version: 1,
-    state_json: {},
-    state_version: 1,
-    last_init_error: null,
+    init_error_json: null,
   };
 }

@@ -1,7 +1,11 @@
 import { expect, spyOn, test } from "bun:test";
 import sharp from "sharp";
+import {
+  definePlugin,
+  type PostSavePlugin,
+  type StoragePlugin,
+} from "@picloom/plugin-sdk";
 import { fixture } from "./helpers";
-import type { PostSavePlugin, StoragePlugin } from "../src/plugins/api";
 import type { ConfiguredStep } from "../shared/config";
 import { entity } from "../src/persistence/port";
 import { basename } from "node:path";
@@ -14,25 +18,27 @@ async function configure(
   const steps = processors.map((process, index) => {
     if (typeof process !== "function") return process;
     const pluginId = `test.saved-content-${index}`;
-    f.app.plugins.register({
-      id: pluginId,
-      version: "1",
-      apiVersion: 1,
-      kind: "processor",
-      defaultLocale: "en-US",
-      nameKey: "name",
-      messages: { "en-US": { name: pluginId } },
-      stages: {
-        post_save: {
-          configSchemaVersion: 1,
-          configSchema: { type: "object", properties: {} },
-          async createInstance() {
-            return { process };
+    f.app.plugins.register(
+      definePlugin({
+        id: pluginId,
+        version: "1.0.0",
+        apiVersion: 1,
+        kind: "processor",
+        defaultLocale: "en-US",
+        messages: { "en-US": { "package.name": pluginId } },
+        stages: {
+          post_save: {
+            configSchemaVersion: 1,
+            configSchema: { type: "object", properties: {} } as const,
+            async createInstance() {
+              return { process };
+            },
           },
         },
-      },
-    });
-    return { pluginId, version: "1", config: {} };
+      }),
+      { source: "external" },
+    );
+    return { pluginId, version: "1.0.0", config: {} };
   });
   const chain = await f.app.configuration.savePipeline({
     name: "Replace saved content",
@@ -57,8 +63,7 @@ async function image(width: number, format: "png" | "webp" = "png") {
 const replace =
   (bytes: Uint8Array): PostSavePlugin["process"] =>
   async (input) => {
-    const output = await input.createOutput();
-    await output.write(new Blob([bytes as Uint8Array<ArrayBuffer>]).stream());
+    const output = await input.writeOutput(bytes);
     return { status: "replace", output };
   };
 async function stored(f: Fixture, url: string) {
@@ -249,15 +254,17 @@ for (const invalid of ["image", "dimensions", "bytes", "ownership"] as const) {
       await configure(f, [
         async (input) => {
           if (invalid === "ownership")
-            return { status: "replace", output: { handle: "forged" } } as never;
-          const output = await input.createOutput();
+            return {
+              status: "replace",
+              output: { __outputToken: "forged" },
+            } as never;
           const bytes =
             invalid === "image"
               ? Buffer.from("invalid")
               : invalid === "dimensions"
                 ? await image(80)
                 : Buffer.alloc(f.app.config.maxUploadBytes + 1);
-          await output.write(new Blob([new Uint8Array(bytes)]).stream());
+          const output = await input.writeOutput(new Uint8Array(bytes));
           return { status: "replace", output };
         },
       ]);

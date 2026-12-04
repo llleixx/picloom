@@ -1,7 +1,23 @@
-import type { Output } from "../plugins/api";
+import type { OutputToken } from "../plugins/api";
 import type { TemporarySpace } from "../infra/temporary-space";
-import { output } from "../infra/files";
 import { AppError } from "./errors";
+
+function toStream(
+  source: ReadableStream<Uint8Array> | Uint8Array,
+): ReadableStream<Uint8Array> {
+  if (source instanceof Uint8Array) {
+    return new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(source);
+        controller.close();
+      },
+    });
+  }
+  if (source && typeof (source as ReadableStream<Uint8Array>).getReader === "function") {
+    return source;
+  }
+  throw new AppError("PLUGIN_OUTPUT", "Invalid output source", 500);
+}
 
 /** Outputs belong to one processor invocation, including all pending writes. */
 export function processorOutputs(
@@ -11,41 +27,41 @@ export function processorOutputs(
   signal: AbortSignal,
 ) {
   let active = true;
-  const created = new Map<string, { output: Output; path: string }>();
+  const created = new Map<OutputToken, string>();
   const writes: Promise<void>[] = [];
   return {
-    async createOutput(): Promise<Output> {
+    async writeOutput(
+      source: ReadableStream<Uint8Array> | Uint8Array,
+    ): Promise<OutputToken> {
       signal.throwIfAborted();
-      if (!active)
+      if (!active) {
         throw new AppError("PLUGIN_OUTPUT", "Output scope has ended", 500);
+      }
       const path = temporary.create();
       owned.add(path);
-      let written = false;
-      const value = output(path, (stream) => {
-        if (!active || written)
-          throw new AppError("PLUGIN_OUTPUT", "Output is closed", 500);
-        written = true;
-        const pending = temporary
-          .write(path, stream, maxBytes, signal)
-          .then(() => {});
-        writes.push(pending);
-        void pending.catch(() => {});
-        return pending;
-      });
-      created.set(value.handle, { output: value, path });
-      return value;
+      const stream = toStream(source);
+      const pending = temporary
+        .write(path, stream, maxBytes, signal)
+        .then(() => {});
+      writes.push(pending);
+      void pending.catch(() => {});
+      await pending;
+      const token = Object.freeze({}) as OutputToken;
+      created.set(token, path);
+      return token;
     },
-    async accept(value: Output) {
-      const item = created.get(value?.handle);
-      if (!item || item.output !== value)
+    async accept(value: OutputToken) {
+      const path = created.get(value);
+      if (!path) {
         throw new AppError(
           "PLUGIN_OUTPUT",
           "Plugin returned an unowned output",
           500,
         );
+      }
       await Promise.all(writes);
       signal.throwIfAborted();
-      return item.path;
+      return path;
     },
     async close() {
       active = false;

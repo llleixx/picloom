@@ -1,6 +1,4 @@
 import { multipartWrite } from "./multipart";
-import { isPluginError, retainStream } from "@picloom/plugin-sdk";
-import { scanScope, decodeCursor, encodeCursor } from "../shared/enumeration";
 import {
   S3Client,
   ListObjectsV2Command,
@@ -12,11 +10,14 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Readable } from "node:stream";
 import {
+  definePlugin,
+  isPluginError,
   PluginError,
-  type Definition,
   type Locator,
 } from "@picloom/plugin-sdk";
-import { logicalKey as storageKey } from "@picloom/plugin-sdk";
+import { logicalKey as storageKey, retainStream } from "@picloom/plugin-sdk/fs";
+import { decodeCursor, encodeCursor, scanScope } from "@picloom/plugin-sdk/scan";
+
 function failureCode(error: unknown) {
   const status = (error as { $metadata?: { httpStatusCode?: number } })
     ?.$metadata?.httpStatusCode;
@@ -26,6 +27,7 @@ function failureCode(error: unknown) {
   if (status === 429) return "RATE_LIMITED";
   return status === undefined ? "NETWORK" : "SERVICE";
 }
+
 function retryable(error: unknown, writing = false) {
   const status = (error as { $metadata?: { httpStatusCode?: number } })
     ?.$metadata?.httpStatusCode;
@@ -37,10 +39,12 @@ function retryable(error: unknown, writing = false) {
     status >= 500
   );
 }
-export const s3Storage: Definition<"storage"> = {
+
+export const s3Storage = definePlugin({
+  id: "builtin.s3",
+  version: "1.0.0",
+  kind: "storage",
   defaultLocale: "en-US",
-  nameKey: "package.name",
-  descriptionKey: "package.description",
   messages: {
     "en-US": {
       "package.name": "S3-Compatible Storage",
@@ -97,12 +101,6 @@ export const s3Storage: Definition<"storage"> = {
       "settings.signedUrlSeconds.label": "签名链接有效期（秒）",
     },
   },
-
-  id: "builtin.s3",
-
-  kind: "storage",
-  version: "1.0.0",
-  apiVersion: 1,
   configSchemaVersion: 1,
   configSchema: {
     type: "object",
@@ -113,7 +111,6 @@ export const s3Storage: Definition<"storage"> = {
           advanced: true,
         },
         type: "integer",
-
         minimum: 5,
         maximum: 5120,
         default: 64,
@@ -121,7 +118,6 @@ export const s3Storage: Definition<"storage"> = {
       partSizeMiB: {
         "x-ui": { labelKey: "settings.partSizeMiB.label", advanced: true },
         type: "integer",
-
         minimum: 5,
         maximum: 512,
         default: 16,
@@ -129,7 +125,6 @@ export const s3Storage: Definition<"storage"> = {
       partConcurrency: {
         "x-ui": { labelKey: "settings.partConcurrency.label", advanced: true },
         type: "integer",
-
         minimum: 1,
         maximum: 8,
         default: 3,
@@ -137,21 +132,18 @@ export const s3Storage: Definition<"storage"> = {
       endpoint: {
         "x-ui": { labelKey: "settings.endpoint.label" },
         type: "string",
-
         format: "uri",
         "x-immutable": true,
       },
       region: {
         "x-ui": { labelKey: "settings.region.label" },
         type: "string",
-
         minLength: 1,
         "x-immutable": true,
       },
       bucket: {
         "x-ui": { labelKey: "settings.bucket.label" },
         type: "string",
-
         minLength: 1,
         "x-immutable": true,
       },
@@ -162,7 +154,6 @@ export const s3Storage: Definition<"storage"> = {
           advanced: true,
         },
         type: "string",
-
         default: "",
         "x-immutable": true,
       },
@@ -172,28 +163,24 @@ export const s3Storage: Definition<"storage"> = {
           descriptionKey: "settings.forcePathStyle.description",
         },
         type: "boolean",
-
         default: true,
         "x-immutable": true,
       },
       accessKeyId: {
         "x-ui": { labelKey: "settings.accessKeyId.label" },
         type: "string",
-
         minLength: 1,
         "x-sensitive": true,
       },
       secretAccessKey: {
         "x-ui": { labelKey: "settings.secretAccessKey.label" },
         type: "string",
-
         minLength: 1,
         "x-sensitive": true,
       },
       sessionToken: {
         "x-ui": { labelKey: "settings.sessionToken.label", advanced: true },
         type: "string",
-
         "x-sensitive": true,
       },
       readMode: {
@@ -224,7 +211,6 @@ export const s3Storage: Definition<"storage"> = {
           visibleWhen: { path: "/readMode", equals: "signed" },
         },
         type: "integer",
-
         minimum: 1,
         maximum: 604800,
         default: 300,
@@ -299,7 +285,7 @@ export const s3Storage: Definition<"storage"> = {
     return [];
   },
   async createInstance({ config, services }) {
-    const secret = (await services.readSecrets()).value;
+    const secret = await services.readSecrets();
     const client = new S3Client({
       endpoint: config.endpoint ? String(config.endpoint) : undefined,
       region: String(config.region),
@@ -323,11 +309,9 @@ export const s3Storage: Definition<"storage"> = {
         : typeof locator === "object" && typeof locator.key === "string"
           ? locator.key
           : (() => {
-              throw new PluginError(
-                "INVALID_INPUT",
-                "Invalid S3 locator",
-                false,
-              );
+              throw new PluginError("INVALID_INPUT", "Invalid S3 locator", {
+                retryable: false,
+              });
             })();
     const ownsObject = async (
       operationId: string,
@@ -353,11 +337,9 @@ export const s3Storage: Definition<"storage"> = {
             ?.httpStatusCode === 404
         )
           return false;
-        throw new PluginError(
-          failureCode(e),
-          "S3 object ownership check failed",
-          retryable(e, true),
-        );
+        throw new PluginError(failureCode(e), "S3 object ownership check failed", {
+          retryable: retryable(e, true),
+        });
       }
     };
     return {
@@ -366,7 +348,7 @@ export const s3Storage: Definition<"storage"> = {
         scanScope(inputScope);
         const scope = inputScope ?? "";
         const token = decodeCursor<string>(cursor, scope);
-        if (token !== undefined && typeof token !== "string")
+        if (token !== null && typeof token !== "string")
           throw new PluginError("INVALID_INPUT", "Invalid scan cursor");
         const base = prefix ? prefix + "/" : "";
         const result = await client.send(
@@ -374,7 +356,7 @@ export const s3Storage: Definition<"storage"> = {
             Bucket: bucket,
             Prefix: base + scope,
             MaxKeys: Math.min(limit, 1000),
-            ContinuationToken: token,
+            ContinuationToken: token ?? undefined,
           }),
           { abortSignal: ctx.signal },
         );
@@ -400,7 +382,7 @@ export const s3Storage: Definition<"storage"> = {
           throw new PluginError(
             "INVALID_INPUT",
             "S3 upload requires a known non-negative size",
-            false,
+            { retryable: false },
           );
         let body: Readable | undefined;
         try {
@@ -449,13 +431,13 @@ export const s3Storage: Definition<"storage"> = {
               ctx.signal,
             );
             if (owned) return { locator: { key: key(logical, null) } };
-            throw new PluginError("CONFLICT", "S3 对象已被其他操作占用", false);
+            throw new PluginError("CONFLICT", "S3 对象已被其他操作占用", {
+              retryable: false,
+            });
           }
-          throw new PluginError(
-            failureCode(e),
-            "S3 写入失败",
-            retryable(e, true),
-          );
+          throw new PluginError(failureCode(e), "S3 写入失败", {
+            retryable: retryable(e, true),
+          });
         } finally {
           body?.destroy();
         }
@@ -496,17 +478,13 @@ export const s3Storage: Definition<"storage"> = {
               () => {},
               ctx.signal,
             ),
-            mimeType: result.ContentType,
-            byteSize: result.ContentLength,
           };
         } catch (error) {
           ctx.signal.throwIfAborted();
           if (isPluginError(error)) throw error;
-          throw new PluginError(
-            failureCode(error),
-            "S3 读取失败",
-            retryable(error),
-          );
+          throw new PluginError(failureCode(error), "S3 读取失败", {
+            retryable: retryable(error),
+          });
         }
       },
       async delete({ storageKey: logical, locator }, ctx) {
@@ -528,11 +506,9 @@ export const s3Storage: Definition<"storage"> = {
           ctx.signal.throwIfAborted();
           if (isPluginError(error)) throw error;
           if (failureCode(error) === "NOT_FOUND") return;
-          throw new PluginError(
-            failureCode(error),
-            "S3 删除失败",
-            retryable(error),
-          );
+          throw new PluginError(failureCode(error), "S3 删除失败", {
+            retryable: retryable(error),
+          });
         }
       },
       dispose() {
@@ -540,4 +516,4 @@ export const s3Storage: Definition<"storage"> = {
       },
     };
   },
-};
+});

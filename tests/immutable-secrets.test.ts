@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
 import { PluginManager } from "../src/plugins/manager";
 import { Secrets } from "../src/infra/secrets";
-import type { ConfigSchema, FieldSchema } from "@picloom/plugin-sdk";
-import type { Definition } from "@picloom/plugin-sdk";
+import {
+  definePlugin,
+  type ConfigSchema,
+  type FieldSchema,
+} from "@picloom/plugin-sdk";
 import type { Instance, Persistence } from "../src/persistence/port";
 
 function fixture(schema: ConfigSchema) {
@@ -12,23 +15,22 @@ function fixture(schema: ConfigSchema) {
     read: async (fn: any) => fn({ instance: (id: string) => records.get(id) }),
   } as Persistence;
   const manager = new PluginManager(db, secrets, "/unused");
-  for (const version of ["1", "2"])
+  for (const version of ["1.0.0", "2.0.0"])
     manager.register(
-      {
+      definePlugin({
         id: "test.immutable-secret",
         version,
         kind: "path",
         apiVersion: 1,
         defaultLocale: "en-US",
-        nameKey: "name",
-        messages: { "en-US": { name: "Immutable secret" } },
+        messages: { "en-US": { "package.name": "Immutable secret" } },
         configSchemaVersion: 1,
-        configSchema: schema,
+        configSchema: schema as ConfigSchema<"package.name">,
         async createInstance() {
           throw new Error("Not used");
         },
-      } as Definition<"path">,
-      "external",
+      }),
+      { source: "external" },
     );
   return { records, secrets, manager };
 }
@@ -50,7 +52,7 @@ for (const field of [
     const changed = field.type === "array" ? ["changed"] : "changed";
     const input = {
       pluginId: "test.immutable-secret",
-      version: "1",
+      version: "1.0.0",
       name: "Secret",
       config: {},
     };
@@ -67,11 +69,10 @@ for (const field of [
     for (const upgrading of [false, true]) {
       const operation = upgrading
         ? {
-            version: "2",
+            version: "2.0.0",
             upgrade: {
-              fromVersion: "1",
+              fromVersion: "1.0.0",
               configVersion: first.record.config_version,
-              secretsVersion: first.record.secrets_version,
             },
           }
         : {};
@@ -114,7 +115,7 @@ test("immutable parent protects its secret children while allowing identical rep
   });
   const input = {
     pluginId: "test.immutable-secret",
-    version: "1",
+    version: "1.0.0",
     name: "Parent",
     config: { target: { label: "same" } },
   };
@@ -150,7 +151,7 @@ test("upgrade may initialize a previously missing immutable secret", async () =>
   });
   const input = {
     pluginId: "test.immutable-secret",
-    version: "1",
+    version: "1.0.0",
     name: "Upgrade",
     config: {},
   };
@@ -158,13 +159,12 @@ test("upgrade may initialize a previously missing immutable secret", async () =>
   records.set(first.record.id, first.record);
   const upgraded = await manager.prepare({
     ...input,
-    version: "2",
+    version: "2.0.0",
     id: first.record.id,
     expectedVersion: first.record.config_version,
     upgrade: {
-      fromVersion: "1",
+      fromVersion: "1.0.0",
       configVersion: first.record.config_version,
-      secretsVersion: first.record.secrets_version,
     },
     secretEdits: { "/token": { action: "replace", value: "new" } },
   });

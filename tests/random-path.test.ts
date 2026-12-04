@@ -1,26 +1,18 @@
 import sharp from "sharp";
 import { expect, test } from "bun:test";
-import { randomPath } from "../src/builtins/path/random-path/index";
 import {
   PluginError,
   type InstanceServices,
   type PathPlugin,
-} from "../src/plugins/api";
+} from "@picloom/plugin-sdk";
+import { createTestServices } from "@picloom/plugin-sdk/testing";
+import { randomPath } from "../src/builtins/path/random-path/index";
 
+const baseServices = createTestServices();
 const services: InstanceServices = {
-  images: { sharp },
-  log() {},
+  ...baseServices,
   async readSecrets() {
     throw new Error("Random path must not read secrets");
-  },
-  async updateSecrets() {
-    throw new Error("Random path must not update secrets");
-  },
-  async readState() {
-    throw new Error("Random path must not read state");
-  },
-  async updateState() {
-    throw new Error("Random path must not update state");
   },
 };
 const context = {
@@ -45,7 +37,7 @@ const input: Parameters<PathPlugin["generate"]>[0] = {
   },
 };
 const runtime = () =>
-  randomPath.createInstance({
+  randomPath.module.createInstance({
     id: "test",
     config: { directoryDepth: 2 },
     services,
@@ -111,8 +103,8 @@ test("random path rejects missing and unsupported MIME types instead of using a 
 });
 
 test("random path directory depth changes only the storage key", async () => {
-  for (const directoryDepth of [0, 1, 2]) {
-    const plugin = await randomPath.createInstance({
+  for (const directoryDepth of [0, 1, 2] as const) {
+    const plugin = await randomPath.module.createInstance({
       id: "test",
       config: { directoryDepth },
       services,

@@ -1,9 +1,11 @@
 import { Organization } from "./organization";
 import { replaceFile } from "./file-replacement";
 import { processorOutputs } from "./processor-output";
-import { checkStorageCapacity, storageHasCapacity } from "./storage-capacity";
+import { storageHasCapacity } from "./storage-capacity";
 import { TemporarySpace } from "../infra/temporary-space";
 import { isPluginError } from "@picloom/plugin-sdk";
+import { sanitizePlainMessage } from "@picloom/package-rules";
+import { createStructuredLogger, type PluginManager } from "../plugins/manager";
 import { isSiteAdmin } from "../../shared/roles";
 import { DerivedImages } from "./derived-images";
 import { imageMimeFromKey } from "../../shared/import";
@@ -25,11 +27,11 @@ import type { Settings } from "../config";
 import {
   entity,
   type Persistence,
+  type Repositories,
   type FileRecord,
   type Step,
   type Task,
 } from "../persistence/port";
-import type { PluginManager } from "../plugins/manager";
 import {
   type Context,
   type Metadata,
@@ -122,9 +124,7 @@ export class Files {
     return {
       signal,
       requestId,
-      log(event) {
-        console.info(JSON.stringify({ event: event.slice(0, 120), requestId }));
-      },
+      log: createStructuredLogger({ requestId }),
     };
   }
   private temp() {
@@ -174,12 +174,24 @@ export class Files {
         500,
       );
     if (result.status === "unsupported") {
-      if (("reason" in result && result.reason !== undefined && typeof result.reason !== "string") || "organization" in result)
-        throw new AppError("PROCESSING_RESULT_INVALID", "Invalid unsupported result", 500);
+      const reason = "reason" in result ? result.reason : undefined;
+      if (
+        (reason !== undefined && typeof reason !== "string") ||
+        "organization" in result
+      )
+        throw new AppError(
+          "PROCESSING_RESULT_INVALID",
+          "Invalid unsupported result",
+          500,
+        );
       if (step.on_not_applicable === "skip") {
         return;
       }
-      throw new AppError("REJECTED", "reason" in result && typeof result.reason === "string" ? result.reason : "Processor does not support this file", 422);
+      throw new AppError(
+        "REJECTED",
+        sanitizePlainMessage(reason ?? "") || "Processor does not support this file",
+        422,
+      );
     }
     if (result.status === "reject") {
       if (!("reason" in result) || typeof result.reason !== "string")
@@ -188,15 +200,13 @@ export class Files {
           "Invalid rejection",
           500,
         );
-      throw new AppError("REJECTED", result.reason, 422);
+      throw new AppError("REJECTED", sanitizePlainMessage(result.reason) || "Invalid input", 422);
     }
     if (
       result.status === "replace" &&
       (!("output" in result) ||
         !result.output ||
-        typeof result.output !== "object" ||
-        !("handle" in result.output) ||
-        typeof result.output.handle !== "string")
+        typeof result.output !== "object")
     )
       throw new AppError(
         "PROCESSING_RESULT_INVALID",
@@ -253,7 +263,7 @@ export class Files {
           {
             ...input,
             record: structuredClone(record),
-            createOutput: outputs.createOutput,
+            writeOutput: outputs.writeOutput,
           },
           {
             ...ctx,
@@ -339,7 +349,7 @@ export class Files {
           },
         };
         const result = await runtime.process(
-          { ...input, createOutput: outputs.createOutput },
+          { ...input, writeOutput: outputs.writeOutput },
           { ...ctx, data },
         );
         this.validateImageResult(result, item.step);
@@ -368,6 +378,41 @@ export class Files {
     }
     return { path, metadata, loaded };
   }
+  private async eligibleStorage(
+    r: Repositories,
+    members: Awaited<ReturnType<Repositories["members"]>>,
+    replicaCount: number,
+    bytes: number,
+  ) {
+    const eligible = [];
+    let blockedByMaxFileBytes = false;
+    for (const member of members) {
+      const id = member.storage_instance_id;
+      if (!this.plugins.isReady(id, "storage")) continue;
+      const instance = await r.instance(id);
+      if (!instance) continue;
+      const maxFileBytes = this.plugins.maxFileBytes(instance);
+      if (maxFileBytes !== undefined && bytes > maxFileBytes) {
+        blockedByMaxFileBytes = true;
+        continue;
+      }
+      if (await storageHasCapacity(r, instance, bytes)) eligible.push(member);
+    }
+    if (eligible.length < replicaCount) {
+      if (blockedByMaxFileBytes)
+        throw new AppError(
+          "TOO_LARGE",
+          "Upload exceeds storage plugin file size limit",
+          413,
+        );
+      throw new AppError(
+        "STORAGE_UNAVAILABLE",
+        "可用存储实例不足，无法满足副本数",
+        503,
+      );
+    }
+    return eligible;
+  }
   private async uploadPlan(profileId: string, bytes = 1) {
     if (this.profileClosing.has(profileId))
       throw new AppError("PROFILE_CLOSING", "上传配置正在删除", 409);
@@ -380,40 +425,13 @@ export class Files {
         throw new AppError("DISABLED", "Upload profile is disabled", 403);
       const g = requireValue(await r.group(p.storage_group_id));
       const members = await r.members(g.id);
-      const eligible = [];
-      for (const m of members) {
-        const instance = requireValue(await r.instance(m.storage_instance_id));
-        if (
-          this.plugins.isReady(instance.id, "storage") &&
-          (await storageHasCapacity(r, instance.id, bytes))
-        )
-          eligible.push({
-            id: instance.id,
-            priority: m.priority,
-            weight: m.weight,
-          });
-      }
-      if (eligible.length < g.replica_count)
-        throw new AppError(
-          "STORAGE_UNAVAILABLE",
-          "可用存储实例不足，无法满足副本数",
-          503,
-        );
-      const remaining = [...eligible],
-        targets: string[] = [];
-      for (let n = 0; n < g.replica_count; n++) {
-        const selected = selectStorage(
-          remaining,
-          g.selection_strategy,
-          this.random,
-        );
-        targets.push(selected.id);
-        remaining.splice(remaining.indexOf(selected), 1);
-      }
+      const steps = p.upload_pipeline_id ? await r.steps(p.upload_pipeline_id) : [];
+      await this.eligibleStorage(r, members, g.replica_count, steps.length ? 1 : bytes);
       return {
         profile: p,
-        targets,
-        steps: p.upload_pipeline_id ? await r.steps(p.upload_pipeline_id) : [],
+        group: g,
+        members,
+        steps,
         actions: p.post_save_pipeline_id
           ? await r.steps(p.post_save_pipeline_id)
           : [],
@@ -422,8 +440,6 @@ export class Files {
     const leases: Array<{ release(): Promise<void> }> = [];
     try {
       leases.push(this.plugins.acquire(plan.profile.path_instance_id, "path"));
-      for (const id of plan.targets)
-        leases.push(this.plugins.acquire(id, "storage"));
       for (const action of plan.actions)
         leases.push(
           this.plugins.acquire(action.plugin_instance_id, "post_save"),
@@ -602,13 +618,6 @@ export class Files {
     }
     let record: FileRecord | undefined;
     let published = false;
-    const replicas = plan.targets.map((id) => ({
-      ...entity(),
-      file_id: base.id,
-      storage_instance_id: id,
-      status: "pending" as const,
-      locator_json: null,
-    }));
     let pathLease:
       | {
           runtime: import("../plugins/api").PathPlugin;
@@ -698,8 +707,9 @@ export class Files {
       signal.throwIfAborted();
       await this.db.transaction(async (r) => {
         prefix(record!.public_prefix);
-        for (const id of plan.targets)
-          await checkStorageCapacity(r, id, record!.byte_size!);
+        const eligible = await this.eligibleStorage(
+          r, plan.members, plan.group.replica_count, current.metadata.byteSize!,
+        );
         await r.insertFile(record!);
         await this.organization.write(
           r,
@@ -713,7 +723,16 @@ export class Files {
           },
           { ignoreMissing: true },
         );
-        for (const replica of replicas) {
+        for (let i = 0; i < plan.group.replica_count; i++) {
+          const target = selectStorage(eligible, plan.group.selection_strategy, this.random);
+          eligible.splice(eligible.indexOf(target), 1);
+          const replica = {
+            ...entity(),
+            file_id: base.id,
+            storage_instance_id: target.storage_instance_id,
+            status: "pending" as const,
+            locator_json: null,
+          };
           await r.insertReplica(replica);
           await r.insertTask({
             ...entity(),
@@ -903,14 +922,23 @@ export class Files {
           return { ...result, stream: retained };
         }
         ctx.signal.throwIfAborted();
-        if (mode === "stream")
+        if (mode === "stream" || result?.type !== "redirect")
           throw new AppError(
             "PLUGIN_RESULT",
-            "Storage must return stream",
+            "Invalid storage read result",
             502,
           );
+        const url = new URL(result.url);
+        if (
+          !["http:", "https:"].includes(url.protocol) ||
+          url.username ||
+          url.password ||
+          (result.expiresAt !== undefined &&
+            (!Number.isFinite(result.expiresAt) || result.expiresAt <= Date.now()))
+        )
+          throw new AppError("PLUGIN_RESULT", "Invalid redirect", 502);
         await storage.release();
-        return result;
+        return { ...result, url: url.href };
       } catch (error) {
         await lease?.release();
         ctx.signal.throwIfAborted();
@@ -1016,25 +1044,15 @@ export class Files {
           throw error;
         }
         if (result.type === "redirect") {
-          const url = new URL(result.url);
-          const now = Date.now();
-          if (
-            !["http:", "https:"].includes(url.protocol) ||
-            url.username ||
-            url.password ||
-            (result.expiresAt !== undefined &&
-              (!Number.isFinite(result.expiresAt) || result.expiresAt <= now))
-          )
-            throw new AppError("PLUGIN_RESULT", "Invalid redirect", 502);
           return new Response(null, {
             status: 302,
             headers: {
-              location: url.href,
+              location: result.url,
               "cache-control": publicCacheControl(
                 this.config,
                 result.expiresAt === undefined
                   ? undefined
-                  : Math.floor((result.expiresAt - now) / 1000),
+                  : Math.max(0, Math.floor((result.expiresAt - Date.now()) / 1000)),
               ),
             },
           });
@@ -1075,7 +1093,7 @@ export class Files {
         );
         if (!steps.length) return await original();
         const useCache = steps.every(
-          (s) => (s.runtime as AccessPlugin).cacheable !== false,
+          (s) => this.plugins.descriptor(s.record).cacheable !== false,
         );
         const key = useCache
           ? await cacheKey(

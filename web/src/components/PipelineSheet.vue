@@ -3,11 +3,11 @@ import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { t, locale } from "@/lib/i18n";
 import { api, ApiError, errorText, queryClient, notify } from "@/lib/api";
-import { localizePlugin } from "../../../shared/plugin-localization";
-import type {
-  PipelineView,
-  PipelineKind,
-  PluginSummary,
+import {
+  localizePackage,
+  type PackageView,
+  type PipelineKind,
+  type PipelineView,
 } from "../../../shared/config";
 import {
   Sheet,
@@ -28,11 +28,13 @@ const busy = ref(false),
   error = ref("");
 const plugins = useQuery({
   queryKey: ["plugins"],
-  queryFn: ({ signal }) => api<PluginSummary[]>("/api/plugins", { signal }),
+  queryFn: ({ signal }) => api<PackageView[]>("/api/plugins", { signal }),
   select: computed(() => {
     const language = locale.value;
-    return (items: PluginSummary[]) =>
-      items.map((item) => localizePlugin(item, language));
+    return (items: PackageView[]) =>
+      items
+        .filter((item) => item.status === "loaded")
+        .map((item) => localizePackage(item, language));
   }),
 });
 async function load() {

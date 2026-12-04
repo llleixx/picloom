@@ -1,167 +1,93 @@
 # 存储插件
 
-存储插件接收存储键和图片流，实现写入、读取与删除。下面使用本地目录；Picloom 负责公开路径、文件记录、副本及任务。
+存储插件负责图片的实际持久化：写入、读取、删除，以及可选的扫描导入。公开链接、副本调度和后台重试都由 Picloom 核心托管。
 
-## 最小实现
+## 完整示例
 
-按[快速开始](./plugin-tooling.md)创建项目，将 `plugin.json.kind` 设为 `storage`，保留自己的 ID 和版本。将 `src/index.ts` 替换为以下外层代码，再用下一段实现替换注释行：
+下面的本地目录存储插件完整实现了安全写入（临时文件 + 硬链接防覆盖）、流式读取、凭定位删除以及本地目录声明，可直接复制到 `src/index.ts` 使用：
 
-```ts
-import { mkdir, link } from "node:fs/promises";
-import { resolve } from "node:path";
-import {
-  safePath,
-  writeStream,
-  remove,
-  PluginError,
-  type Definition,
-} from "@picloom/plugin-sdk";
-import manifest from "../plugin.json";
+<<< ../../examples/storage/src/index.ts
 
-const { kind, apiVersion } = manifest;
-if (kind !== "storage" || apiVersion !== 1)
-  throw new Error("Expected storage plugin API 1");
+安装后，在后台创建存储源（根目录填 `./example-images`，相对路径以应用数据目录为基准），加入存储组并绑定上传配置，即可完成上传、访问和删除验证。
 
-export default {
-  id: manifest.id,
-  version: manifest.version,
-  kind,
-  apiVersion,
-  // 将下一段实现放在这里
-} satisfies Definition<"storage">;
-```
+## 核心概念：`locator`
 
-<<< ../../examples/storage/src/index.ts#implementation
+`locator` 是存储插件自定义的一份 JSON 定位数据（字符串、对象或 `null`）。`write` 返回它之后，宿主会持久化保存，并在后续 `read` 和 `delete` 时原样传回。
 
-`safePath` 校验路径；临时文件和硬链接用于发布完整内容且不覆盖已有文件。写入完成后才返回。
+- **远端对象存储 / 图床**：可以存远端 ID 或实际对象键，例如 `{ objectId: "12345" }`。
+- **本地存储**：像上面示例一样存 `{ key: storageKey }`，删除时只认已确认的 `locator.key`，避免写入失败后的清理误删目录里原本就存在的同名文件。
+- **扫描去重一致性**：若实现了 `listFiles`，宿主在同一存储源内会对非空 `locator` 按完整 JSON 值查重（`locator` 为 `null` 时按 `storageKey` 查重）。请让 `write` 与 `listFiles` 返回结构稳定的同一份定位，不要混入时间戳或临时签名 URL；另外在 `write` 省略 `locator` 或写入失败后的兜底清理中，`delete` 可能收到 `locator: null`。
+- **不要在 `locator` 里塞密钥或带 Token 的 URL**，凭据统一走 `x-sensitive` + `services.readSecrets()`。
 
-## 安装与验证
+## 接口说明
 
-在独立项目中运行 `bun run build`，使用生成的 `dist/<插件ID>-<版本>.zip`。
-后台选择示例字典中的名称（随界面语言显示），或你自己修改后的名称：
-
-1. 安装生成的 ZIP，创建 **Example local storage** 存储源，根目录填 `./example-images`。
-2. 创建存储组并加入该存储源，创建上传配置并关联此组。
-3. 上传图片，打开公开链接，再删除图片，确认对应文件被清理。
-
-相对目录以应用数据目录为基准。默认 Docker 布局中，本例位于宿主机 `./data/app/example-images`。
-
-## 接口行为
-
-配置与实例声明见[插件基础](./plugin-start.md#配置描述字段)，文件和上下文见[宿主服务](./plugin-services.md)。
-
-各方法的 `context` 提供取消信号、调用标识和日志，见[调用上下文](./plugin-services.md#调用上下文)。
-
-`Locator` 是字符串、JSON 对象或 `null`。宿主保存它并原样传给读取和删除操作。可用 `{ objectId: "remote-123" }` 保存远端对象 ID，避免写入凭据。
-
-### write：写入图片
-
-核心保存副本时调用。
+### `write`：写入文件
 
 ```ts
-write(input: {
-  operationId: string;
-  fileId: string;
-  storageKey: string;
-  file: FileInput;
-}, context: Context): Promise<{ locator?: Locator }>;
+write(
+  input: {
+    operationId: string;
+    fileId: string;
+    storageKey: string;
+    file: FileInput;
+  },
+  context: Context,
+): Promise<{ locator?: Locator }>;
 ```
 
-#### 输入与上下文
+- `fileId` 为当前文件记录 ID（同 `record.id`），`storageKey` 为路径插件生成的相对存储键。
+- 通过 `input.file.openRead()` 流式读取图片，或用 `input.file.readBytes()` 一次性读入内存。
+- `operationId` 在同一次写入重试时保持不变，可用于远端去重。
+- 确认内容已经完整落盘或上传成功后再返回 `{ locator }`；省略 `locator` 时按 `null` 保存。
 
-| `input` 成员 | 类型 | 用法 |
+### `read`：读取文件
+
+```ts
+read(
+  input: {
+    storageKey: string;
+    locator: Locator;
+    mode: "auto" | "stream";
+  },
+  context: Context,
+): Promise<ReadResult>;
+```
+
+返回值二选一：
+
+| 模式 | 返回结构 | 说明 |
 | --- | --- | --- |
-| `operationId` | `string` | 写入标识，重试沿用，可作为幂等键 |
-| `fileId` | `string` | 当前文件记录的 ID |
-| `storageKey` | `string` | 路径插件生成的相对存储键 |
-| `file` | `FileInput` | 通过 `openRead()` 获取图片流，见[文件与输出](./plugin-services.md#文件与输出) |
+| 返回内容流 | `{ type: "stream", stream }` | `stream` 为 Web `ReadableStream<Uint8Array>`；`mode === "stream"` 时**必须**返回流，响应头由宿主根据文件记录元数据生成 |
+| 返回重定向 | `{ type: "redirect", url, expiresAt? }` | 仅 `mode === "auto"` 时允许；需为合法未过期的无凭据 `http(s)` URL，`expiresAt` 为 Unix 毫秒时间戳（省略时按站点 `imageCacheMaxAge` 缓存，无效或已过期时宿主会自动回退其他就绪副本） |
 
-#### 返回值
+返回的流会在函数返回后继续被宿主消费，请在流结束、出错或取消时释放底层连接。
 
-返回对象中的 `locator?: Locator` 是可选定位信息，省略时核心按 `null` 保存。只能在确认写入成功后返回。
-
-#### 失败行为
-
-写入失败时抛出 [`PluginError`](./plugin-errors.md#pluginerror-字段)。
-
-### read：读取图片
-
-公开访问或图片处理需要内容时调用。
+### `delete`：删除对象
 
 ```ts
-read(input: {
-  storageKey: string;
-  locator: Locator;
-  mode: "auto" | "stream";
-}, context: Context): Promise<ReadResult>;
+delete(
+  input: {
+    operationId: string;
+    storageKey: string;
+    locator: Locator;
+  },
+  context: Context,
+): Promise<void>;
 ```
 
-#### 输入与上下文
+- 对象删除成功、或已确认不存在时正常返回即可。
+- 若依赖 `locator` 识别对象且 `locator` 缺失，应抛出 `PluginError("INVALID_INPUT", ...)`，不要回退猜测路径。
+- 如果底层服务不支持远端删除，在 `delete` 中直接抛出 `PluginError("UNSUPPORTED", ...)` 即可。
 
-| `input` 成员 | 类型 | 用法 |
-| --- | --- | --- |
-| `storageKey` | `string` | 相对存储键 |
-| `locator` | `Locator` | 副本已保存的定位信息，可能为 `null` |
-| `mode` | `"auto" \| "stream"` | `auto` 接受内容流或跳转，`stream` 要求内容流 |
+### `listFiles`：扫描导入（可选）
 
-#### 返回值
-
-`ReadResult` 为以下二选一，不能混合返回：
-
-| 返回形式 | 字段        | 类型                         | 必需 | 核心行为                                         |
-| -------- | ----------- | ---------------------------- | ---- | ------------------------------------------------ |
-| 流       | `type`      | `"stream"`                   | 是   | 读取或转发内容                                   |
-| 流       | `stream`    | `ReadableStream<Uint8Array>` | 是   | 图片内容流                                       |
-| 流       | `mimeType`  | `string`                     | 否   | 内容的 MIME 类型                                 |
-| 流       | `byteSize`  | `number`                     | 否   | 内容大小，字节                                   |
-| 跳转     | `type`      | `"redirect"`                 | 是   | 返回重定向                                       |
-| 跳转     | `url`       | `string`                     | 是   | 可访问的 HTTP(S) URL                             |
-| 跳转     | `expiresAt` | `number`                     | 否   | URL 过期的 Unix 毫秒时间戳，用于限制响应缓存时间 |
-
-返回的流可能在调用结束后继续消费。流结束、出错或取消时再释放连接。
-
-#### 失败行为
-
-无法读取对象时抛出 [`PluginError`](./plugin-errors.md#pluginerror-字段)。
-
-### delete：删除对象
-
-核心清理副本时调用。
+运行实例提供了 `listFiles` 方法时，管理员即可在后台扫描该存储源中的存量图片并批量导入（若需按实例配置关闭导入，在 `createInstance` 返回对象时省略 `listFiles` 即可）：
 
 ```ts
-delete(input: {
-  operationId: string;
-  storageKey: string;
-  locator: Locator;
-}, context: Context): Promise<void>;
-```
-
-#### 输入与上下文
-
-| `input` 成员 | 类型 | 用法 |
-| --- | --- | --- |
-| `operationId` | `string` | 删除标识，重试沿用 |
-| `storageKey` | `string` | 相对存储键 |
-| `locator` | `Locator` | 副本已保存的定位信息，可能为 `null` |
-
-#### 返回值
-
-目标已删除或已确认不存在时返回，无需返回数据。
-
-#### 失败行为
-
-无法删除时抛出 [`PluginError`](./plugin-errors.md#pluginerror-字段)。若插件依赖定位识别对象，缺少定位时应报错，避免按路径猜测目标。认证失败和超时也应报错。
-
-### listFiles：扫描导入（可选）
-
-管理员导入存储源中的已有图片时，核心逐页调用此方法。
-
-```ts
-listFiles(input: {
-  scope?: string;
-  cursor?: string;
-  limit: number;
-}, context: Context): Promise<{
+listFiles(
+  input: { scope?: string; cursor?: string; limit: number },
+  context: Context,
+): Promise<{
   items: Array<{
     storageKey: string;
     locator?: Locator;
@@ -172,35 +98,31 @@ listFiles(input: {
 }>;
 ```
 
-#### 输入与上下文
+- `scope` 只缩小扫描前缀（可用 `@picloom/plugin-sdk/scan` 的 `scanScope(scope)` 规范化并去掉首尾 `/`），返回的 `storageKey` 仍应相对整个存储源根目录，不要自行裁掉 `scope`。
+- 宿主每次传入 `limit = 200`（单页返回最多允许 1000 条）；扫描未结束时允许本页 `items` 少于 `limit`（甚至为空数组），只要 `nextCursor` 与传入的 `cursor` 不同即可继续翻页；扫描结束时 `nextCursor` 必须返回 `null`。
+- `cursor` 格式由插件自定义，可使用 `@picloom/plugin-sdk/scan` 的 `encodeCursor` / `decodeCursor`（签名见[SDK 辅助函数](./plugin-config.md#sdk-辅助子路径)）。
+- 每条记录建议显式带上 `locator`，供后续安全删除。
 
-| 输入字段 | 类型     | 可选 | 含义                                     |
-| -------- | -------- | ---- | ---------------------------------------- |
-| `scope`  | `string` | 是   | 当前存储源内的扫描范围；不传时扫描整个源 |
-| `cursor` | `string` | 是   | 上一页返回的游标；第一页不传             |
-| `limit`  | `number` | 否   | 本页条数限制                             |
+## 可选顶层声明：`maxFileBytes` 与 `localDirectory`
 
-#### 返回值
+在 `definePlugin({...})` 顶层可按需声明两项存储属性：
 
-| 返回字段             | 类型             | 必需 | 含义                               |
-| -------------------- | ---------------- | ---- | ---------------------------------- |
-| `items`              | 数组             | 是   | 本页文件；没有文件时为空数组       |
-| `items[].storageKey` | `string`         | 是   | 相对于存储源的文件键，不是公开 URL |
-| `items[].locator`    | `Locator`        | 否   | 后续读取、删除所需的定位信息       |
-| `items[].byteSize`   | `number`         | 否   | 字节大小                           |
-| `items[].mimeType`   | `string`         | 否   | MIME 类型                          |
-| `nextCursor`         | `string \| null` | 是   | 下一页游标；结束必须返回 `null`    |
+### 单文件大小上限 `maxFileBytes`
 
-扫描条目的定位会随副本保存。路径型存储应显式返回定位，供后续安全删除。游标由插件定义，核心原样传回。`scope` 只缩小扫描范围，不改变存储根目录，也不应从返回的键中剥离该范围前缀。导入选项 `stripDirectories` 由核心用于生成逻辑路径，默认 `0`；不传给插件，不修改 `storageKey` 或 `locator`。
+```ts
+maxFileBytes: 20_000_000, // 可选安全正整数（字节）
+```
 
-#### 失败行为
+当底层服务对单文件大小有硬限制（如 Telegram Bot API 的 20 MB 下载上限）时声明。宿主会在存储组选源、分片上传建会话、保存后替换及手动重试前按最终文件大小自动跳过超限存储源，或直接拦截返回 `413 TOO_LARGE`。
 
-扫描失败时抛出 [`PluginError`](./plugin-errors.md#pluginerror-字段)。
+### 本地目录声明 `localDirectory` {#本地目录声明-可选}
 
-## 可选能力与约束
+如果你的插件把图片存在本地磁盘目录，声明指向该配置字段的 JSON Pointer：
 
-### 本地目录声明（可选）
+```ts
+localDirectory: { configPath: "/root" },
+```
 
-在定义顶层声明 `localDirectory: { configPath: "/root" }`。`configPath` 是必需的字符串 JSON Pointer，指向 Schema 中不可变、非敏感的字符串字段；不是目录本身。
-
-用户填写 `./example-images` 时，宿主以应用数据目录为基准解析并保存绝对路径，插件收到的配置已完成解析。声明同时供容量统计和备份识别；不要让核心依靠插件 ID 猜测目录。
+指向的字段在 `configSchema` 中必须是非敏感、不可变（`"x-immutable": true`）的字符串。声明后：
+1. 管理员填写相对路径（如 `./example-images`）时，宿主会先以应用数据目录为基准规范化为绝对路径，再执行 Schema 与 `validateConfig` 校验并持久化，插件拿到的是已解析好的绝对路径；
+2. 宿主会自动把它纳入容量统计与应用内备份范围。

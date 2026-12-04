@@ -9,7 +9,7 @@ test("install a ZIP, create an instance, block referenced uninstall, remove inst
   await login(page, service.url);
   await page.getByRole("link", { name: "Plugins", exact: true }).click();
   const packages = await (
-    await page.request.get(service.url + "/api/plugin-packages")
+    await page.request.get(service.url + "/api/plugins")
   ).json();
   const builtinCount = packages.filter(
     (plugin: { source: string }) => plugin.source === "builtin",
@@ -156,8 +156,16 @@ test("admin cannot navigate to package management but can configure installed pl
     expect(
       (await admin.request.get(service.url + "/api/plugins")).status(),
     ).toBe(200);
+    const adminSession = await (
+      await admin.request.get(service.url + "/api/auth/session")
+    ).json();
     expect(
-      (await admin.request.get(service.url + "/api/plugin-packages")).status(),
+      (
+        await admin.request.post(service.url + "/api/plugins/install", {
+          headers: { "x-csrf-token": adminSession.csrfToken },
+          data: { ticket: "forbidden", confirmTrusted: true },
+        })
+      ).status(),
     ).toBe(403);
   } finally {
     await context.close();

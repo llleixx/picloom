@@ -1,47 +1,92 @@
 <script setup lang="ts">
-import type { Field, Json, Manifest } from "@picloom/theme-sdk";
-import type { Config } from "../../../shared/config";
-import type { Schema } from "../../../shared/field-schema";
 import { computed, ref, shallowRef } from "vue";
-import { languageValue } from "../../../shared/theme-config";
 import { languages } from "../../../shared/locales";
-import { fieldText, messageText } from "../../../shared/package-localization";
+import {
+  fieldText,
+  messageText,
+  resolveLocalizedValue,
+  type Config,
+  type FieldSchema,
+  type Json,
+  type Schema,
+  type ThemeManifest,
+} from "../../../shared/config";
 import { t, locale } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import TranslationDialog from "./TranslationDialog.vue";
 import SchemaField from "./SchemaField.vue";
+
 const props = defineProps<{
-  field: Field;
+  field: FieldSchema;
   value?: Json;
-  localization: Manifest;
+  localization: ThemeManifest;
   editingLocale: string;
-  enabledLocales?: string[];
 }>();
 const emit = defineEmits<{ change: [value: Json | undefined] }>();
+
+function projectLocaleValue(
+  schema: Schema,
+  value: Json | undefined,
+  editLocale: string,
+  defaultLocale: string,
+): Json | undefined {
+  if (value === undefined || value === null) return value;
+  if (schema["x-localized"]) {
+    return resolveLocalizedValue(value, editLocale, [defaultLocale]);
+  }
+  if (schema.type === "array" && Array.isArray(value) && schema.items) {
+    return value.map((item) =>
+      projectLocaleValue(schema.items!, item, editLocale, defaultLocale),
+    ) as Json;
+  }
+  if (
+    schema.type === "object" &&
+    typeof value === "object" &&
+    !Array.isArray(value)
+  ) {
+    const out: Config = {};
+    for (const [k, v] of Object.entries(value)) {
+      const child = schema.properties?.[k];
+      const projected = child
+        ? projectLocaleValue(child, v, editLocale, defaultLocale)
+        : v;
+      if (projected !== undefined) out[k] = projected;
+    }
+    return out;
+  }
+  return value;
+}
+
 const root = computed(
-  () => languageValue(props.field, props.value, props.editingLocale) as Config,
+  () =>
+    (projectLocaleValue(
+      props.field,
+      props.value,
+      props.editingLocale,
+      props.localization.defaultLocale,
+    ) as Config) ?? {},
 );
+
 const editingLanguageName = computed(
   () =>
     languages.find((language) => language.tag === props.editingLocale)?.name ??
     props.editingLocale,
 );
-const editLanguages = computed(() =>
-  languages.filter((language) =>
-    props.localization.supportedLocales.includes(language.tag),
-  ),
-);
+
 function translated(
   value: Json | undefined,
   next: Json | undefined,
   language: string,
 ) {
-  const dictionary = { ...(value as Config) };
-  if (next === undefined) delete dictionary[language];
+  const dictionary =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? { ...(value as Config) }
+      : {};
+  if (next === undefined || next === "") delete dictionary[language];
   else dictionary[language] = next;
   return dictionary;
 }
-// The parent renders the field label, description and visibility once.
+
 function scalar(schema: Schema): Schema {
   return {
     ...schema,
@@ -49,6 +94,7 @@ function scalar(schema: Schema): Schema {
     "x-ui": { widget: schema["x-ui"]?.widget },
   };
 }
+
 const open = ref(false);
 const target = shallowRef<{
   schema: Schema;
@@ -57,14 +103,19 @@ const target = shallowRef<{
   change: (value: Json | undefined) => void;
 }>();
 const draft = ref<Config>({});
+
 function edit(node: NonNullable<typeof target.value> & { value?: Json }) {
   target.value = node;
-  draft.value = { ...(node.value as Config) };
+  draft.value =
+    node.value && typeof node.value === "object" && !Array.isArray(node.value)
+      ? { ...(node.value as Config) }
+      : {};
   open.value = true;
 }
+
 const title = computed(() => {
   if (!target.value) return "";
-  let schema: Field | undefined = props.field;
+  let schema: FieldSchema | undefined = props.field;
   const parts: string[] = [];
   for (const token of target.value.path.split("/").slice(1)) {
     const key = token.replace(/~1/g, "/").replace(/~0/g, "~");
@@ -81,6 +132,7 @@ const title = computed(() => {
   }
   return parts.join(" · ");
 });
+
 function confirm() {
   target.value?.change({ ...draft.value });
   open.value = false;
@@ -128,10 +180,10 @@ function confirm() {
       <SchemaField
         v-if="node.schema['x-localized']"
         :schema="scalar(node.schema)"
-        :value="(node.value as Config)?.[editingLocale]"
+        :value="(node.value as Config | undefined)?.[editingLocale]"
         :input-id="node.id"
         :label="node.label + ' · ' + editingLanguageName"
-        :required="node.required"
+        :required="false"
         :disabled="() => node.locked"
         :localization="localization"
         :root="root"
@@ -147,17 +199,12 @@ function confirm() {
     @confirm="confirm"
   >
     <SchemaField
-      v-for="language in editLanguages"
+      v-for="language in languages"
       :key="language.tag"
       :schema="scalar(target.schema)"
       :value="draft[language.tag]"
       :path="'/' + language.tag"
-      :label="
-        language.name +
-        (enabledLocales?.includes(language.tag) === false
-          ? ' · ' + t('ui.languageDisabled')
-          : '')
-      "
+      :label="language.name"
       :localization="localization"
       @change="draft = translated(draft, $event, language.tag)"
     />

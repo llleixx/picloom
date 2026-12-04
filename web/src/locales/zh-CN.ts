@@ -445,7 +445,7 @@ export const zhCN = {
   "settings.trustedProxiesHint":
     "每行填写一个 IP 地址或 CIDR 网段。仅信任这些来源传入的 X-Real-IP，代理必须覆盖该请求头；留空则不信任任何代理。保存后立即生效。",
   "settings.siteHint":
-    "留空使用请求地址，不校验请求来源；填写后严格校验来源。后台传递图片 URL 或经 HTTPS 代理访问时需填写外部站点地址。",
+    "留空使用请求地址，不校验请求来源；填写后严格校验来源。后台传递图片 URL 时需填写外部站点地址。",
   "settings.openSite": "打开更新后的站点",
   "settings.cacheAge": "浏览器与 CDN 缓存有效期（秒）",
   "settings.cacheHint":
@@ -890,6 +890,10 @@ export const zhCN = {
   "errors.plugin_stage_expired": "插件包已过期，请重新上传。",
   "errors.plugin_stage_limit": "待安装插件包过多，请取消一个或稍后重试。",
   "errors.plugin_version": "插件版本不兼容。",
+  "errors.theme_builtin": "无法卸载内置主题。",
+  "errors.theme_confirmation_required": "请确认信任此主题。",
+  "errors.theme_invalid": "主题或主题配置无效。",
+  "errors.theme_package_invalid": "主题包无效。",
   "errors.profile_changed": "上传配置已更改，请重新上传。",
   "errors.profile_closing": "上传配置正在删除。",
   "errors.rejected": "图片被上传处理链拒绝。",

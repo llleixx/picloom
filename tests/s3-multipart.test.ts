@@ -148,6 +148,9 @@ test("S3 multipart batches, conditional completion, retries and abort cleanup", 
         async openRead() {
           return new Blob([bytes]).stream();
         },
+        async readBytes() {
+          return new Uint8Array(bytes);
+        },
       };
       const ctx = {
         signal: AbortSignal.timeout(15000),
@@ -195,6 +198,9 @@ test("S3 multipart batches, conditional completion, retries and abort cleanup", 
               ...file,
               async openRead() {
                 return new Blob([new Uint8Array([1])]).stream();
+              },
+              async readBytes() {
+                return new Uint8Array([1]);
               },
             },
           },

@@ -1,14 +1,16 @@
 import {
+  definePlugin,
   isPluginError,
   PluginError,
-  type Definition,
   type PostSaveResult,
 } from "@picloom/plugin-sdk";
+import { timeoutSignal } from "@picloom/plugin-sdk/http";
 
-export const telegramNotification: Definition<"processor"> = {
+export const telegramNotification = definePlugin({
+  id: "builtin.telegram-notification",
+  version: "1.0.0",
+  kind: "processor",
   defaultLocale: "en-US",
-  nameKey: "package.name",
-  descriptionKey: "package.description",
   messages: {
     "en-US": {
       "package.name": "Telegram Notification",
@@ -42,12 +44,6 @@ export const telegramNotification: Definition<"processor"> = {
       "settings.timeoutMs.label": "超时（毫秒）",
     },
   },
-
-  id: "builtin.telegram-notification",
-
-  kind: "processor",
-  version: "1.0.0",
-  apiVersion: 1,
   stages: {
     post_save: {
       configSchemaVersion: 1,
@@ -57,7 +53,6 @@ export const telegramNotification: Definition<"processor"> = {
           botToken: {
             "x-ui": { labelKey: "settings.botToken.label" },
             type: "string",
-
             minLength: 1,
             "x-sensitive": true,
           },
@@ -67,7 +62,6 @@ export const telegramNotification: Definition<"processor"> = {
               descriptionKey: "settings.chatId.description",
             },
             type: "string",
-
             pattern: "^-?[0-9]+$",
           },
           statuses: {
@@ -76,7 +70,6 @@ export const telegramNotification: Definition<"processor"> = {
               descriptionKey: "settings.statuses.description",
             },
             type: "array",
-
             uniqueItems: true,
             minItems: 1,
             maxItems: 3,
@@ -89,13 +82,11 @@ export const telegramNotification: Definition<"processor"> = {
               descriptionKey: "settings.includeDetails.description",
             },
             type: "boolean",
-
             default: false,
           },
           timeoutMs: {
             "x-ui": { labelKey: "settings.timeoutMs.label", advanced: true },
             type: "integer",
-
             minimum: 100,
             maximum: 120000,
             default: 10000,
@@ -110,16 +101,17 @@ export const telegramNotification: Definition<"processor"> = {
         ],
         additionalProperties: false,
       },
-
       async createInstance({ config, services }) {
         return {
           async process(input, ctx): Promise<PostSaveResult> {
             ctx.signal.throwIfAborted();
             if (
-              !(config.statuses as string[]).includes(input.currentDisposition)
+              !(config.statuses as readonly string[]).includes(
+                input.currentDisposition,
+              )
             )
               return { status: "pass", details: { sent: false } };
-            const token = (await services.readSecrets()).value.botToken;
+            const token = (await services.readSecrets()).botToken;
             if (
               typeof token !== "string" ||
               !/^\d+:[A-Za-z0-9_-]+$/.test(token)
@@ -127,7 +119,7 @@ export const telegramNotification: Definition<"processor"> = {
               throw new PluginError(
                 "INVALID_CONFIG",
                 "Invalid Telegram bot token",
-                false,
+                { retryable: false },
               );
             const lines = [
               "Picloom",
@@ -146,15 +138,11 @@ export const telegramNotification: Definition<"processor"> = {
               }
             }
             let text = lines.join("\n");
-            // Stay below Telegram's 4096-character limit without splitting a surrogate pair.
             if (text.length > 4096)
               text =
                 text.slice(0, 4000).replace(/[\uD800-\uDBFF]$/, "") +
                 "\n… (truncated)";
-            const signal = AbortSignal.any([
-              ctx.signal,
-              AbortSignal.timeout(Number(config.timeoutMs)),
-            ]);
+            const signal = timeoutSignal(ctx.signal, Number(config.timeoutMs));
             try {
               const response = await fetch(
                 `https://api.telegram.org/bot${token}/sendMessage`,
@@ -182,7 +170,7 @@ export const telegramNotification: Definition<"processor"> = {
                       ? "RATE_LIMITED"
                       : "SERVICE",
                   "Telegram rejected the notification",
-                  code === 429,
+                  { retryable: code === 429 },
                 );
               }
               if (
@@ -193,7 +181,7 @@ export const telegramNotification: Definition<"processor"> = {
                 throw new PluginError(
                   "INVALID_DATA",
                   "Unconfirmed Telegram notification",
-                  false,
+                  { retryable: false },
                 );
               return {
                 status: "pass",
@@ -202,12 +190,10 @@ export const telegramNotification: Definition<"processor"> = {
             } catch (error) {
               ctx.signal.throwIfAborted();
               if (isPluginError(error)) throw error;
-              // Telegram's URL contains the token. Do not expose fetch errors or causes.
-              // A lost response may already have delivered the message; do not replay it.
               throw new PluginError(
                 "NETWORK",
                 "Telegram notification outcome is unknown",
-                false,
+                { retryable: false },
               );
             }
           },
@@ -215,4 +201,4 @@ export const telegramNotification: Definition<"processor"> = {
       },
     },
   },
-};
+});

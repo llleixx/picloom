@@ -1,25 +1,23 @@
 <script setup lang="ts">
 import type { ParameterSchema } from "@picloom/plugin-sdk";
-import type { PluginLocalization } from "@picloom/plugin-sdk";
 import { t, locale } from "@/lib/i18n";
-import { computed, onScopeDispose, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { Button } from "@/components/ui/button";
 import PluginField from "./PluginField.vue";
-import { fieldText } from "../../../shared/package-localization";
 import { api, errorText } from "@/lib/api";
-import { createPluginDraft } from "@/lib/plugin-draft";
+import { createPluginDraft, stageManifestFrom } from "@/lib/plugin-draft";
 import {
+  fieldText,
   sensitivePaths,
   type ConfiguredStep,
-  type StageView,
+  type PackageView,
   type PipelineKind,
-  type PluginSummary,
-  type PluginView,
   type UpgradePreview,
 } from "../../../shared/config";
+
 const model = defineModel<ConfiguredStep>({ required: true });
 const props = defineProps<{
-  plugins: (PluginSummary & { name: string })[];
+  plugins: (PackageView & { name: string })[];
   kind: "path" | "storage" | "processor";
   locked?: boolean;
   upgradeOnly?: boolean;
@@ -28,45 +26,54 @@ const props = defineProps<{
   errors?: Array<{ path: string; message: string }>;
 }>();
 const emit = defineEmits<{ ready: [value: boolean] }>();
-const definition = ref<StageView & PluginLocalization>();
+
+const loadedPlugins = computed(() =>
+  props.plugins.filter((p) => p.status === "loaded"),
+);
 
 const error = ref("");
-let epoch = 0;
-onScopeDispose(() => {
-  ++epoch;
+const upgrading = ref(false);
+const targetVersion = ref("");
+const upgradeFields = ref<Array<{ path: string; message: string }>>([]);
+const beforeUpgrade = ref<ConfiguredStep>();
+
+const selectedPackage = computed(() =>
+  loadedPlugins.value.find(
+    (p) => p.id === model.value.pluginId && p.version === model.value.version,
+  ),
+);
+
+const definition = computed(() => {
+  const pkg = selectedPackage.value;
+  if (!pkg) return undefined;
+  const stageDesc = stageManifestFrom(pkg.manifest, props.stage);
+  if (!stageDesc) return undefined;
+  return {
+    ...stageDesc,
+    defaultLocale: pkg.manifest.defaultLocale,
+    messages: pkg.manifest.messages,
+  };
 });
-const retry = ref(0),
-  loading = ref(false);
+
 const choice = computed({
   get: () =>
     model.value.pluginId
       ? model.value.pluginId + "@" + model.value.version
       : "",
   set: (value: string) => {
-    void selectPlugin(value);
+    selectPlugin(value);
   },
 });
-const selecting = ref(false);
-const failedChoice = ref("");
-const failedUpgrade = ref(false);
-async function selectPlugin(value: string) {
-  const plugin = props.plugins.find((p) => p.id + "@" + p.version === value);
-  if (!plugin || selecting.value) return;
-  const draft = model.value;
-  const current = ++epoch;
-  loading.value = false;
-  selecting.value = true;
-  failedUpgrade.value = false;
-  emit("ready", false);
+
+function selectPlugin(value: string) {
+  const plugin = loadedPlugins.value.find(
+    (p) => p.id + "@" + p.version === value,
+  );
+  if (!plugin) return;
   error.value = "";
-  failedChoice.value = "";
   try {
-    const next = await createPluginDraft(
-      plugin.id,
-      plugin.version,
-      props.stage,
-    );
-    if (current !== epoch || model.value !== draft) return;
+    const draft = model.value;
+    const next = createPluginDraft(plugin, props.stage);
     model.value = {
       ...next,
       ...("onNotApplicable" in draft
@@ -74,31 +81,18 @@ async function selectPlugin(value: string) {
         : {}),
     };
   } catch (e) {
-    if (current !== epoch || model.value !== draft) return;
-    failedChoice.value = value;
     error.value = errorText(e);
-  } finally {
-    selecting.value = false;
   }
 }
-function retryLoad() {
-  if (failedUpgrade.value) void previewUpgrade();
-  else if (failedChoice.value) void selectPlugin(failedChoice.value);
-  else retry.value++;
-}
 
-const targetVersion = ref("");
-const upgrading = ref(false);
-const upgradeFields = ref<Array<{ path: string; message: string }>>([]);
-const beforeUpgrade = ref<ConfiguredStep>();
 const versions = computed(() => {
-  const current = props.plugins.find(
+  const current = loadedPlugins.value.find(
     (p) =>
       p.id === model.value.pluginId &&
       p.version === (model.value.upgrade?.fromVersion ?? model.value.version),
   );
   if (!model.value.key || current?.source !== "external") return [];
-  return props.plugins.filter(
+  return loadedPlugins.value.filter(
     (p) =>
       p.id === current.id &&
       p.kind === props.kind &&
@@ -107,17 +101,18 @@ const versions = computed(() => {
       (!props.stage || p.supportedStages?.includes(props.stage)),
   );
 });
+
 const removedParams = computed(() =>
   (model.value.enabledParams ?? []).filter(
     (key) =>
       !Object.hasOwn(definition.value?.paramsSchema?.properties ?? {}, key),
   ),
 );
+
 async function previewUpgrade() {
   if (!model.value.key || !targetVersion.value || upgrading.value) return;
   const draft = model.value;
   upgrading.value = true;
-  failedUpgrade.value = false;
   emit("ready", false);
   error.value = "";
   try {
@@ -132,17 +127,22 @@ async function previewUpgrade() {
     beforeUpgrade.value = structuredClone(
       JSON.parse(JSON.stringify(model.value)),
     );
-    model.value = { ...model.value, ...result.configuration, error: null };
+    model.value = {
+      ...model.value,
+      ...result.configuration,
+      error: null,
+      errorCode: null,
+    };
     upgradeFields.value = result.fields;
   } catch (e) {
     if (model.value !== draft) return;
-    failedUpgrade.value = true;
     error.value = errorText(e);
   } finally {
     upgrading.value = false;
     emit("ready", !!definition.value);
   }
 }
+
 watch(
   () => model.value.config,
   (value, old) => {
@@ -150,57 +150,34 @@ watch(
   },
   { deep: true },
 );
+
 function cancelUpgrade() {
   if (beforeUpgrade.value) model.value = beforeUpgrade.value;
   beforeUpgrade.value = undefined;
   upgradeFields.value = [];
   targetVersion.value = "";
 }
+
 watch(
-  () => [choice.value, model.value.key, model.value, props.stage, retry.value],
-  async () => {
-    const current = ++epoch;
-    failedChoice.value = "";
-    failedUpgrade.value = false;
-    definition.value = undefined;
-    emit("ready", false);
-    error.value = "";
-    loading.value = false;
-    if (!model.value.pluginId) return;
-    loading.value = true;
-    try {
-      const value = await api<PluginView>(
-        `/api/plugins/${encodeURIComponent(model.value.pluginId)}/versions/${encodeURIComponent(model.value.version)}`,
-      );
-      if (current !== epoch) return;
-      const description =
-        value.kind === "processor"
-          ? props.stage
-            ? value.stages[props.stage]
-            : undefined
-          : value;
-      if (!description?.configSchema) throw new Error("Unsupported stage");
-      definition.value = {
-        ...description,
-        defaultLocale: value.defaultLocale,
-        messages: value.messages,
-      };
-      if (
-        (props.stage === "access" || props.stage === "upload") &&
-        model.value.enabledParams === undefined
-      )
-        model.value.enabledParams = Object.keys(
-          definition.value.paramsSchema?.properties ?? {},
-        );
-      model.value.secretEdits ??= {};
-      for (const path of sensitivePaths(description.configSchema))
-        model.value.secretEdits[path] ??= { action: "preserve" };
-      emit("ready", true);
-    } catch (e) {
-      if (current === epoch) error.value = errorText(e);
-    } finally {
-      if (current === epoch) loading.value = false;
+  () => [definition.value, model.value, props.stage, upgrading.value] as const,
+  ([def]) => {
+    if (!def) {
+      emit("ready", false);
+      return;
     }
+    if (
+      (props.stage === "access" || props.stage === "upload") &&
+      model.value.enabledParams === undefined
+    ) {
+      model.value.enabledParams = Object.keys(
+        def.paramsSchema?.properties ?? {},
+      );
+    }
+    model.value.secretEdits ??= {};
+    for (const path of sensitivePaths(def.configSchema)) {
+      model.value.secretEdits[path] ??= { action: "preserve" };
+    }
+    emit("ready", !upgrading.value);
   },
   { immediate: true },
 );
@@ -210,7 +187,7 @@ watch(
     <label class="field"
       >{{ label
       }}<select
-        :disabled="locked || selecting || upgrading || !!model.upgrade"
+        :disabled="locked || upgrading || !!model.upgrade"
         v-model="choice"
         :aria-label="label"
         class="native-select"
@@ -218,7 +195,7 @@ watch(
       >
         <option value="" disabled>{{ t("ui.selectAPlugin") }}</option>
         <option
-          v-for="p in plugins.filter(
+          v-for="p in loadedPlugins.filter(
             (p) =>
               p.kind === kind &&
               (!stage || p.supportedStages?.includes(stage)) &&
@@ -233,7 +210,8 @@ watch(
         </option>
         <option
           v-if="
-            choice && !plugins.some((p) => p.id + '@' + p.version === choice)
+            choice &&
+            !loadedPlugins.some((p) => p.id + '@' + p.version === choice)
           "
           :value="choice"
         >
@@ -305,17 +283,17 @@ watch(
         }}
       </label>
     </div>
-    <p v-if="loading || selecting" class="subtle" role="status">
+    <p v-if="upgrading" class="subtle" role="status">
       {{ t("ui.loading") }}
     </p>
     <div v-if="error" role="alert" class="error-box">
-      {{ error
-      }}<Button type="button" variant="ghost" size="sm" @click="retryLoad">{{
-        t("ui.retry")
-      }}</Button>
+      {{ error }}
     </div>
     <p v-if="model.error" class="text-sm text-destructive">
       {{ t("ui.savedButInitializationFailedEditAndSave") }}
+      <span v-if="model.errorCode" class="font-mono text-xs"
+        >({{ model.errorCode }})</span
+      >
     </p>
     <fieldset
       v-if="

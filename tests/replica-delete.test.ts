@@ -1,7 +1,7 @@
 import { test, expect, spyOn } from "bun:test";
 import { join } from "node:path";
 import { fixture } from "./helpers";
-import { PluginError } from "../src/plugins/api";
+import { PluginError } from "@picloom/plugin-sdk";
 async function setup() {
   const f = await fixture();
   const source = await (
@@ -183,7 +183,7 @@ test("replica deletion failure can retry while file stays ready; upload tokens c
     const lease = f.app.plugins.acquire(source.id, "storage");
     const originalDelete = lease.runtime.delete;
     lease.runtime.delete = async () => {
-      throw new PluginError("FAILED", "fail", false);
+      throw new PluginError("FAILED", "fail", { retryable: false });
     };
     await f.app.files.deleteReplica(image.id, replica.id);
     await f.app.files.sweep();
@@ -212,7 +212,7 @@ test("exhausted uncertain replica writes release local source without losing rem
   const { f, source } = await setup();
   const lease = f.app.plugins.acquire(source.id, "storage");
   const write = spyOn(lease.runtime, "write").mockRejectedValue(
-    new PluginError("FAILED", "Uncertain write", false),
+    new PluginError("FAILED", "Uncertain write", { retryable: false }),
   );
   try {
     const image = await (await f.upload()).json();

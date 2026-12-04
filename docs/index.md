@@ -22,25 +22,19 @@ features:
   - title: 图片处理
     details: 上传时缩放、加水印，访问时生成不同尺寸，保存后在后台处理、审核与通知。
     link: /guide/pipelines
-    linkText: 配置流水线
+    linkText: 配置处理链
   - title: 插件扩展
-    details: 使用内置插件，或通过 TypeScript SDK 扩展路径、存储与处理能力。
+    details: 安装外部插件，或开发自定义插件扩展路径、存储与处理能力。
     link: /development/plugin-tooling
     linkText: 开发插件
 ---
 
-## 开始使用
-
-Docker 部署后，默认配置即可上传图片并获取链接。需要不同的存储位置、路径或处理规则时，再创建上传配置。
-
 ## 文档入口
 
-| 你想做什么 | 从这里开始 |
+| 任务 | 入口 |
 | --- | --- |
-| 了解配置与使用流程 | [理解 Picloom](./guide/concepts.md) |
-| 配置多副本、缩略图、水印或审核 | [常见场景](./guide/recipes.md) |
-| 安装官方插件或替换首页主题 | [安装插件](./guide/plugins.md) · [使用主题](./guide/themes.md) |
-| 部署服务、配置域名和备份 | [部署运维](./operations/deploy.md) |
-| 编写自己的插件 | [插件开发](./development/plugin-tooling.md) |
-| 修改 Picloom 核心代码 | [本地开发](./development/contributing.md) |
-| 查阅设置或接入 API | [设置与环境变量](./reference/settings.md) · [HTTP API](./reference/http-api.md) |
+| 配置多副本、缩略图、水印或自动审核 | [常见场景](./guide/recipes.md) |
+| 安装外部插件或定制首页与登录页主题 | [安装与使用插件](./guide/plugins.md) · [安装与使用主题](./guide/themes.md) |
+| 接入截图工具或脚本上传 | [外部集成](./guide/integrations.md) · [HTTP API](./reference/http-api.md) |
+| 部署服务、配置域名反代与数据备份 | [Docker 部署](./operations/deploy.md) · [域名与反向代理](./operations/proxy.md) · [数据、备份与升级](./operations/data.md) |
+| 查阅运行设置或参与核心开发 | [设置与环境变量](./reference/settings.md) · [本地开发](./development/contributing.md) |

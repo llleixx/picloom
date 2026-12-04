@@ -1,17 +1,32 @@
 import { Readable } from "node:stream";
-import { retainStream, withAbortSignal } from "@picloom/plugin-sdk";
 import {
+  definePlugin,
   PluginError,
-  type Definition,
+  withAbortSignal,
+  type AccessPlugin,
+  type AccessProcessorInput,
   type Config,
+  type InstanceServices,
   type ParameterSchema,
   type Parameters,
   type UploadPlugin,
-  type AccessPlugin,
   type UploadProcessInput,
-  type AccessProcessorInput,
 } from "@picloom/plugin-sdk";
-const transformProperties: Record<string, ParameterSchema> = {
+
+type MessageKey =
+  | "package.name"
+  | "package.description"
+  | "params.w.label"
+  | "params.h.label"
+  | "params.fit.label"
+  | "params.q.label"
+  | "params.format.label"
+  | "params.fit.options.inside"
+  | "params.fit.options.cover"
+  | "params.fit.options.contain"
+  | "params.fit.options.fill";
+
+const transformProperties: Record<string, ParameterSchema<MessageKey>> = {
   w: { "x-ui": { labelKey: "params.w.label" }, type: "integer", minimum: 1 },
   h: { "x-ui": { labelKey: "params.h.label" }, type: "integer", minimum: 1 },
   fit: {
@@ -25,7 +40,6 @@ const transformProperties: Record<string, ParameterSchema> = {
       ],
     },
     type: "string",
-
     enum: ["inside", "cover", "contain", "fill"],
   },
   q: {
@@ -37,14 +51,14 @@ const transformProperties: Record<string, ParameterSchema> = {
   format: {
     "x-ui": { labelKey: "params.format.label" },
     type: "string",
-
     enum: ["jpeg", "png", "webp"],
   },
 };
+
 function runtime(
   config: Readonly<Config>,
   fixed: boolean,
-  sharp: typeof import("sharp"),
+  sharp: InstanceServices["images"]["sharp"],
 ): UploadPlugin & AccessPlugin {
   const parameters = (params: Parameters) =>
     fixed
@@ -60,8 +74,7 @@ function runtime(
   return {
     async process(input: UploadProcessInput | AccessProcessorInput, ctx) {
       ctx.signal.throwIfAborted();
-      const { limits, createOutput } = input;
-      const { params } = input;
+      const { limits, writeOutput, params } = input;
       const p = parameters(params);
       if (!Object.keys(p).length) return { status: "pass" };
       const w = p.w as number | undefined,
@@ -72,11 +85,9 @@ function runtime(
         (w && h && w * h > limits.maxPixels) ||
         (p.fit && !w && !h)
       )
-        throw new PluginError(
-          "INVALID_INPUT",
-          "Invalid image dimensions",
-          false,
-        );
+        throw new PluginError("INVALID_INPUT", "Invalid image dimensions", {
+          retryable: false,
+        });
       const file = "getFile" in input ? await input.getFile() : input.file;
       const unsupported = (reason: string) => ({
         status: "unsupported" as const,
@@ -92,9 +103,7 @@ function runtime(
       if (file.metadata.alpha && p.format === "jpeg")
         return unsupported("JPEG cannot preserve transparency");
       ctx.signal.throwIfAborted();
-      const bytes = await new Response(
-        retainStream(await file.openRead(), () => {}, ctx.signal),
-      ).arrayBuffer();
+      const bytes = await file.readBytes();
       let image = sharp(Buffer.from(bytes), {
         limitInputPixels: limits.maxPixels,
       }).autoOrient();
@@ -113,20 +122,21 @@ function runtime(
         else if (format === "jpeg")
           image = image.jpeg({ quality: (p.q ?? 80) as number });
         else image = image.webp({ quality: (p.q ?? 80) as number });
-        const out = await createOutput();
-        await out.write(
+        const output = await writeOutput(
           Readable.toWeb(image) as unknown as ReadableStream<Uint8Array>,
         );
         ctx.signal.throwIfAborted();
-        return { status: "replace" as const, output: out };
+        return { status: "replace" as const, output };
       });
     },
   };
 }
-export const sharpProcessor: Definition<"processor"> = {
+
+export const sharpProcessor = definePlugin({
+  id: "builtin.sharp",
+  version: "1.0.0",
+  kind: "processor",
   defaultLocale: "en-US",
-  nameKey: "package.name",
-  descriptionKey: "package.description",
   messages: {
     "en-US": {
       "package.name": "Image Processing",
@@ -155,12 +165,6 @@ export const sharpProcessor: Definition<"processor"> = {
       "params.fit.options.fill": "填充（拉伸）",
     },
   },
-
-  id: "builtin.sharp",
-
-  kind: "processor",
-  version: "1.0.0",
-  apiVersion: 1,
   stages: {
     upload: {
       paramsSchema: {
@@ -206,7 +210,9 @@ export const sharpProcessor: Definition<"processor"> = {
             if (result.status === "unsupported" || result.status === "reject")
               throw new PluginError(
                 "UNSUPPORTED",
-                result.reason ?? "Unsupported image",
+                typeof result.reason === "string"
+                  ? result.reason
+                  : "Unsupported image",
               );
             return result;
           },
@@ -230,4 +236,4 @@ export const sharpProcessor: Definition<"processor"> = {
       },
     },
   },
-};
+});

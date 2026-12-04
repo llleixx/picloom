@@ -2,7 +2,7 @@ import { test, expect } from "bun:test";
 import { join } from "node:path";
 import { fixture } from "./helpers";
 import { handler } from "../src/http/app";
-import { PluginError } from "../src/plugins/api";
+import { PluginError } from "@picloom/plugin-sdk";
 test("process exit after storage commit enters deletion failure until the replica is marked deleted", async () => {
   const f = await fixture();
   try {
@@ -51,10 +51,10 @@ test("process exit after storage commit enters deletion failure until the replic
 test("failed upload cleanup finishes when the remaining replica is marked deleted", async () => {
   const f = await fixture({
     beforeWrite: async () => {
-      throw new PluginError("NETWORK", "Before write", false);
+      throw new PluginError("NETWORK", "Before write", { retryable: false });
     },
     beforeDelete: async () => {
-      throw new PluginError("ACCESS_DENIED", "Denied", false);
+      throw new PluginError("ACCESS_DENIED", "Denied", { retryable: false });
     },
   });
   try {

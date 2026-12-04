@@ -4,6 +4,7 @@ import { runtimeDefaults } from "../shared/runtime-settings";
 import { test, expect } from "bun:test";
 import { fixture } from "./helpers";
 import { handler } from "../src/http/app";
+import { resolveRequestOrigin } from "../src/http/origin";
 import { rename, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -382,6 +383,138 @@ test("initial branding is persisted once and explicit empty values survive resta
     expect(f.app.delivery.get().content).toEqual({});
     expect(f.app.delivery.get().siteLogoUrl).toBe("");
     expect(f.app.delivery.get().siteFaviconUrl).toBe("");
+  } finally {
+    await f.close();
+  }
+});
+
+test("blank origins honor forwarded protocol, host and custom port across links, cookies and hotlink checks", async () => {
+  expect(
+    resolveRequestOrigin(
+      new Request("http://image.example.com:7700/api/files", {
+        headers: { "x-forwarded-proto": "https" },
+      }),
+    ),
+  ).toBe("https://image.example.com:7700");
+  expect(
+    resolveRequestOrigin(
+      new Request("http://127.0.0.1:7425/api/files", {
+        headers: {
+          "x-forwarded-proto": "https, http",
+          "x-forwarded-host": "alt.example.com:8443, proxy.local",
+          "x-forwarded-port": "9000",
+        },
+      }),
+    ),
+  ).toBe("https://alt.example.com:8443");
+  expect(
+    resolveRequestOrigin(
+      new Request("http://image.example.com/api/files", {
+        headers: {
+          "x-forwarded-proto": "https",
+          "x-forwarded-port": "7700",
+        },
+      }),
+    ),
+  ).toBe("https://image.example.com:7700");
+  expect(
+    resolveRequestOrigin(
+      new Request("http://[::1]/api/files", {
+        headers: {
+          "x-forwarded-proto": "https",
+          "x-forwarded-port": "443",
+        },
+      }),
+    ),
+  ).toBe("https://[::1]");
+  for (const headers of [
+    { "x-forwarded-host": "evil.example.com/path" },
+    { "x-forwarded-host": "user@evil.example.com" },
+    { "x-forwarded-proto": "ftp" },
+    { "x-forwarded-port": "99999" },
+  ] as Array<Record<string, string>>) {
+    expect(
+      resolveRequestOrigin(
+        new Request("http://local.example.com:7425/api/files", { headers }),
+      ),
+    ).toBe("http://local.example.com:7425");
+  }
+
+  const f = await fixture();
+  try {
+    const current = await (await f.request("/api/settings")).json();
+    await f.request("/api/settings", "PUT", {
+      ...current,
+      publicOrigin: "",
+      imageOrigin: null,
+      hotlinkEnabled: true,
+      hotlinkAllowEmpty: false,
+      hotlinkAllowedHosts: [],
+    });
+    const token = (
+      await (await f.request("/api/tokens", "POST", { name: "proxy" })).json()
+    ).token as string;
+    const handle = handler(f.app);
+
+    const loginRes = await handle(
+      new Request("http://image.example.com:7700/api/auth/login", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-proto": "https",
+        },
+        body: JSON.stringify({
+          username: "admin",
+          password: "test-password-123",
+        }),
+      }),
+    );
+    expect(loginRes.status).toBe(200);
+    const setCookie = loginRes.headers.get("set-cookie")!;
+    expect(setCookie).toContain("; Secure");
+    const sessionCookie = setCookie.split(";")[0]!;
+
+    const form = new FormData();
+    form.set("profileId", f.profileId);
+    form.set("file", new File([new Uint8Array(f.png)], "proxy.png"));
+    const uploadRes = await handle(
+      new Request("http://image.example.com:7700/api/files", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "x-forwarded-proto": "https",
+        },
+        body: form,
+      }),
+    );
+    expect(uploadRes.status).toBe(201);
+    const uploaded = await uploadRes.json();
+    expect(uploaded.url).toStartWith("https://image.example.com:7700/i/");
+
+    const detailRes = await handle(
+      new Request(`http://second.example.com:9443/api/files/${uploaded.id}`, {
+        headers: {
+          cookie: sessionCookie,
+          "x-forwarded-proto": "https",
+        },
+      }),
+    );
+    expect(detailRes.status).toBe(200);
+    expect((await detailRes.json()).url).toStartWith(
+      "https://second.example.com:9443/i/",
+    );
+
+    const path = new URL(uploaded.url).pathname;
+    const previewRes = await handle(
+      new Request(`http://image.example.com:7700${path}`, {
+        headers: {
+          "x-forwarded-proto": "https",
+          referer: "https://image.example.com:7700/app/images",
+        },
+      }),
+    );
+    expect(previewRes.status).toBe(200);
+    await previewRes.arrayBuffer();
   } finally {
     await f.close();
   }

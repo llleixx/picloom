@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fixture } from "./helpers";
 import { handler } from "../src/http/app";
 import { entity } from "../src/persistence/port";
-import { PluginError } from "../src/plugins/api";
+import { PluginError } from "@picloom/plugin-sdk";
 async function setup() {
   const f = await fixture();
   const source = await (
@@ -261,7 +261,7 @@ test("cleanup busy is retryable, deletion failure reuses original task and exclu
     });
     const lease = f.app.plugins.acquire(source.id, "storage");
     const deletion = spyOn(lease.runtime, "delete").mockRejectedValue(
-      new PluginError("FAILED", "failed", false),
+      new PluginError("FAILED", "failed", { retryable: false }),
     );
     await f.app.cleanups.retry(source.id, job.id);
     await complete(f);
@@ -310,7 +310,7 @@ test("whole-image cleanup waits for all failed replicas across restart and retri
     });
     const lease = f.app.plugins.acquire(other.storage_instance_id, "storage");
     const fail = spyOn(lease.runtime, "delete").mockRejectedValue(
-      new PluginError("FAILED", "failed", false),
+      new PluginError("FAILED", "failed", { retryable: false }),
     );
     const job = await f.app.cleanups.submit(source.id);
     await f.app.cleanups.tick();
@@ -395,7 +395,7 @@ test("cleanup remains active during automatic deletion retry and completes witho
     await remove();
     const lease = f.app.plugins.acquire(source.id, "storage");
     const deletion = spyOn(lease.runtime, "delete").mockRejectedValueOnce(
-      new PluginError("FAILED", "transient", true),
+      new PluginError("FAILED", "transient", { retryable: true }),
     );
     const job = await f.app.cleanups.submit(source.id);
     await complete(f);

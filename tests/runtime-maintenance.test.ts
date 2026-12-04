@@ -8,7 +8,7 @@ import { localStorage } from "../src/builtins/storage/local";
 
 test("restart serves requests while persisted deletion runs in the background", async () => {
   const f = await fixture();
-  const originalCreate = localStorage.createInstance;
+  const originalCreate = localStorage.module.createInstance;
   let release!: () => void, entered!: () => void;
   const blocked = new Promise<void>((resolve) => {
     release = resolve;
@@ -25,7 +25,7 @@ test("restart serves requests while persisted deletion runs in the background", 
     await f.app.files.tasks.pause();
     await f.app.files.delete(removed.id);
     await f.app.close();
-    create = spyOn(localStorage, "createInstance").mockImplementation(
+    create = spyOn(localStorage.module, "createInstance").mockImplementation(
       async (input) => {
         const storage = await originalCreate(input);
         const remove = storage.delete.bind(storage);

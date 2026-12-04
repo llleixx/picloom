@@ -20,7 +20,6 @@ import PluginConfigurationEditor from "./PluginConfigurationEditor.vue";
 import type {
   PackageView,
   UpgradePreview,
-  PluginView,
   PluginUsage,
   ConfiguredStep,
   InstanceView,
@@ -128,12 +127,12 @@ async function select(u: PluginUsage) {
     fields.value = preview.fields;
     let removedParams = false;
     if (u.stage && draft.value.enabledParams?.length) {
-      const definition = await api<PluginView>(
-        `/api/plugins/${encodeURIComponent(props.pluginId)}/versions/${encodeURIComponent(target!)}`,
+      const targetPkg = plugins.value.find(
+        (p) => p.id === props.pluginId && p.version === target,
       );
-      if (definition.kind === "processor") {
+      if (targetPkg?.manifest.kind === "processor") {
         const allowed =
-          definition.stages[u.stage]?.paramsSchema?.properties ?? {};
+          targetPkg.manifest.stages?.[u.stage]?.paramsSchema?.properties ?? {};
         removedParams = draft.value.enabledParams.some(
           (key) => !(key in (allowed as object)),
         );
@@ -200,8 +199,8 @@ async function save() {
       initialized = !!saved.steps.find((s) => s.key === u.key)?.ready;
     }
     await Promise.all(
-      ["plugin-packages", "plugins", "sources", "profiles", "pipelines"].map(
-        (key) => queryClient.invalidateQueries({ queryKey: [key] }),
+      ["plugins", "sources", "profiles", "pipelines"].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] }),
       ),
     );
     emit("saved");

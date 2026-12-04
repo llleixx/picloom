@@ -2,21 +2,20 @@ import { expect, test } from "bun:test";
 import { fixture } from "./helpers";
 import { handler } from "../src/http/app";
 import { hash } from "../src/core/auth";
-import type {
-  UploadPlugin,
-  PostSavePlugin,
-  PathPlugin,
-} from "../src/plugins/api";
+import {
+  definePlugin,
+  type UploadPlugin,
+  type PostSavePlugin,
+  type PathPlugin,
+} from "@picloom/plugin-sdk";
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 const metadata = (id: string) => ({
   id,
-  kind: "processor" as const,
-  version: "1",
+  version: "1.0.0",
   apiVersion: 1 as const,
-  defaultLocale: "en-US",
-  nameKey: "name",
-  messages: { "en-US": { name: id } },
+  defaultLocale: "en-US" as const,
+  messages: { "en-US": { "package.name": id } },
 });
 const schema = { type: "object" as const, properties: {} };
 async function configure(
@@ -27,50 +26,61 @@ async function configure(
 ) {
   const uploadIds = uploads.map((plugin, i) => {
     const id = `test.organization-upload-${i}`;
-    f.app.plugins.register({
-      ...metadata(id),
-      stages: {
-        upload: {
-          configSchemaVersion: 1,
-          configSchema: schema,
-          async createInstance() {
-            return plugin;
+    f.app.plugins.register(
+      definePlugin({
+        ...metadata(id),
+        kind: "processor",
+        stages: {
+          upload: {
+            configSchemaVersion: 1,
+            configSchema: schema,
+            async createInstance() {
+              return plugin;
+            },
           },
         },
-      },
-    });
+      }),
+      { source: "external" },
+    );
     return id;
   });
   const postIds = posts.map((plugin, i) => {
     const id = `test.organization-post-${i}`;
-    f.app.plugins.register({
-      ...metadata(id),
-      stages: {
-        post_save: {
-          configSchemaVersion: 1,
-          configSchema: schema,
-          async createInstance() {
-            return plugin;
+    f.app.plugins.register(
+      definePlugin({
+        ...metadata(id),
+        kind: "processor",
+        stages: {
+          post_save: {
+            configSchemaVersion: 1,
+            configSchema: schema,
+            async createInstance() {
+              return plugin;
+            },
           },
         },
-      },
-    });
+      }),
+      { source: "external" },
+    );
     return id;
   });
   if (path)
-    f.app.plugins.register({
-      ...metadata("test.organization-path"),
-      kind: "path",
-      configSchemaVersion: 1,
-      configSchema: schema,
-      async createInstance() {
-        return path;
-      },
-    });
+    f.app.plugins.register(
+      definePlugin({
+        ...metadata("test.organization-path"),
+        kind: "path",
+        configSchemaVersion: 1,
+        configSchema: schema,
+        async createInstance() {
+          return path;
+        },
+      }),
+      { source: "external" },
+    );
   const steps = (ids: string[], post = false) =>
     ids.map((pluginId) => ({
       pluginId,
-      version: "1",
+      version: "1.0.0",
       config: {},
       ...(post ? {} : { onNotApplicable: "abort" as const }),
     }));
@@ -98,7 +108,7 @@ async function configure(
         ? {
             path: {
               pluginId: "test.organization-path",
-              version: "1",
+              version: "1.0.0",
               config: {},
             },
           }

@@ -55,7 +55,7 @@ export class Imports {
       (input.stripDirectories as number | undefined) ?? 0;
     const lease = this.plugins.acquire(sourceId, "storage");
     try {
-      if (!lease.runtime.listFiles)
+      if (!this.plugins.canImport(lease.record, lease.runtime))
         throw new AppError(
           "IMPORT_UNSUPPORTED",
           "This storage source cannot enumerate files",

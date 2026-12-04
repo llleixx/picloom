@@ -2,13 +2,9 @@ import { hash } from "../src/core/auth";
 import { test, expect, spyOn } from "bun:test";
 import { fixture } from "./helpers";
 import { demoPackage, zip, demoCode } from "./package-fixtures";
-import { archiveFiles } from "../src/plugins/archive";
+import { extractPackageArchive } from "../src/infra/package-staging";
 import { handler } from "../src/http/app";
-const context = () => ({
-  requestId: "test",
-  signal: AbortSignal.timeout(30000),
-  log() {},
-});
+
 async function inspect(
   f: Awaited<ReturnType<typeof fixture>>,
   bytes = demoPackage(),
@@ -19,6 +15,7 @@ async function inspect(
   expect(response.status).toBe(200);
   return response.json();
 }
+
 test("package inspection does not execute code; confirmation installs, restart loads, references and builtins prevent uninstall", async () => {
   const f = await fixture();
   try {
@@ -110,6 +107,7 @@ test("package inspection does not execute code; confirmation installs, restart l
     await f.close();
   }
 });
+
 test("failed packages are visible, retryable and removable; cancelled staging never loads; upload tokens cannot install", async () => {
   const f = await fixture();
   try {
@@ -161,8 +159,7 @@ test("failed packages are visible, retryable and removable; cancelled staging ne
       await f.request("/api/tokens", "POST", { name: "Upload" })
     ).json();
     expect(
-      (await f.request("/api/plugin-packages", "GET", undefined, token.token))
-        .status,
+      (await f.request("/api/plugins", "GET", undefined, token.token)).status,
     ).toBe(403);
     expect(
       (
@@ -178,23 +175,26 @@ test("failed packages are visible, retryable and removable; cancelled staging ne
     await f.close();
   }
 });
+
 test("ZIP extraction rejects traversal, symlinks, duplicates, corrupt data and expansion limits", () => {
-  expect(() => archiveFiles(zip({ "../outside": "oops" }))).toThrow();
-  expect(() => archiveFiles(zip({ "/absolute": "oops" }))).toThrow();
-  expect(() => archiveFiles(zip({ CON: "oops" }))).toThrow();
+  expect(() => extractPackageArchive(zip({ "../outside": "oops" }))).toThrow();
+  expect(() => extractPackageArchive(zip({ "/absolute": "oops" }))).toThrow();
+  expect(() => extractPackageArchive(zip({ CON: "oops" }))).toThrow();
   expect(() =>
-    archiveFiles(zip({ link: "target" }, { mode: 0xa1ff })),
+    extractPackageArchive(zip({ link: "target" }, { mode: 0xa1ff })),
   ).toThrow();
-  expect(() => archiveFiles(zip({ A: "one", a: "two" }))).toThrow();
+  expect(() =>
+    extractPackageArchive(zip({ A: "one", a: "two" })),
+  ).toThrow();
   const corrupt = zip({ "index.js": "abc" });
   corrupt[38] = corrupt[38]! ^ 1;
-  expect(() => archiveFiles(corrupt)).toThrow();
+  expect(() => extractPackageArchive(corrupt)).toThrow();
   expect(() =>
-    archiveFiles(
+    extractPackageArchive(
       zip({ large: "x".repeat(51 * 1024 * 1024) }, { deflate: true }),
     ),
   ).toThrow();
-  expect(archiveFiles(demoPackage()).has("plugin.json")).toBe(true);
+  expect(extractPackageArchive(demoPackage()).has("plugin.json")).toBe(true);
 });
 
 test("only Owner manages packages; admins retain installed-plugin configuration access", async () => {
@@ -244,7 +244,6 @@ test("only Owner manages packages; admins retain installed-plugin configuration 
         );
       clients.push({ role, request });
       for (const [path, method, data] of [
-        ["/api/plugin-packages", "GET"],
         ["/api/plugins/inspect", "POST"],
         [
           "/api/plugins/install",
@@ -276,7 +275,6 @@ test("only Owner manages packages; admins retain installed-plugin configuration 
       expect((await request("/api/plugins")).status).toBe(
         role === "admin" ? 200 : 403,
       );
-      expect((await request(url)).status).toBe(role === "admin" ? 200 : 403);
       if (role === "admin") {
         const source = await request("/api/storage-sources", "POST", {
           pluginId: "builtin.local",
@@ -297,11 +295,13 @@ test("staged packages are cleaned hourly and failed removals retry without block
   const f = await fixture();
   let now = Date.now();
   const clock = spyOn(Date, "now").mockImplementation(() => now);
-  const packages = f.app.packages as unknown as {
-    removeDirectory(path: string): Promise<void>;
-  };
-  const remove = packages.removeDirectory.bind(packages);
-  const removal = spyOn(packages, "removeDirectory");
+  const staging = (
+    f.app.packages as unknown as {
+      staging: { removeDirectory(path: string): Promise<void> };
+    }
+  ).staging;
+  const remove = staging.removeDirectory.bind(staging);
+  const removal = spyOn(staging, "removeDirectory");
   try {
     const first = await f.app.packages.inspect(demoPackage());
     const second = await f.app.packages.inspect(demoPackage());

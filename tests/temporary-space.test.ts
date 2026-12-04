@@ -7,7 +7,7 @@ import type { Settings } from "../src/config";
 import { fixture } from "./helpers";
 import { handler } from "../src/http/app";
 import { ImageCache } from "../src/core/cache";
-import { PluginError } from "@picloom/plugin-sdk";
+import { definePlugin, PluginError } from "@picloom/plugin-sdk";
 const bytes = (size: number) => new Blob([new Uint8Array(size)]).stream();
 
 test("temporary writes enforce shared budget before disk writes and release failed/cancelled allocations", async () => {
@@ -143,34 +143,36 @@ test("automatic retries retain sources only until exhausted; pending sessions su
   const f = await fixture();
   try {
     f.app.config.retryLimit = 2;
-    f.app.plugins.register({
-      defaultLocale: "en-US",
-      nameKey: "package.name",
-      messages: { "en-US": { "package.name": "Retain" } },
-
-      id: "test.keep-temp",
-
-      kind: "processor",
-      version: "1",
-      apiVersion: 1,
-      stages: {
-        post_save: {
-          configSchemaVersion: 1,
-          configSchema: { type: "object", properties: {} },
-          async createInstance() {
-            return {
-              async process() {
-                throw new PluginError("FAILED", "retry automatically", true);
-              },
-            };
+    f.app.plugins.register(
+      definePlugin({
+        defaultLocale: "en-US",
+        messages: { "en-US": { "package.name": "Retain" } },
+        id: "test.keep-temp",
+        kind: "processor",
+        version: "1.0.0",
+        apiVersion: 1,
+        stages: {
+          post_save: {
+            configSchemaVersion: 1,
+            configSchema: { type: "object", properties: {} } as const,
+            async createInstance() {
+              return {
+                async process() {
+                  throw new PluginError("FAILED", "retry automatically", {
+                    retryable: true,
+                  });
+                },
+              };
+            },
           },
         },
-      },
-    });
+      }),
+      { source: "external" },
+    );
     const chain = await f.app.configuration.savePipeline({
       name: "Retain input",
       kind: "post_save",
-      steps: [{ pluginId: "test.keep-temp", version: "1", config: {} }],
+      steps: [{ pluginId: "test.keep-temp", version: "1.0.0", config: {} }],
     });
     const profile = await f.app.configuration.profileEditor(f.profileId);
     await f.app.configuration.saveProfileEditor(
@@ -292,40 +294,39 @@ test("upload admission rejects full capacity before consuming multipart and rele
 test("processor output uses the same budget while the input is still retained", async () => {
   const f = await fixture();
   try {
-    f.app.plugins.register({
-      defaultLocale: "en-US",
-      nameKey: "package.name",
-      messages: { "en-US": { "package.name": "Large output" } },
-
-      id: "test.large-output",
-
-      kind: "processor",
-      version: "1",
-      apiVersion: 1,
-      stages: {
-        upload: {
-          configSchemaVersion: 1,
-          configSchema: { type: "object", properties: {} },
-          async createInstance() {
-            return {
-              async process({ createOutput }) {
-                const output = await createOutput();
-                expect("path" in output).toBe(false);
-                await output.write(bytes(101));
-                return { status: "replace" as const, output };
-              },
-            };
+    f.app.plugins.register(
+      definePlugin({
+        defaultLocale: "en-US",
+        messages: { "en-US": { "package.name": "Large output" } },
+        id: "test.large-output",
+        kind: "processor",
+        version: "1.0.0",
+        apiVersion: 1,
+        stages: {
+          upload: {
+            configSchemaVersion: 1,
+            configSchema: { type: "object", properties: {} } as const,
+            async createInstance() {
+              return {
+                async process({ writeOutput }) {
+                  const output = await writeOutput(bytes(101));
+                  expect("path" in output).toBe(false);
+                  return { status: "replace" as const, output };
+                },
+              };
+            },
           },
         },
-      },
-    });
+      }),
+      { source: "external" },
+    );
     const chain = await f.app.configuration.savePipeline({
       name: "Large output",
       kind: "upload",
       steps: [
         {
           pluginId: "test.large-output",
-          version: "1",
+          version: "1.0.0",
           config: {},
           onNotApplicable: "abort",
         },
@@ -476,39 +477,39 @@ test("task timeout cancels execution and retains its source until the reader exi
   let sweeping: Promise<void> | undefined;
   try {
     f.app.config.retryLimit = 1;
-    f.app.plugins.register({
-      defaultLocale: "en-US",
-      nameKey: "package.name",
-      messages: { "en-US": { "package.name": "Timeout" } },
-
-      id: "test.timeout",
-
-      kind: "processor",
-      version: "1",
-      apiVersion: 1,
-      stages: {
-        post_save: {
-          configSchemaVersion: 1,
-          configSchema: { type: "object", properties: {} },
-          async createInstance() {
-            return {
-              async process(_input, ctx) {
-                if (ctx.signal.aborted) aborted();
-                else
-                  ctx.signal.addEventListener("abort", aborted, { once: true });
-                await finished;
-                ctx.signal.throwIfAborted();
-                return { status: "pass" };
-              },
-            };
+    f.app.plugins.register(
+      definePlugin({
+        defaultLocale: "en-US",
+        messages: { "en-US": { "package.name": "Timeout" } },
+        id: "test.timeout",
+        kind: "processor",
+        version: "1.0.0",
+        apiVersion: 1,
+        stages: {
+          post_save: {
+            configSchemaVersion: 1,
+            configSchema: { type: "object", properties: {} } as const,
+            async createInstance() {
+              return {
+                async process(_input, ctx) {
+                  if (ctx.signal.aborted) aborted();
+                  else
+                    ctx.signal.addEventListener("abort", aborted, { once: true });
+                  await finished;
+                  ctx.signal.throwIfAborted();
+                  return { status: "pass" };
+                },
+              };
+            },
           },
         },
-      },
-    });
+      }),
+      { source: "external" },
+    );
     const pipeline = await f.app.configuration.savePipeline({
       name: "Timeout",
       kind: "post_save",
-      steps: [{ pluginId: "test.timeout", version: "1", config: {} }],
+      steps: [{ pluginId: "test.timeout", version: "1.0.0", config: {} }],
     });
     const profile = await f.app.configuration.profileEditor(f.profileId);
     await f.app.configuration.saveProfileEditor(

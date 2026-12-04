@@ -49,10 +49,7 @@ CREATE TABLE plugin_instances (
   config_version BIGINT NOT NULL CHECK(config_version>0),
   config_schema_version BIGINT NOT NULL CHECK(config_schema_version>0),
   secrets_encrypted TEXT,
-  secrets_version BIGINT NOT NULL CHECK(secrets_version>0),
-  state_json TEXT NOT NULL CHECK(state_json::json IS NOT NULL),
-  state_version BIGINT NOT NULL CHECK(state_version>0),
-  last_init_error TEXT,
+  init_error_json TEXT CHECK(init_error_json IS NULL OR (init_error_json::json IS NOT NULL AND json_typeof(init_error_json::json)='object')),
   CHECK((kind='processor' AND stage IS NOT NULL) OR (kind<>'processor' AND stage IS NULL))
 );
 CREATE TABLE storage_groups (

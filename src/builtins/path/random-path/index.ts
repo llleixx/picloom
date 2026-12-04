@@ -1,4 +1,4 @@
-import { PluginError, type Definition } from "@picloom/plugin-sdk";
+import { definePlugin, PluginError } from "@picloom/plugin-sdk";
 
 const extensions = new Map([
   ["image/jpeg", "jpg"],
@@ -10,10 +10,11 @@ const extensions = new Map([
   ["image/tiff", "tiff"],
 ]);
 
-export const randomPath: Definition<"path"> = {
+export const randomPath = definePlugin({
+  id: "builtin.random-path",
+  version: "1.0.0",
+  kind: "path",
   defaultLocale: "en-US",
-  nameKey: "package.name",
-  descriptionKey: "package.description",
   messages: {
     "en-US": {
       "package.name": "Random Path",
@@ -32,12 +33,6 @@ export const randomPath: Definition<"path"> = {
         "按文件名每两位分一层目录，仅影响存储路径，公开链接保持平铺。0 表示不分层。",
     },
   },
-
-  id: "builtin.random-path",
-
-  kind: "path",
-  version: "1.0.0",
-  apiVersion: 1,
   configSchemaVersion: 1,
   configSchema: {
     type: "object",
@@ -48,7 +43,6 @@ export const randomPath: Definition<"path"> = {
           descriptionKey: "settings.directoryDepth.description",
         },
         type: "integer",
-
         enum: [0, 1, 2],
         default: 2,
       },
@@ -64,9 +58,8 @@ export const randomPath: Definition<"path"> = {
           throw new PluginError(
             "UNSUPPORTED",
             "Random path requires a supported final image type",
-            false,
+            { retryable: false },
           );
-        // The upload ID is already random; deriving the name keeps retries stable.
         const name = record.id.replaceAll("-", "");
         const logicalKey = name + "." + ext;
         const depth = Number(config.directoryDepth);
@@ -82,4 +75,4 @@ export const randomPath: Definition<"path"> = {
       },
     };
   },
-};
+});

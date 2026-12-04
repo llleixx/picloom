@@ -1,22 +1,13 @@
 import { mkdir, link } from "node:fs/promises";
 import { resolve } from "node:path";
-import {
-  safePath,
-  writeStream,
-  remove,
-  PluginError,
-  type Definition,
-} from "@picloom/plugin-sdk";
+import { definePlugin, PluginError } from "@picloom/plugin-sdk";
+import { remove, safePath, writeStream } from "@picloom/plugin-sdk/fs";
 
-export default {
+export default definePlugin({
   id: "example.local-storage",
-
-  kind: "storage",
   version: "1.0.0",
-  apiVersion: 1,
-  // #region implementation
+  kind: "storage",
   defaultLocale: "en-US",
-  nameKey: "package.name",
   messages: {
     "en-US": {
       "package.name": "Example local storage",
@@ -24,7 +15,6 @@ export default {
     },
     "zh-CN": { "package.name": "本地存储示例", "settings.root.label": "根目录" },
   },
-
   localDirectory: { configPath: "/root" },
   configSchemaVersion: 1,
   configSchema: {
@@ -33,7 +23,6 @@ export default {
       root: {
         "x-ui": { labelKey: "settings.root.label" },
         type: "string",
-
         minLength: 1,
         "x-immutable": true,
       },
@@ -42,7 +31,7 @@ export default {
     additionalProperties: false,
   },
   async createInstance({ config }) {
-    const root = resolve(String(config.root));
+    const root = resolve(config.root);
     await mkdir(root, { recursive: true });
     return {
       async write({ storageKey, file }, { signal }) {
@@ -68,7 +57,7 @@ export default {
         const file = Bun.file(await safePath(root, storageKey));
         if (!(await file.exists()))
           throw new PluginError("NOT_FOUND", "File not found");
-        return { type: "stream", stream: file.stream(), byteSize: file.size };
+        return { type: "stream", stream: file.stream() };
       },
       async delete({ locator }, { signal }) {
         signal.throwIfAborted();
@@ -82,5 +71,4 @@ export default {
       },
     };
   },
-  // #endregion implementation
-} satisfies Definition<"storage">;
+});

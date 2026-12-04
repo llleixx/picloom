@@ -1,19 +1,15 @@
 import { Readable } from "node:stream";
 import {
+  definePlugin,
   PluginError,
   withAbortSignal,
-  type Definition,
 } from "@picloom/plugin-sdk";
 
-export default {
+export default definePlugin({
   id: "example.thumbnail",
-
-  kind: "processor",
   version: "1.0.0",
-  apiVersion: 1,
-  // #region implementation
+  kind: "processor",
   defaultLocale: "en-US",
-  nameKey: "package.name",
   messages: {
     "en-US": {
       "package.name": "Example thumbnail",
@@ -24,7 +20,6 @@ export default {
       "settings.width.label": "最大宽度",
     },
   },
-
   stages: {
     access: {
       configSchemaVersion: 1,
@@ -43,7 +38,7 @@ export default {
       async createInstance({ services }) {
         return {
           async process(
-            { metadata, getFile, params, limits, createOutput },
+            { metadata, getFile, params, limits, writeOutput },
             { signal },
           ) {
             if (params.width === undefined) return { status: "pass" };
@@ -57,7 +52,7 @@ export default {
                 status: "unsupported",
                 reason: "Only static JPEG, PNG and WebP images are supported",
               };
-            const width = Number(params.width);
+            const width = params.width;
             if (width > limits.maxDimension)
               throw new PluginError(
                 "RESOURCE_LIMIT",
@@ -65,10 +60,7 @@ export default {
               );
             signal.throwIfAborted();
             const file = await getFile();
-            const bytes = await new Response(
-              await file.openRead(),
-            ).arrayBuffer();
-            const output = await createOutput();
+            const bytes = await file.readBytes();
             // Sharp is supplied by the host; the package does not bundle its own copy.
             const image = services.images
               .sharp(bytes, { limitInputPixels: limits.maxPixels })
@@ -81,8 +73,8 @@ export default {
                     ? "webp"
                     : "png",
               );
-            await withAbortSignal(image, signal, () =>
-              output.write(
+            const output = await withAbortSignal(image, signal, () =>
+              writeOutput(
                 Readable.toWeb(image) as unknown as ReadableStream<Uint8Array>,
               ),
             );
@@ -93,5 +85,4 @@ export default {
       },
     },
   },
-  // #endregion implementation
-} satisfies Definition<"processor">;
+});

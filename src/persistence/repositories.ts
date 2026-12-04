@@ -24,7 +24,7 @@ import type {
   Collection,
   CollectionSummary,
 } from "./port";
-import type { Config, Locator } from "../plugins/api";
+import type { Locator } from "../plugins/api";
 
 function groupRows<T>(rows: T[], key: (row: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();
@@ -44,7 +44,7 @@ const jsonKeys = [
   "allowed_profile_ids",
   "config_json",
   "enabled_params",
-  "state_json",
+  "init_error_json",
   "allowed_mime_types",
   "locator_json",
 ] as const;
@@ -872,38 +872,18 @@ export class SqlRepositories implements Repositories {
       if (result.numUpdatedRows !== 1n) throw new Conflict();
     }
   }
-  async initError(id: string, error: string | null) {
+  async initError(
+    id: string,
+    error: import("../../shared/config").InitError | null,
+  ) {
     await this.db
       .updateTable("plugin_instances")
-      .set({ last_init_error: error, updated_at: Date.now() })
+      .set({
+        init_error_json: error ? JSON.stringify(error) : null,
+        updated_at: Date.now(),
+      })
       .where("id", "=", id)
       .execute();
-  }
-  async updateSecrets(id: string, value: string, version: number) {
-    const r = await this.db
-      .updateTable("plugin_instances")
-      .set({
-        secrets_encrypted: value,
-        secrets_version: sql`secrets_version+1`,
-        updated_at: Date.now(),
-      })
-      .where("id", "=", id)
-      .where("secrets_version", "=", version)
-      .executeTakeFirst();
-    if (r.numUpdatedRows !== 1n) throw new Conflict();
-  }
-  async updateState(id: string, value: Config, version: number) {
-    const r = await this.db
-      .updateTable("plugin_instances")
-      .set({
-        state_json: JSON.stringify(value),
-        state_version: sql`state_version+1`,
-        updated_at: Date.now(),
-      })
-      .where("id", "=", id)
-      .where("state_version", "=", version)
-      .executeTakeFirst();
-    if (r.numUpdatedRows !== 1n) throw new Conflict();
   }
   async group(id: string) {
     return this.first<Group>(

@@ -28,7 +28,7 @@ export async function multipartWrite(
     throw new PluginError(
       "RESOURCE_LIMIT",
       "Increase part size: upload exceeds 10,000 parts",
-      false,
+      { retryable: false },
     );
   const signal = ctx.signal;
   let uploadId: string | undefined;
@@ -143,7 +143,13 @@ export async function multipartWrite(
             ? "NETWORK"
             : "SERVICE",
       "S3 multipart upload failed",
-      status === undefined || status === 408 || status === 429 || status >= 500,
+      {
+        retryable:
+          status === undefined ||
+          status === 408 ||
+          status === 429 ||
+          status >= 500,
+      },
     );
   } finally {
     await Promise.all(pending);
@@ -161,7 +167,7 @@ export async function multipartWrite(
           { abortSignal: AbortSignal.timeout(10000) },
         );
       } catch {
-        ctx.log("s3_multipart_cleanup_failed");
+        ctx.log("warn", "s3_multipart_cleanup_failed");
       }
     }
   }

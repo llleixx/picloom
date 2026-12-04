@@ -28,7 +28,7 @@ A self-hosted image hosting service, woven your way with plugins.
 - **Multi-user and guest uploads.** Manage multiple users, control upload permissions and apply rate limits to guest uploads.
 - **Upload tools and API integration.** Upload with PicGo or ShareX, or use the HTTP API to integrate your own applications and workflows.
 - **Chunked uploads.** Split files into chunks to support large file uploads.
-- **Multilingual support.** Chinese and English interfaces, with support for adding more languages to serve users worldwide.
+- **Multilingual support.** Chinese and English interfaces, with support for adding more languages.
 
 ## Getting started
 

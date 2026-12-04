@@ -1,7 +1,0 @@
-{
-  "id": "example.width-review",
-  "version": "1.0.0",
-  "kind": "processor",
-  "apiVersion": 1,
-  "entry": "index.js"
-}

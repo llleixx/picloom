@@ -1,4 +1,5 @@
 import { test, expect, spyOn } from "bun:test";
+import { definePlugin } from "@picloom/plugin-sdk";
 import { fixture } from "./helpers";
 import { entity, type FileRecord, type Replica } from "../src/persistence/port";
 
@@ -323,33 +324,35 @@ test("write, post-save and delete queues have independent live limits and pause 
     const seeds: Array<Awaited<ReturnType<typeof upload>>> = [];
     for (let i = 0; i < 6; i++) seeds.push(await upload(f));
     await f.app.files.tasks.drain();
-    f.app.plugins.register({
-      id: "test.queue-action",
-      version: "1",
-      kind: "processor",
-      apiVersion: 1,
-      defaultLocale: "en-US",
-      nameKey: "name",
-      messages: { "en-US": { name: "Queue action" } },
-      stages: {
-        post_save: {
-          configSchemaVersion: 1,
-          configSchema: { type: "object", properties: {} },
-          async createInstance() {
-            return {
-              process: async (input) =>
-                hold("action", input.record.id, async () => ({
-                  status: "pass",
-                })),
-            };
+    f.app.plugins.register(
+      definePlugin({
+        id: "test.queue-action",
+        version: "1.0.0",
+        kind: "processor",
+        apiVersion: 1,
+        defaultLocale: "en-US",
+        messages: { "en-US": { "package.name": "Queue action" } },
+        stages: {
+          post_save: {
+            configSchemaVersion: 1,
+            configSchema: { type: "object", properties: {} } as const,
+            async createInstance() {
+              return {
+                process: async (input) =>
+                  hold("action", input.record.id, async () => ({
+                    status: "pass",
+                  })),
+              };
+            },
           },
         },
-      },
-    });
+      }),
+      { source: "external" },
+    );
     const pipeline = await f.app.configuration.savePipeline({
       name: "Queue action",
       kind: "post_save",
-      steps: [{ pluginId: "test.queue-action", version: "1", config: {} }],
+      steps: [{ pluginId: "test.queue-action", version: "1.0.0", config: {} }],
     });
     lease = f.app.plugins.acquire(
       seeds[0]!.replica.storage_instance_id,

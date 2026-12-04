@@ -1,22 +1,21 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch, type PropType } from "vue";
-import { equalJson, type Schema } from "../../../shared/field-schema";
 import { t, locale } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  equalJson,
+  fieldText,
   initialValue,
+  messageText,
   pointer,
   readPointer,
   type Config,
-  type Json,
   type FieldHint,
-} from "../../../shared/config";
-import {
-  fieldText,
-  messageText,
+  type Json,
   type MessageCatalog,
-} from "../../../shared/package-localization";
+  type Schema,
+} from "../../../shared/config";
 // A JSON value must not undergo Vue's Boolean-prop casting ("" must stay "").
 const props = defineProps({
   schema: { type: Object as PropType<Schema>, required: true },

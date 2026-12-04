@@ -1,174 +1,159 @@
-# 主题协议
+# 主题开发指南
 
-主题以浏览器 ESM 模块替换首页或登录页，通过宿主注入的 `ThemeContext` 读取状态、执行上传和登录。首次开发先完成[主题快速开始](./theme-tooling.md)。
+主题是一个浏览器端 ESM 模块，宿主把它挂载到首页（`/`）或登录页（`/login`）容器里，并通过 `ThemeContext` 提供全部状态与操作能力。主题不需要自己对接 HTTP API、分片上传、CSRF 或权限控制。
 
-## 主题包
+## 1. 声明主题（`defineTheme`） {#主题包}
 
-ZIP 根目录必须直接包含 `theme.json`，不要多包一层目录：
+所有主题信息都在 `src/index.ts` 里通过 `defineTheme({...})` 声明，构建时由 `@picloom/theme-tools` 自动提取成包根目录的 `theme.json`：
 
-```json
-{
-  "id": "example.my-theme",
-  "defaultLocale": "en-US",
-  "nameKey": "package.name",
-  "version": "1.0.0",
-  "apiVersion": 1,
-  "supportedLocales": ["zh-CN", "en-US"],
-  "messages": {
-    "zh-CN": { "package.name": "我的主题", "accent.label": "主色" },
-    "en-US": { "package.name": "My theme", "accent.label": "Accent color" }
-  },
-  "pages": {
-    "home": { "entry": "entry.js" },
-    "login": { "entry": "entry.js" }
-  },
-  "styles": ["style.css"],
-  "configSchema": {
-    "type": "object",
-    "properties": {
-      "accent": {
-        "type": "string",
-        "default": "#286456",
-        "x-ui": { "labelKey": "accent.label" }
-      }
-    }
-  }
-}
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `id` | 是 | 稳定标识；小写字母开头，可含小写字母、数字、`.`、`_`、`-`，最长 100 字符；外部主题不能以 `builtin.` 开头 |
+| `version` | 是 | 标准 SemVer 版本（如 `1.0.0`），最长 64 字符 |
+| `apiVersion` | 否 | 宿主协议版本，默认 `1` |
+| `author` | 否 | 作者名，最长 200 字符 |
+| `defaultLocale` | 是 | 主题文案与多语言配置的默认回退语言（规范 BCP 47，如 `en-US`） |
+| `messages` | 是 | 主题界面与表单文案字典；`defaultLocale` 必须包含 `"package.name"`（名称），可选 `"package.description"`（简介） |
+| `pages` | 否 | 可写数组 `["home"]` 或对象 `{ home: { styles?: ["assets/home.css"] }, login: {} }`；省略时默认同时支持 `home` 和 `login`（单页附加样式文件放在源码 `public/assets/` 下，此处填去掉 `public/` 的相对路径） |
+| `styles` | 否 | 公共样式路径列表；`src/index.ts` 导入的 CSS 会自动打成 `style.css` 并加入清单 |
+| `preview` | 否 | 后台主题卡片展示的预览图相对路径（如 `"assets/preview.webp"`，源文件放 `public/assets/` 下，支持 PNG / JPEG / WebP） |
+| `configSchema` | 否 | 后台配置表单，省略表示无配置项（配置为 `{}`） |
+| `mount` | 是 | 挂载入口 `(container: HTMLElement, ctx: ThemeContext) => ({ dispose() }) \| Promise<{ dispose() }>` |
+
+> 主题包 ZIP 上限 20 MiB（解压后 50 MiB、最多 512 个文件）。框架和依赖会打包进入口，包内静态资源位于 `/assets/themes/:id/:version/...` 且**公开可访问**，不要放任何私密文件。
+
+## 2. 挂载与响应状态（Vue / 原生）
+
+### Vue 3 推荐写法：`useTheme`
+
+从 `@picloom/theme-sdk/vue` 导入 `useTheme(context)`，返回 `{ ctx, config, state, t, localized, formatLink }`——`state` 是 `ShallowRef<Snapshot>`，`t`、`localized`、`formatLink` 已自动绑定响应式语言与复制格式，组件卸载时自动清理订阅：
+
+```vue
+<script setup lang="ts">
+import { computed } from "vue";
+import { useTheme } from "@picloom/theme-sdk/vue";
+import type { AppThemeContext } from "./index";
+
+const props = defineProps<{ context: AppThemeContext }>();
+const { state, config, t, localized, formatLink } = useTheme(props.context);
+
+const title = computed(() => localized(config.heading) || state.value.site.name);
+</script>
+
+<template>
+  <div :class="{ dark: state.dark }">
+    <main v-if="state.page === 'home'">{{ title }}</main>
+    <main v-else>{{ t("login.heading") }}</main>
+  </div>
+</template>
 ```
 
-### 清单字段
+### 原生或其他框架
 
-| 字段 | 类型 | 必填 | 约束与用途 |
-| --- | --- | --- | --- |
-| `id` | `string` | 是 | 主题标识，外部主题不能以 `builtin.` 开头 |
-| `version` | `string` | 是 | 包版本，分发内容变化时增加版本 |
-| `apiVersion` | `1` | 是 | 宿主接口版本 |
-| `nameKey` | `string` | 是 | 主题名称翻译键，默认语言须提供非空名称 |
-| `author` | `string` | 否 | 作者，最多 200 字符，去除首尾空白后须非空 |
-| `defaultLocale` | `Locale` | 是 | 包文案的回退语言，必须在 `supportedLocales` 中 |
-| `supportedLocales` | `Locale[]` | 是 | 宿主支持的语言代码，至少一项且不可重复 |
-| `messages` | `Record<Locale, Record<string, string>>` | 是 | 主题名称、界面和字段文案 |
-| `pages` | `Partial<Record<Page, { entry: string; styles?: string[] }>>` | 是 | 至少声明 `home` 或 `login`。每页的 `entry` 必填，为包内 `.js` 或 `.mjs` 路径；`styles` 为可选的页面样式路径列表 |
-| `styles` | `string[]` | 否 | 包内公共 `.css` 文件路径 |
-| `preview` | `string` | 否 | 包内 PNG、JPEG 或 WebP 预览图路径 |
-| `configSchema` | `Field & { type: "object" }` | 否 | 后台配置表单，省略时只接受空配置 `{}` |
-
-`id` 和 `version` 均为 1–100 个字符，以英文字母或数字开头，可含点、下划线和短横线，且不能以点结尾。同 ID、同版本不能覆盖安装。
-
-入口、样式和预览图须指向包内已有文件。ZIP 上限为 20 MiB、解压后 50 MiB、最多 512 项。入口使用浏览器 ESM，框架和依赖随主题打包。包内资源可公开访问。
-
-## 生命周期与能力
-
-### mount：挂载与清理
-
-宿主传入渲染容器和 `ThemeContext`。导出 `mount`，同步或异步返回 `{ dispose(): void }`。离开页面时，宿主调用 `dispose()`，主题在此取消订阅、移除监听器并卸载框架实例。
+直接用 `ctx.subscribe(listener)` 订阅状态变化（注册时会立即同步触发一次），并在 `dispose()` 中清理监听器和 DOM：
 
 ```ts
-import type { ThemeContext } from "@picloom/theme-sdk";
-
-export function mount(container: HTMLElement, ctx: ThemeContext) {
-  const unsubscribe = ctx.subscribe((state) => {
+mount(container, ctx) {
+  const stop = ctx.subscribe((state) => {
     container.textContent = state.site.name;
   });
   return {
     dispose() {
-      unsubscribe();
+      stop();
       container.replaceChildren();
     },
   };
 }
 ```
 
-### ThemeContext：状态与页面操作
+## 3. `Snapshot` 完整字段参考
 
-| 成员 | 签名或类型 | 用途 |
+`state.value`（即 `ctx.getSnapshot()`）包含渲染首页与登录页所需的全部实时状态：
+
+| 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `apiVersion` | `1` | 宿主接口版本 |
-| `config` | `Config` | 本次挂载的配置对象 |
-| `getSnapshot` | `() => Snapshot` | 获取当前状态 |
-| `subscribe` | `(listener: (snapshot: Snapshot) => void) => () => void` | 立即传入一次快照，之后在状态变化时调用。返回取消订阅函数 |
-| `asset` | `(path: string) => string` | 用未编码的包内相对路径取得资源 URL |
-| `t` | `(key: string, params?: Record<string, string \| number>) => string` | 读取包文案并替换参数 |
-| `localized` | `(value: Json \| undefined) => string` | 读取配置中的当前语言文本 |
-| `setLocale` | `(locale: Locale) => void` | 切换至快照允许的语言 |
-| `setMode` | `(mode: Snapshot["mode"]) => void` | 设置 `light`、`dark` 或 `auto` |
-| `navigate` | `(page: Page \| "app") => void` | 跳转到首页、登录页或后台 |
-| `selectProfile` | `(id: string) => void` | 选择上传配置 |
-| `refresh` | `() => Promise<void>` | 刷新宿主状态 |
-| `login` | `(username: string, password: string) => Promise<void>` | 提交登录，在快照的 `login` 中读取忙碌和错误状态 |
-| `organization` | 见下表 | 管理当前用户的上传归类 |
-| `uploads` | 见下表 | 操作上传队列 |
-| `links` | 见下表 | 格式化和复制图片链接 |
+| `page` | `"home" \| "login"` | 当前正在渲染的页面，单组件主题用它切换首页与登录视图 |
+| `site` | `{ name, description, logoUrl, faviconUrl }` | 站点品牌信息（均为 `string`，未设置时为 `""`） |
+| `user` | `{ name: string } \| null` | 当前已登录用户；访客为 `null` |
+| `locale` / `defaultLocale` | `string` | 当前生效语言代码与站点默认语言代码 |
+| `locales` | `readonly string[]` | 当前允许切换的语言代码列表（如 `["en-US", "zh-CN"]`） |
+| `languages` | `readonly { tag: string; name: string; direction: string }[]` | 语言下拉菜单元数据（含本地化显示名 `name` 和文字方向 `direction`） |
+| `mode` / `dark` | `"light" \| "dark" \| "auto"` / `boolean` | `mode` 是用户选择的外观偏好；`dark` 是已结合系统深浅色解析出的最终布尔值，样式切换直接用 `state.dark` |
+| `loading` / `error` | `boolean` / `string` | 初始状态拉取中标记，以及宿主已翻译好的全局加载错误（无错为 `""`） |
+| `profiles` | `readonly Profile[]` | 上传配置列表，每项为 `{ id, name, enabled, available, maxUploadBytes: number, allowedMimeTypes: string[], reason: string \| null }`（`reason` 为不可用时宿主已翻译的原因） |
+| `selectedProfileId` | `string` | 当前选中的上传配置 ID；无可用配置时为 `""` |
+| `uploads` | `readonly Upload[]` | 上传队列，每项为 `{ id, name, size: number, profileName, sourceUrl?, status, progress, resumable?, error?, result?: { id: string; url: string } }`（远程 URL 上传项 `size` 固定为 `0`），`status` 为 `"queued" \| "uploading" \| "processing" \| "success" \| "failed" \| "cancelled"`，`progress` 为 `0–100` |
+| `organization` | `{ tagIds: readonly string[]; collectionIds: readonly string[] }` | 当前为下一批上传选中的标签与集合 ID（访客始终为空数组） |
+| `login` | `{ busy: boolean; error: string; expired: boolean; unavailable: boolean }` | 登录表单状态：`error` 为已翻译的错误提示，`expired` 为会话过期提示 |
+| `copy` | `{ format: string; auto: boolean; formats: readonly string[] }` | 链接复制偏好；`formats` 固定为 `["URL", "Markdown", "HTML", "BBCode"]` |
+| `notice` | `string` | 宿主发出的临时提示文本（4 秒后自动清空，无提示时为 `""`） |
 
-`Snapshot` 的字段定义由 `@picloom/theme-sdk` 导出。用快照渲染界面，通过下列方法提交操作。
+## 4. `ThemeContext` 方法与 SDK 辅助函数
 
-| 方法 | 签名 | 用途 |
-| --- | --- | --- |
-| `organization.list` | `(kind: OrganizationKind, query?: { q?: string; limit?: number; offset?: number }) => Promise<{ items: OrganizationItem[]; total: number }>` | 搜索和分页读取归类 |
-| `organization.create` | `(kind: OrganizationKind, name: string) => Promise<OrganizationItem>` | 创建分类，返回 `{ id, name }` |
-| `organization.select` | `(selection: OrganizationSelection) => void` | 设置下一批上传的 `tagIds` 和 `collectionIds` |
-| `uploads.add` | `(files: File[]) => void` | 将本地文件加入队列 |
-| `uploads.addUrls` | `(urls: string[]) => void` | 将远程图片 URL 加入队列 |
-| `uploads.cancel` | `(id: string) => Promise<void>` | 取消指定队列项 |
-| `uploads.resume` | `(id: string) => void` | 恢复指定的可续传项 |
-| `uploads.dismiss` | `(id: string) => Promise<void>` | 移除指定队列项 |
-| `links.format` | `(url: string) => string` | 按当前偏好格式化链接 |
-| `links.copy` | `(url: string) => Promise<void>` | 复制指定链接 |
-| `links.copyAll` | `() => Promise<void>` | 复制队列中的成功结果 |
-| `links.setPreferences` | `(format: string, auto: boolean) => void` | 设置链接格式和自动复制偏好 |
+### 站点、语言与导航
+- `ctx.config`：当前挂载的主题配置对象（一次挂载期间固定）
+- `ctx.t(key, params?)`：读取主题 `messages` 文案并替换 `{name}` 参数
+- `ctx.localized(value)`：按回退规则读取 `x-localized` 配置字段文本
+- `ctx.asset(path: string): string`：将包内相对路径（如 `"assets/bg.webp"`）转为完整可访问 URL
+- `ctx.setLocale(locale: string): void`：切换到 `state.locales` 允许的语言（预览模式下仅改内存状态，不写 `localStorage`）
+- `ctx.setMode(mode: "light" | "dark" | "auto"): void`：切换外观模式
+- `ctx.navigate(page: "home" | "login" | "app"): void`：在首页、登录页或管理后台（`/app/images`）之间跳转
+- `ctx.refresh(): Promise<void>`：重新拉取站点设置、会话与上传配置
 
-`OrganizationKind` 为 `"tags" | "collections"`。`list` 的 `limit` 默认 50、范围 1–100，`offset` 默认 0。每个队列项在入队时固定当前归类选择。游客界面隐藏归类操作。
+### 上传队列与粘贴辅助
+- `ctx.selectProfile(id: string): void`：切换当前可用的上传配置
+- `ctx.uploads.add(files: File[]): void`：将本地文件数组加入队列（`<input type="file">` 的 `FileList` 请先 `Array.from(files)`）
+- `ctx.uploads.addUrls(urls: string[]): void`：将 `http(s)://` 远程图片 URL 数组加入队列
+- `ctx.uploads.cancel(id): Promise<void>` / `resume(id): void` / `dismiss(id): Promise<void>`：取消、续传（`resumable === true` 时）或从队列移除记录
+- 进度到 `100` 后可能处于 `status === "processing"`（服务端处理与落盘），最终成功以 `status === "success"` 且存在 `result.url` 为准。
 
-文件选择、拖拽、粘贴由主题绑定；不能无差别拦截文本框粘贴。上传进度到达 100% 后仍可能处于服务端处理状态，成功以 `status: success` 为准。核心负责分片、并发、CSRF、上传密钥及权限。
+`@picloom/theme-sdk` 根入口内置了 3 个纯浏览器辅助函数，处理拖拽/粘贴和文件大小展示时可直接导入：
 
-首页与登录页共享宿主上传队列；进入后台会加载新文档，有未结束任务时提示离页。关闭、刷新或跨文档导航不保证上传恢复。
+```ts
+// 判断事件目标是否为 input / textarea / select / contentEditable，避免拦截正常打字粘贴
+isEditableElement(target: EventTarget | null): boolean;
 
-在 Vue 中，将 `subscribe()` 提供的快照保存到本地 ref，再由它驱动渲染。`ctx.t()`、`ctx.localized()` 和 `ctx.links.format()` 不会为主题自己的 Vue 实例建立响应式依赖；使用 computed 时，显式依赖快照中的 `locale` 或 `copy.format`。配置在一次挂载期间固定，草稿变化后重新加载预览。
+// 从 paste 事件的 e.clipboardData 提取图片文件或纯文本中的 HTTP(S) 链接（有文件时优先返回 files）
+extractClipboardUploads(data: DataTransfer | null | undefined): { files: File[]; urls: string[] };
 
-## 配置与多语言文本
-
-`configSchema` 生成后台配置表单，主题通过 `ctx.config` 读取保存值。省略 Schema 时配置为 `{}`。类型、组合约束和默认值规则见 [Schema 参考](./schema.md)，字段标签及控件见[包文案与表单提示](./package-localization.md)。主题不支持密钥和不可变字段，所有配置都可能公开给访客。
-
-多语言内容字段使用 `x-localized`：
-
-```json
-{
-  "type": "string",
-  "x-localized": true,
-  "minLength": 1,
-  "default": { "en-US": "Welcome", "zh-CN": "欢迎" }
-}
+// 将字节数格式化为紧凑人类可读文本（如 "840 B"、"1.5 MB"）
+formatBytes(bytes: number): string;
 ```
 
-`default` 和保存值使用语言字典；字符串约束、`enum` 和 `const` 分别校验每种语言的文本。字典键只能是核心支持的语言标识。通过 `ctx.localized(ctx.config.heading)` 读取当前语言；缺失或为空时返回空字符串，不跨语言回退，也不应自行补回管理员已清空的内容。
+### 登录与链接复制
+- `ctx.login(username: string, password: string): Promise<void>`：提交登录请求。**登录成功后宿主会自动刷新会话并跳转到返回目标页**（`?return=...` 或管理后台），主题无需手动调用 `ctx.navigate`；登录失败不会抛异常，错误信息直接更新到 `state.login.error`。
+- `ctx.links.format(url: string): string`：按当前 `state.copy.format` 格式化链接（Vue 中直接用 `useTheme` 返回的 `formatLink(url)`）
+- `ctx.links.copy(url: string): Promise<void>` / `ctx.links.copyAll(): Promise<void>`：按当前格式复制单条或全部已成功链接到剪贴板，**成功或剪贴板不可用均由宿主自动写入 `state.notice`（不抛异常）**，主题直接渲染 `state.notice` 即可，无需重复弹提示
+- `ctx.links.setPreferences(format: string, auto: boolean): void`：设置链接格式（区分大小写：`"URL" | "Markdown" | "HTML" | "BBCode"`，也可直接遍历 `state.copy.formats`）与上传成功后自动复制开关
 
-### 草稿与完整校验
+### 上传归类（仅已登录用户）
+- `ctx.organization.list(kind: "tags" | "collections", query?: { q?: string; limit?: number; offset?: number }): Promise<{ items: { id: string; name: string }[]; total: number }>`：搜索与分页读取当前用户的分类（`limit` 默认 `50`，范围 `1–100`）；失败时直接 reject 抛出 `message` 已本地化的 `Error`
+- `ctx.organization.create(kind: "tags" | "collections", name: string): Promise<{ id: string; name: string }>`：新建标签或集合；重名或校验失败时直接 reject 抛出 `message` 已本地化的 `Error`（不写 `state.notice`）
+- `ctx.organization.select(selection: { tagIds: readonly string[]; collectionIds: readonly string[] }): void`：更新 `state.organization`；每张图片在入队瞬间快照当时的归类选择（访客状态 `state.user === null` 时隐藏归类控件即可）
 
-默认值仅初始化安装草稿和显式新增数组项；保存、读取、预览和应用不补值。主题字符串未声明 `maxLength` 时，上限为 10000 个 Unicode 字符。
+## 5. 配置表单与多语言文本 {#配置与多语言文本}
 
-| 操作 | 校验内容 |
-| --- | --- |
-| 保存草稿 | 类型、未知字段、`enum/const`、数值范围、字符串长度、模式与格式 |
-| 预览或应用 | 上述规则，以及 `required`、组合和条件约束、数组长度与唯一性 |
+在 `configSchema` 中给字符串字段加 `"x-localized": true`，管理员就可以在后台用“编辑翻译”弹窗为不同语言填写文案：
 
-预览和应用按全部 `supportedLocales` 校验，包括站点尚未启用的语言。每种语言生成自己的配置视图执行约束；条件不能跨语言比较，也不写回视图。必需多语言字段须覆盖全部支持语言。缺失翻译可先保存草稿，违反 `minLength: 1` 的空串仍不能保存。
+```ts
+configSchema: {
+  type: "object",
+  properties: {
+    heading: {
+      type: "string",
+      "x-localized": true,
+      minLength: 1,
+      default: { "en-US": "Welcome", "zh-CN": "欢迎" },
+      "x-ui": { labelKey: "heading.label" },
+    },
+  },
+},
+```
 
-`visibleWhen` 读取当前编辑语言的配置视图；隐藏不删除值，也不绕过校验。`password` 控件只是遮罩，不能保护主题配置中的凭据。URL 和 CSS 配置值由主题按用途处理。
+- **值格式**：保存为 `{ [bcp47Locale]: string }` 字典；长度、正则、`enum` 和组合约束会作用于每条译文。未声明 `maxLength` 的主题字符串默认上限 10000 字符。
+- **回退顺序**：`localized(val)` / `ctx.localized(val)` 依次按「当前语言 → 基础语言（如 `zh`）→ 主题 `defaultLocale` → 首个非空译文 → `""`」取值。
+- **校验与生效**：保存配置、预览和应用执行同一套完整校验。点击“应用到网站”时宿主会对当前配置拍一份快照，后续继续修改配置不会影响线上页面，直到再次点击应用。
+- **语言解耦**：访客可选语言由站点设置决定，与主题包解耦；主题不需要声明 `supportedLocales`。
+- **安全边界**：主题配置是公开数据，不支持 `x-sensitive` 和 `x-immutable`；`x-ui.widget: "password"` 只是前端遮罩，不能用来存密钥。
 
-## 多语言
-
-清单必须声明非空的 `supportedLocales`，只能选择核心支持的语言；`defaultLocale` 必须属于该列表。主题名称和作者文案使用 `messages`，通过 `ctx.t(key, params)` 读取，支持 `{name}` 参数替换。字典完整性和回退规则见[包文案与表单提示](./package-localization.md#字典与回退)。
-
-访客可用语言为站点启用语言与主题支持语言的交集。快照中的 `locales` 是语言标识列表，`languages` 提供名称与方向，`defaultLocale` 是站点默认语言。主题自行提供语言切换器；`setLocale()` 拒绝范围外语言，预览中切换不会持久化访客偏好。
-
-上传和登录错误由宿主翻译。
-
-## 相关说明
-
-安装、草稿、应用及语言设置见[使用主题](../guide/themes.md)。
-
-独立项目见[主题快速开始](./theme-tooling.md)，官方主题构建见[工具维护](./theme-tooling-maintenance.md#官方外部主题)。
-
-恢复入口见[恢复默认页面](../guide/themes.md#恢复默认页面)，备份见[主题数据](../operations/data.md#主题数据)。
-
-管理接口见 [HTTP API](../reference/http-api.md#主题管理)。
+完整 Schema 规则见[配置表单与多语言](./schema.md)，参考真实主题实现可以看官方 [Horizon 主题](https://github.com/llleixx/picloom-extensions/blob/main/themes/horizon/README.md)。

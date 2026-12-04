@@ -1,8 +1,6 @@
 # 官方插件
 
-选择插件查看配置、示例与能力限制。内置插件随主程序提供；官方外部插件按需安装，可在移除引用后卸载。
-
-外部插件的下载、安装、配置接入及版本更新见[安装与使用插件](../guide/plugins.md)。
+内置插件随主程序提供；官方外部插件按需安装，可在移除引用后卸载。外部插件的下载、安装、配置接入及版本升级见[安装与使用插件](../guide/plugins.md)。
 
 ## 路径插件
 
@@ -23,13 +21,13 @@
 
 | 插件 | ID |
 | --- | --- |
-| [图片变换](./plugins/sharp.md) | `builtin.sharp` |
+| [图片处理](./plugins/sharp.md) | `builtin.sharp` |
 | [水印](./plugins/watermark.md) | `builtin.watermark` |
 | [Telegram 通知](./plugins/telegram-notification.md) | `builtin.telegram-notification` |
 
 ## 官方外部插件
 
-由独立的 [picloom-extensions](https://github.com/llleixx/picloom-extensions) 仓库维护，以独立 ZIP 安装，不随主程序提供。
+由独立的 [picloom-extensions](https://github.com/llleixx/picloom-extensions) 仓库维护，以独立 ZIP 包安装。
 
 | 插件 | ID | 用途 |
 | --- | --- | --- |

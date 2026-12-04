@@ -71,7 +71,9 @@ test("manage instances, groups, profiles and chains, then upload multiple copies
     .last()
     .getByRole("button", { name: "Save", exact: true })
     .click();
-  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(
+    page.getByRole("dialog", { name: "Create pipeline" }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "New", exact: true }).last().click();
   await page.getByLabel("Pipeline name").fill("Notify uploads");
   await page
@@ -88,7 +90,9 @@ test("manage instances, groups, profiles and chains, then upload multiple copies
     .last()
     .getByRole("button", { name: "Save", exact: true })
     .click();
-  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(
+    page.getByRole("dialog", { name: "Create pipeline" }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const profile = (
@@ -202,7 +206,7 @@ test("schema form supports nested arrays, sensitive arrays and conditions, and k
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page
     .getByLabel("Path plugin", { exact: true })
-    .selectOption("test.form@1");
+    .selectOption("test.form@1.0.0");
   const group = (
     await (await page.request.get(service.url + "/api/storage-groups")).json()
   )[0];
@@ -393,7 +397,7 @@ test("nested array drafts follow their row through reorder and removal", async (
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page
     .getByLabel("Path plugin", { exact: true })
-    .selectOption("test.form@1");
+    .selectOption("test.form@1.0.0");
   const items = page.getByText("Items", { exact: true }).locator("../..");
   const rows = items.locator(":scope > div.border-l");
   for (const name of ["A", "B", "C"]) {

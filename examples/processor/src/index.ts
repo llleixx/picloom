@@ -1,19 +1,15 @@
 import { Readable } from "node:stream";
 import {
+  definePlugin,
   PluginError,
   withAbortSignal,
-  type Definition,
 } from "@picloom/plugin-sdk";
 
-export default {
+export default definePlugin({
   id: "example.resize",
-
-  kind: "processor",
   version: "1.0.0",
-  apiVersion: 1,
-  // #region implementation
+  kind: "processor",
   defaultLocale: "en-US",
-  nameKey: "package.name",
   messages: {
     "en-US": {
       "package.name": "Example resize",
@@ -21,7 +17,6 @@ export default {
     },
     "zh-CN": { "package.name": "缩放示例", "settings.width.label": "最大宽度" },
   },
-
   stages: {
     upload: {
       configSchemaVersion: 1,
@@ -31,7 +26,6 @@ export default {
           width: {
             "x-ui": { labelKey: "settings.width.label" },
             type: "integer",
-
             minimum: 1,
             default: 1280,
           },
@@ -48,7 +42,7 @@ export default {
       },
       async createInstance({ config, services }) {
         return {
-          async process({ file, params, limits, createOutput }, { signal }) {
+          async process({ file, params, limits, writeOutput }, { signal }) {
             if (
               file.metadata.animated ||
               !["image/jpeg", "image/png", "image/webp"].includes(
@@ -59,17 +53,14 @@ export default {
                 status: "unsupported",
                 reason: "Only static JPEG, PNG and WebP images are supported",
               };
-            const width = Number(params.width ?? config.width);
+            const width = params.width ?? config.width;
             if (width > limits.maxDimension)
               throw new PluginError(
                 "RESOURCE_LIMIT",
                 "Width exceeds processing limit",
               );
             signal.throwIfAborted();
-            const bytes = await new Response(
-              await file.openRead(),
-            ).arrayBuffer();
-            const output = await createOutput();
+            const bytes = await file.readBytes();
             // Sharp is supplied by the host; the package does not bundle its own copy.
             const image = services.images
               .sharp(bytes, { limitInputPixels: limits.maxPixels })
@@ -82,8 +73,8 @@ export default {
                     ? "webp"
                     : "png",
               );
-            await withAbortSignal(image, signal, () =>
-              output.write(
+            const output = await withAbortSignal(image, signal, () =>
+              writeOutput(
                 Readable.toWeb(image) as unknown as ReadableStream<Uint8Array>,
               ),
             );
@@ -94,5 +85,4 @@ export default {
       },
     },
   },
-  // #endregion implementation
-} satisfies Definition<"processor">;
+});

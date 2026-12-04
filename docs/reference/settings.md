@@ -1,105 +1,44 @@
 # 设置与环境变量
 
-表中的 Web 字段名用于设置 API。Web 页面会按界面标注的单位转换大小和时间。
+表中的 Web 字段名即 `GET/PUT /api/settings` 使用的 JSON 键名；Web 界面会按输入框标注的单位自动换算字节与时间。
 
 ## 设置入口
 
 | 配置方式 | 适用内容 | 生效方式 |
 | --- | --- | --- |
-| 环境变量 | 密钥、数据库、监听地址，以及运行设置的初始值 | 部署参数在启动时读取；运行设置仅用于首次初始化 |
-| Web「设置」 | 网站、域名、防盗链、缓存、游客额度、容量与并发 | 保存到 `DATA_DIR/site-settings.json`，立即应用并在重启后保留 |
+| 环境变量 | 密钥、数据库、监听地址，以及运行设置的初始值 | 部署参数在每次启动时读取；运行设置仅在首次初始化时读取 |
+| Web **设置** | 网站、域名、防盗链、缓存、游客额度、容量与并发 | 保存到 `DATA_DIR/site-settings.json`，立即生效并在重启后保留 |
 
-首次启动会自动保存运行设置。已有部署请在 Web 修改运行设置。已有站点缺少可信代理字段时，宿主会用 `TRUSTED_PROXIES` 补入一次。
-
-Docker 使用 `docker/.env.example`，源码开发使用根目录的 `.env.example`。Compose 旁的 `.env` 用于替换 Compose 变量，不会自动把所有变量传入容器；额外变量需加入 Compose 的 `environment`。
+首次启动会自动持久化运行设置，已有部署请在 Web **设置** 页面修改（若旧版 `site-settings.json` 缺少 `trustedProxies`，启动时会用 `TRUSTED_PROXIES` 补入一次）。Docker 部署使用 `docker/.env.example`，源码开发使用根目录 `.env.example`；Compose 目录下的 `.env` 仅替换 Compose 文件中引用的变量，新增环境变量需同步写入容器 `environment`。
 
 ## 部署参数
 
-| 环境变量 | 默认或要求 | 用途 |
+| 环境变量 | 默认值 / 要求 | 用途 |
 | --- | --- | --- |
-| `ENCRYPTION_KEY` | 必填，64 位十六进制 | 加密插件凭证等敏感数据。保留原密钥，不能通过换一个值来轮换已保存数据的密钥 |
-| `DATA_DIR` | 源码为 `./data`；Docker 为 `/var/lib/picloom/app` | 保存数据库、设置、插件和临时内容；不代表所有存储源图片都位于这里 |
-| `DATABASE_URL` | 空 | 空值使用数据目录内的 SQLite，否则连接指定 PostgreSQL 数据库 |
-| `HOST` / `PORT` | `127.0.0.1` / `7425` | HTTP 监听地址和端口；Docker 镜像监听 `0.0.0.0`，对外端口由 Compose 映射决定 |
-| `INITIAL_OWNER_USERNAME` | `admin` | 仅数据库尚无用户时使用；去首尾空白并转小写，空值使用默认名；1–64 位英文字母、数字、`_`、`.`、`-`，非法名称会阻止首次启动；不会修改已有用户名 |
-| `INITIAL_OWNER_PASSWORD` | 空，指定时至少 6 字符 | 仅首次创建 Owner 时使用；留空会生成随机密码并打印，不能用于修改已有密码 |
+| `ENCRYPTION_KEY` | 必填，64 位十六进制 | 加密插件凭据与会话 CSRF 摘要；已保存数据的部署不可直接更换此值 |
+| `DATA_DIR` | 源码 `./data`；Docker `/var/lib/picloom/app` | 应用数据根目录，保存 SQLite 数据库、设置、插件、主题与临时缓存，也是插件本地目录相对路径的解析基准 |
+| `DATABASE_URL` | 空 | 空值使用 `DATA_DIR/database.sqlite`；非空时使用 `postgres://` 或 `postgresql://` 连接指定数据库 |
+| `HOST` / `PORT` | `127.0.0.1` / `7425`（端口 1–65535） | 进程监听地址与端口；Docker 镜像内固定 `HOST=0.0.0.0`、`PORT=7425`，宿主机映射由 `PUBLISH_ADDRESS` 与 `HTTP_PORT` 控制 |
+| `INITIAL_OWNER_USERNAME` | `admin` | 仅数据库尚无用户时生效；去首尾空白并转小写，1–64 位 `a-z0-9_.-`，非法值会阻止首次启动 |
+| `INITIAL_OWNER_PASSWORD` | 空；指定时至少 6 字符 | 仅首次创建 Owner 时生效；留空时随机生成并打印一次 |
 
-密钥生成与目录映射见 [Docker 部署](../operations/deploy.md)，反代配置见 [域名与反向代理](../operations/proxy.md)。
+目录挂载见 [Docker 部署](../operations/deploy.md)，反向代理见 [域名与反向代理](../operations/proxy.md)。
 
 ## 网站与域名
 
-| Web 字段 | 环境变量 / 默认 | 用途 |
+| Web 字段 | 环境变量 / 默认 | 校验与用途 |
 | --- | --- | --- |
-| `enabledLocales` | 无环境变量，中英文 | 首页启用语言；第三方主题页使用它与主题支持语言的交集 |
-| `defaultLocale` | 无环境变量，`en-US` | 无有效用户偏好及浏览器匹配时使用；必须已启用，且受当前启用主题支持 |
-| `content` | 无环境变量，初始化中英文名称 `Picloom` 及简介 | 按语言代码保存 `name`、`description`；只读取当前语言，缺失或为空返回空字符串 |
-| `siteLogoUrl` | 无环境变量，初始化 `/assets/picloom.svg` | Logo 的 HTTP(S) 地址或内置图标路径；留空不显示 |
-| `siteFaviconUrl` | 无环境变量，初始化 `/assets/picloom.svg` | 浏览器标签页图标地址；留空不加载替代资源 |
-| `publicOrigin` | `PUBLIC_ORIGIN`，空 | 网站来源，如 `https://pic.example.com`；用于来源检查和链接生成，留空时普通请求使用当前来源 |
-| `imageOrigin` | `IMAGE_ORIGIN`，跟随网站来源 | 独立图片域名；为空时使用网站来源，再回退到当前请求来源 |
+| `enabledLocales` | 无环境变量，`["zh-CN", "en-US"]` | 首页（`/`）启用语言列表，至少 1 项且不重复；登录页与管理后台始终使用全部内置语言（`zh-CN`、`en-US`） |
+| `defaultLocale` | 无环境变量，`"en-US"` | 默认语言，必须包含在 `enabledLocales` 中；按“用户显式选择 → 浏览器偏好首个匹配项 → `defaultLocale`”解析 |
+| `content` | 无环境变量，初始化中英文 `Picloom` 与简介 | 按规范语言代码保存 `{ name?, description? }`，`name` ≤ 100 字符、`description` ≤ 300 字符 |
+| `siteLogoUrl` | 无环境变量，初始化 `"/assets/picloom.svg"` | ≤ 2048 字符，不含账号密码的 HTTP(S) 图片 URL 或 `/assets/picloom.svg`；留空不显示 |
+| `siteFaviconUrl` | 无环境变量，初始化 `"/assets/picloom.svg"` | ≤ 2048 字符，规则同 `siteLogoUrl`；留空移除标签页图标 |
+| `publicOrigin` | `PUBLIC_ORIGIN`，空 | 站点地址（如 `https://pic.example.com`），仅含 HTTP(S) 协议与主机端口；用于 API `Origin` 校验、HTTPS Cookie `Secure` 标记与默认链接生成 |
+| `imageOrigin` | `IMAGE_ORIGIN`，`null`（跟随站点地址） | 独立图片公开地址，格式同 `publicOrigin`；留空时依次使用 `publicOrigin`、当前请求来源 |
 
-域名字段只填协议和主机，不带路径。后台任务没有当前请求来源，需要生成完整图片 URL 时应配置域名，例如使用 URL 模式审核。
+后台保存后通知等任务没有浏览器请求来源，需生成完整图片 URL 时应配置 `publicOrigin` 或 `imageOrigin`。
 
-## 防盗链
-
-| Web 字段 | 环境变量 / 默认 | 用途 |
-| --- | --- | --- |
-| `hotlinkEnabled` | `HOTLINK_ENABLED=false` | 是否根据请求的 Referer 限制图片访问 |
-| `hotlinkAllowedHosts` | `HOTLINK_ALLOWED_HOSTS`，空列表 | 允许引用图片的主机名；支持 `*.example.com`，该写法仅匹配子域名 |
-| `hotlinkAllowEmpty` | `HOTLINK_ALLOW_EMPTY=true` | 允许不带 Referer 的请求，例如直接打开图片链接 |
-
-网站和图片域名自动允许。Web 使用主机名列表，环境变量使用逗号分隔；不要填写完整 URL。防盗链不是身份认证，详见 [域名与反向代理](../operations/proxy.md)。
-
-## 缓存
-
-| Web 字段 | 环境变量 / 默认 | 用途 |
-| --- | --- | --- |
-| `uploadTempBytes` | `UPLOAD_TEMP_BYTES=1073741824`（1 GiB） | 临时缓存总预算：上传分片、合并、处理中间结果及后台所需源文件，包含空间预留 |
-| `cacheBytes` | `CACHE_BYTES=1073741824`（1 GiB） | 派生缓存上限，保存可重新生成的访问结果；空间不足时淘汰缓存，过大的单项不写入缓存 |
-| `cacheTtlMs` | `CACHE_TTL_MS=86400000`（24 小时） | 派生缓存保留时间；过期内容由缓存机制清理 |
-| `imageCacheMaxAge` | `IMAGE_CACHE_MAX_AGE=300`（5 分钟） | 控制浏览器和 CDN 的新鲜度；`0` 要求重新验证，正值可能使已删除图片在客户端继续显示至缓存到期 |
-
-临时缓存与派生缓存使用独立预算，不是进程内存上限。临时预算不足会拒绝新工作，不会删除仍被使用的文件腾空间。浏览器与 CDN 缓存控制的是客户端行为，不占用上述服务器缓存预算。
-
-## 游客与上传
-
-游客是否允许上传、可用哪些上传配置，在各上传配置的授权中设置。以下两项只限制额度，不负责开放游客权限。
-
-| Web 字段 | 环境变量 / 默认 | 用途 |
-| --- | --- | --- |
-| `trustedProxies` | `TRUSTED_PROXIES`，空列表 | 可信代理 IP 或 CIDR；Web 每行一个，环境变量用逗号分隔。仅信任这些来源传入的 `X-Real-IP`，代理必须覆盖该请求头 |
-| `guestMaxUploadBytes` | 无环境变量，空 | 游客单文件大小上限；空值跟随全局上限 |
-| `guestDailyUploadLimit` | 无环境变量，空 | 按游客 IP、UTC 日期计算的每日上传次数；空值不另设每日额度，`0` 禁止上传 |
-| `maxUploadBytes` | `MAX_UPLOAD_BYTES=20971520`（20 MiB） | 全局单文件上限，还需同时满足用户与上传配置的限制 |
-| `uploadSessionLimit` | `UPLOAD_SESSION_LIMIT=100` | 允许同时存在的待完成／完成中分片会话数量 |
-| `uploadSessionTtlMs` | `UPLOAD_SESSION_TTL_MS=86400000`（24 小时） | 从创建起计算的分片会话有效期，超期不能续传 |
-| `chunkThresholdBytes` | `CHUNK_THRESHOLD_BYTES=8388608`（8 MiB） | Web 上传器切换到分片上传的阈值 |
-| `chunkPartBytes` | `CHUNK_PART_BYTES=4194304`（4 MiB） | 新分片会话的分片大小；已有会话仍使用创建时的值 |
-
-大小字段以字节保存，`1 MiB = 1048576` 字节。普通上传与分片上传均受单文件大小限制；分片阈值只决定 Web 上传器使用哪种传输方式。
-
-## 并发与图片处理
-
-| Web 字段 | 环境变量 / 默认 | 用途 |
-| --- | --- | --- |
-| `uploadConcurrency` | `UPLOAD_CONCURRENCY=4` | 上传接收与完成处理的并发名额，也提供给 Web 上传器作为文件并发值 |
-| `partConcurrency` | `PART_CONCURRENCY=2` | 单个分片会话同时接收的分片数，也提供给 Web 上传器 |
-| `processingConcurrency` | `PROCESSING_CONCURRENCY=2` | 上传流水线与派生图片处理共用的并发数 |
-| `processingQueue` | `PROCESSING_QUEUE=16` | 上述图片处理可排队的工作数，满时拒绝新工作 |
-| `writeConcurrency` | `WRITE_CONCURRENCY=4` | 存储写入并发数，包含上传、剩余副本写入和重试；优先推进尚无成功副本的上传 |
-| `postSaveConcurrency` | `POST_SAVE_CONCURRENCY=2` | 上传后处理并发数，每条完整保存后流水线占一个名额 |
-| `deleteConcurrency` | `DELETE_CONCURRENCY=2` | 删除并发数，每次远端副本删除占一个名额 |
-| `retryLimit` | `RETRY_LIMIT=5` | 可自动重试任务的总尝试次数，包含首次执行；不强制重试不可重试的错误 |
-| `maxDimension` | `MAX_DIMENSION=8192` | 处理插件的单边尺寸上限，核心也用于校验处理输出 |
-| `maxPixels` | `MAX_PIXELS=40000000` | 图片总像素上限，限制解码和处理规模 |
-
-这些值作用在不同环节，不应全部同时调高。具体预算关系见 [容量与并发](../operations/resources.md)；变换参数见 [图片处理插件](./plugins/sharp.md)。
-
-## 站点语言与内容
-
-当前支持简体中文（`zh-CN`）和英文（`en-US`）。内置首页使用 `enabledLocales`，内置登录页和后台使用核心支持的全部语言。第三方主题首页和登录页均使用站点启用语言与主题支持语言的交集，后台不受主题限制。语言依次取用户显式选择、浏览器偏好列表中第一个匹配项、`defaultLocale`。未手动选择时自动匹配浏览器语言；语言选择器只列出可用语言。页面暂时不支持用户偏好时不会覆盖该偏好。
-
-站点名称和简介按语言保存，例如：
+站点名称与简介按语言独立存储，例如：
 
 ```json
 {
@@ -112,8 +51,57 @@ Docker 使用 `docker/.env.example`，源码开发使用根目录的 `.env.examp
 }
 ```
 
-字段只读取当前语言的实际值，不使用基础语言、站点默认语言或内置文案填补。上述示例在英文界面的网站名称为空。默认名称、简介和图标只在新站点初始化时保存；主动清空后不会重新补入。停用语言不会删除其内容。后台的内容语言选择仅决定编辑哪份内容，不改变界面语言。
+文案只读取当前界面语言的实际值，不向基础语言、`defaultLocale` 或内置文案回退（上例在英文界面下站点名称为空）。初始名称、简介和图标仅在新站点首次初始化时写入，主动清空后不会自动补回，停用语言也不会删除已保存的内容。当前页面若暂未启用用户已选语言偏好，不会覆盖浏览器中已保存的偏好。
 
-开发者新增语言时，在 `shared/locales.ts` 注册语言与匹配规则，并在 `web/src/lib/i18n.ts` 注册对应文案资源；业务页面通过 `t()` 获取文案，不添加语言分支。独立主题工具的预览语言示例在 `picloom-tooling/tools/theme-tools/src/locales.ts` 维护，随目标宿主版本同步检查，不作为 SDK 的固定语言范围。
+## 防盗链
 
-主题清单的 `defaultLocale` 仅用于包内名称、字段标签和功能字典回退，与这里的站点默认语言职责不同，也不会让管理员填写的配置值回退。详见[主题开发](../development/themes.md)。
+| Web 字段 | 环境变量 / 默认 | 校验与用途 |
+| --- | --- | --- |
+| `hotlinkEnabled` | `HOTLINK_ENABLED=false` | 是否按请求 `Referer` 限制公开图片访问 |
+| `hotlinkAllowedHosts` | `HOTLINK_ALLOWED_HOSTS`，空列表 | 允许的主机名列表，最多 200 条，单条主机名 ≤ 253 字符；支持子域名通配 `*.example.com`（不匹配根域名本身） |
+| `hotlinkAllowEmpty` | `HOTLINK_ALLOW_EMPTY=true` | 是否允许不带 `Referer` 的请求 |
+
+`publicOrigin` 与 `imageOrigin` 所在主机始终允许访问。Web 每行填写一个主机名，环境变量用逗号分隔，不要包含协议或路径。CDN 与反向代理注意事项见 [域名与反向代理](../operations/proxy.md)。
+
+## 缓存
+
+| Web 字段 | 环境变量 / 默认 | 校验与用途 |
+| --- | --- | --- |
+| `uploadTempBytes` | `UPLOAD_TEMP_BYTES=1073741824`（1 GiB） | 正整数（字节）；临时缓存总配额，覆盖上传分片、合并、处理中间文件与后台任务保留的源文件 |
+| `cacheBytes` | `CACHE_BYTES=1073741824`（1 GiB） | 正整数（字节）；服务端派生缓存上限，空间不足时淘汰旧缓存，单项过大时不写入缓存 |
+| `cacheTtlMs` | `CACHE_TTL_MS=86400000`（24 小时） | 正整数（毫秒）；派生缓存保留时长 |
+| `imageCacheMaxAge` | `IMAGE_CACHE_MAX_AGE=300`（5 分钟） | 非负整数（秒）；公开图片响应 `Cache-Control` 有效期，`0` 要求每次重新验证 |
+
+临时缓存与派生缓存配额相互独立。临时缓存不足时拒绝新上传或写入，不会删除运行中任务正在使用的文件；`imageCacheMaxAge` 控制客户端与 CDN 缓存行为，不占用服务端磁盘配额。
+
+## 游客与上传
+
+游客能否上传以及可使用哪些上传配置，在各上传配置中单独授权；以下游客字段仅限制额度。
+
+| Web 字段 | 环境变量 / 默认 | 校验与用途 |
+| --- | --- | --- |
+| `trustedProxies` | `TRUSTED_PROXIES`，空列表 | 可信代理 IPv4/IPv6 地址或 CIDR 网段（Web 每行一条，环境变量逗号分隔）；仅直连来源命中时采用 `X-Real-IP` |
+| `guestMaxUploadBytes` | 无环境变量，`null` | 正整数（字节）或 `null`；游客单文件上限，`null` 跟随全局上限 |
+| `guestDailyUploadLimit` | 无环境变量，`null` | 非负整数或 `null`；按游客 IP 与 UTC 日期统计的每日上传次数，`null` 不限，`0` 禁止游客上传 |
+| `maxUploadBytes` | `MAX_UPLOAD_BYTES=52428800`（50 MiB） | `1` – `5368709120`（5 GiB）；全局单文件大小上限，实际生效值取全局、用户与上传配置三者最小值 |
+| `chunkThresholdBytes` | `CHUNK_THRESHOLD_BYTES=8388608`（8 MiB） | `1` – `5368709120`（5 GiB）；Web 上传器切换为分片上传的文件大小阈值 |
+| `chunkPartBytes` | `CHUNK_PART_BYTES=4194304`（4 MiB） | `1` – `67108864`（64 MiB）；新建分片会话的分片大小，已有会话保持创建时的值 |
+| `uploadSessionLimit` | `UPLOAD_SESSION_LIMIT=100` | 正整数；允许同时存在的待完成／完成中分片会话总数 |
+| `uploadSessionTtlMs` | `UPLOAD_SESSION_TTL_MS=86400000`（24 小时） | 正整数（毫秒）；分片会话自创建起的有效期 |
+
+## 并发与图片处理
+
+| Web 字段 | 环境变量 / 默认 | 校验范围 | 用途 |
+| --- | --- | --- | --- |
+| `uploadConcurrency` | `UPLOAD_CONCURRENCY=4` | `1` – `32` | 上传接收与完成处理的并发数，同时返回给 Web 上传器控制文件并发 |
+| `partConcurrency` | `PART_CONCURRENCY=2` | `1` – `16` | 单文件分片会话同时接收的分片数，同时返回给 Web 上传器 |
+| `processingConcurrency` | `PROCESSING_CONCURRENCY=2` | `1` – `128` | 上传处理链、访问处理链与缩略图共用的处理并发数 |
+| `processingQueue` | `PROCESSING_QUEUE=16` | 正整数 | 图片处理并发占满后允许排队的数量，超限返回 `BUSY` |
+| `writeConcurrency` | `WRITE_CONCURRENCY=4` | `1` – `128` | 存储写入并发数（含首次上传、剩余副本写入与重试） |
+| `postSaveConcurrency` | `POST_SAVE_CONCURRENCY=2` | `1` – `128` | 保存后处理链并发数，每条完整处理链占 1 个名额 |
+| `deleteConcurrency` | `DELETE_CONCURRENCY=2` | `1` – `128` | 远端副本删除并发数 |
+| `retryLimit` | `RETRY_LIMIT=5` | 正整数 | 可重试后台任务的最大尝试次数（含首次执行） |
+| `maxDimension` | `MAX_DIMENSION=8192` | 正整数 | 单边像素上限（px），传入插件并用于校验处理输出 |
+| `maxPixels` | `MAX_PIXELS=40000000` | 正整数 | 图片总像素上限，限制解码与处理输出规模 |
+
+运行配额与队列关系见 [容量与并发](../operations/resources.md)，内置图片处理参数见 [图片处理插件](./plugins/sharp.md)。

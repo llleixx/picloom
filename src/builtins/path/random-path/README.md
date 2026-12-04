@@ -4,23 +4,19 @@
 
 ## Purpose
 
-The default path plugin derives a stable 32-character filename from the random file ID.
+Default path plugin that derives a stable 32-character filename from the random file ID.
 
 `builtin.random-path` · `path`
 
 ## Configuration
 
-Defaults initialize new drafts only; saving does not fill missing values. Required fields must be present in the submitted configuration.
-
 | Field | Meaning | Required | Default | Constraints |
 | --- | --- | --- | --- | --- |
 | `directoryDepth` | Directory shard depth | Yes | `2` | `0`, `1`, `2` |
 
-No request parameters.
-
 ## Usage example
 
-Create an instance and select it in an upload profile. For file ID `12345678-1234-1234-1234-123456789abc` and PNG content, the public key is `12345678123412341234123456789abc.png` and the storage key is `12/34/12345678123412341234123456789abc.png`.
+Select **Random Path** in **Configuration → Upload profiles** and set the shard depth. For file ID `12345678-1234-1234-1234-123456789abc` and PNG content, `logicalKey` is `12345678123412341234123456789abc.png` and `storageKey` is `12/34/12345678123412341234123456789abc.png`.
 
 ```json
 {
@@ -30,6 +26,6 @@ Create an instance and select it in an upload profile. For file ID `12345678-123
 
 ## Behavior and limitations
 
-Each directory level uses two filename characters; `0` disables sharding. Sharding affects storage only, not public links. The same file ID produces the same path, without dates or original filenames. Supported MIME types are JPEG, PNG, WebP, SVG, GIF, AVIF and TIFF; the upload profile must also allow the format.
+Each shard level uses two filename characters (`0` disables sharding). Sharding applies only to `storageKey`, keeping public URLs flat and omitting dates or original filenames. Supported final formats are JPEG, PNG, WebP, SVG, GIF, AVIF and TIFF (also subject to the upload profile's allowed formats).
 
-When importing existing images, set “Public path strip depth” to the original shard depth to retain flat public URLs. For example, stripping two directories maps `ab/cd/abcdef.jpg` to `abcdef.jpg` without changing its storage key.
+When re-importing sharded storage directories, set **Public path strip depth** to the original `directoryDepth` (for example `2` maps `ab/cd/abcdef.jpg` to `abcdef.jpg`) to preserve flat public URLs without moving stored files.

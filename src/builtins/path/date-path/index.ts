@@ -1,8 +1,10 @@
-import type { Definition } from "@picloom/plugin-sdk";
-export const datePath: Definition<"path"> = {
+import { definePlugin } from "@picloom/plugin-sdk";
+
+export const datePath = definePlugin({
+  id: "builtin.date-path",
+  version: "1.0.0",
+  kind: "path",
   defaultLocale: "en-US",
-  nameKey: "package.name",
-  descriptionKey: "package.description",
   messages: {
     "en-US": {
       "package.name": "Date Path",
@@ -13,12 +15,6 @@ export const datePath: Definition<"path"> = {
       "package.description": "按 UTC 年、月、日生成图片路径。",
     },
   },
-
-  id: "builtin.date-path",
-
-  kind: "path",
-  version: "1.0.0",
-  apiVersion: 1,
   configSchemaVersion: 1,
   async createInstance() {
     return {
@@ -34,4 +30,4 @@ export const datePath: Definition<"path"> = {
       },
     };
   },
-};
+});

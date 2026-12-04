@@ -11,13 +11,6 @@ test("external versions coexist; preview can be cancelled, completed and old ver
   ).json();
   const headers = { "x-csrf-token": session.csrfToken };
   for (const version of ["1.0.0", "2.0.0", "3.0.0"]) {
-    const manifest = {
-      id: "example.upgrade-path",
-      version,
-      kind: "path",
-      apiVersion: 1,
-      entry: "index.js",
-    };
     const schema = {
       type: "object",
       properties:
@@ -33,7 +26,23 @@ test("external versions coexist; preview can be cancelled, completed and old ver
       required: version === "1.0.0" ? [] : ["folder"],
       additionalProperties: false,
     };
-    const code = `export default { ...${JSON.stringify(manifest)}, defaultLocale:"en-US",nameKey:"package.name",messages:{"en-US":{"package.name":"Upgrade path","settings.folder.label":"Folder"}}, configSchemaVersion:${version === "1.0.0" ? 1 : 2}, configSchema:${JSON.stringify(schema)}, async createInstance({config}) { return { async generate({fileId}) { return {logicalKey:(config.folder ? config.folder+'/' : '')+fileId+'.png'} } } } }`;
+    const manifest = {
+      id: "example.upgrade-path",
+      version,
+      kind: "path",
+      apiVersion: 1,
+      entry: "index.js",
+      defaultLocale: "en-US",
+      messages: {
+        "en-US": {
+          "package.name": "Upgrade path",
+          "settings.folder.label": "Folder",
+        },
+      },
+      configSchemaVersion: version === "1.0.0" ? 1 : 2,
+      configSchema: schema,
+    };
+    const code = `export default { manifest: ${JSON.stringify(manifest)}, module: { async createInstance({config}) { return { async generate({record}) { return {logicalKey:(config.folder ? config.folder+'/' : '')+record.id+'.png'} } } } } }`;
     const bytes = zip({
       "plugin.json": JSON.stringify(manifest),
       "index.js": code,
@@ -99,7 +108,10 @@ test("external versions coexist; preview can be cancelled, completed and old ver
   await page
     .getByRole("button", { name: "Preview upgrade", exact: true })
     .click();
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Temporary failure");
+  await page
+    .getByRole("button", { name: "Preview upgrade", exact: true })
+    .click();
   await expect(page.getByLabel("Folder", { exact: true })).toBeVisible();
   expect(previewAttempts).toBe(2);
   expect((await detail()).path.version).toBe("1.0.0");

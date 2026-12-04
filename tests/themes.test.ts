@@ -1,19 +1,27 @@
 import { test, expect } from "bun:test";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  resolveLocalizedValue,
+} from "@picloom/package-rules";
+import {
+  validateThemeConfig,
+  validateThemeManifest,
+} from "@picloom/package-rules/validate";
 import { fixture } from "./helpers";
 import { themePackage } from "./theme-fixtures";
 import { zip } from "./package-fixtures";
 import { handler } from "../src/http/app";
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
 
-test("theme drafts, activation snapshots, concurrency, versions and recovery", async () => {
+test("theme drafts, activation snapshots, concurrency, versions and default theme recovery", async () => {
   const f = await fixture();
   try {
     const manager = f.app.themes;
+    expect(manager.active().manifest.id).toBe("builtin.default");
     const stage = await manager.inspect(themePackage());
     await expect(manager.install(stage.ticket, false)).rejects.toThrow();
     await manager.install(stage.ticket, true);
-    expect(manager.active()).toBeNull();
+    expect(manager.active().manifest.id).toBe("builtin.default");
     await manager.configure("example.theme", "1.0.0", {
       heading: "Published",
       count: 2,
@@ -23,7 +31,7 @@ test("theme drafts, activation snapshots, concurrency, versions and recovery", a
       heading: "Draft",
       count: 3,
     });
-    expect(manager.active()!.config.heading).toBe("Published");
+    expect(manager.active().config.heading).toBe("Published");
     expect(manager.preview("example.theme", "1.0.0").config.heading).toBe(
       "Draft",
     );
@@ -43,12 +51,17 @@ test("theme drafts, activation snapshots, concurrency, versions and recovery", a
     ]);
     expect(operations.map((v) => v.status)).toEqual(["fulfilled", "rejected"]);
     await f.restart();
-    expect(f.app.themes.active()!.manifest.version).toBe("2.0.0");
-    await f.app.themes.activate(null);
+    expect(f.app.themes.active().manifest.version).toBe("2.0.0");
+    await f.app.themes.activate({ id: "builtin.default", version: "1.0.0" });
     await f.app.themes.uninstall("example.theme", "1.0.0");
-    expect(f.app.themes.list()).toHaveLength(1);
+    expect(
+      f.app.themes.list().map((t) => `${t.manifest.id}@${t.manifest.version}`),
+    ).toEqual(["builtin.default@1.0.0", "example.theme@2.0.0"]);
+    await expect(
+      f.app.themes.uninstall("builtin.default", "1.0.0"),
+    ).rejects.toThrow();
     await f.restart();
-    expect(f.app.themes.active()).toBeNull();
+    expect(f.app.themes.active().manifest.id).toBe("builtin.default");
   } finally {
     await f.close();
   }
@@ -63,9 +76,9 @@ test("theme packages reject traversal, missing entry, symlinks and unknown API",
       zip({ "entry.js": "x" }, { mode: 0xa1ff }),
       zip({
         "theme.json": JSON.stringify({
-          id: "theme",
-          version: "1",
-          name: "x",
+          id: "example.bad",
+          version: "1.0.0",
+          messages: { "en-US": { "package.name": "x" } },
           apiVersion: 2,
           defaultLocale: "en-US",
           pages: { home: { entry: "missing.js" } },
@@ -87,26 +100,23 @@ test("theme inspection rejects resources that the file server cannot serve", asy
         version: "1.0.0",
         apiVersion: 1,
         defaultLocale: "en-US",
-        supportedLocales: ["en-US"],
-        nameKey: "name",
-        messages: { "en-US": { name: "Paths" } },
+        messages: { "en-US": { "package.name": "Paths" } },
         pages: { home: { entry: path } },
       };
       await expect(
         f.app.themes.inspect(
           zip({
             "theme.json": JSON.stringify(manifest),
-            [path]: "export function mount() {}",
+            [path]: "export default { mount() { return { dispose(){} }; } }",
           }),
         ),
       ).rejects.toThrow();
-      // Unreferenced resources must follow the same rules as manifest entries.
       manifest.pages.home.entry = "entry.js";
       await expect(
         f.app.themes.inspect(
           zip({
             "theme.json": JSON.stringify(manifest),
-            "entry.js": "export function mount() {}",
+            "entry.js": "export default { mount() { return { dispose(){} }; } }",
             [path]: "unused",
           }),
         ),
@@ -144,29 +154,34 @@ test("theme HTTP enforces owner, CSRF and preview permissions; resources never s
     expect((await request("/api/themes", "GET", undefined, false)).status).toBe(
       401,
     );
+    const makeForm = () => {
+      const form = new FormData();
+      form.set("file", new File([new Uint8Array(themePackage())], "theme.zip"));
+      return form;
+    };
     expect(
       (
         await request(
           "/api/themes/inspect",
           "POST",
-          themePackage(),
+          makeForm(),
           true,
           false,
         )
       ).status,
     ).toBe(403);
     const stage = await (
-      await request("/api/themes/inspect", "POST", themePackage())
+      await request("/api/themes/inspect", "POST", makeForm())
     ).json();
     expect(
       (
         await f.request("/api/themes/install", "POST", {
           ticket: stage.ticket,
-          confirmed: true,
+          confirmTrusted: true,
         })
       ).status,
-    ).toBe(200);
-    const path = "/api/themes/example.theme/1.0.0/preview";
+    ).toBe(201);
+    const path = "/api/themes/example.theme/versions/1.0.0/preview";
     expect((await request(path, "GET", undefined, false)).status).toBe(401);
     expect((await request(path)).status).toBe(200);
     const resource = await request(
@@ -189,14 +204,15 @@ test("theme HTTP enforces owner, CSRF and preview permissions; resources never s
       })
     ).json();
     expect(user.id).toBeDefined();
-    const logged = await request(
-      "/api/auth/login",
-      "POST",
-      JSON.stringify({
-        username: "theme-admin",
-        password: "test-password-123",
+    const logged = await handle(
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          username: "theme-admin",
+          password: "test-password-123",
+        }),
       }),
-      false,
     );
     const cookie = logged.headers.get("set-cookie")!.split(";")[0]!;
     expect(
@@ -211,24 +227,21 @@ test("theme HTTP enforces owner, CSRF and preview permissions; resources never s
   }
 });
 
-test("theme languages, empty content, atomic publication and stale drafts", async () => {
+test("theme localized values decouple from site locale changes and resolve fallbacks cleanly", async () => {
   const f = await fixture();
   try {
-    const { manifest, configuration } = await import("../src/themes/schema");
     const base = {
       id: "language.theme",
       defaultLocale: "en-US",
-      nameKey: "package.name",
       messages: { "en-US": { "package.name": "Languages", hello: "Hello" } },
-      version: "1",
+      version: "1.0.0",
       apiVersion: 1,
-      supportedLocales: ["en-US"],
       pages: { home: { entry: "entry.js" } },
       configSchema: {
-        type: "object",
+        type: "object" as const,
         properties: {
           title: {
-            type: "string",
+            type: "string" as const,
             "x-localized": true,
             default: { "en-US": "Default" },
           },
@@ -236,20 +249,13 @@ test("theme languages, empty content, atomic publication and stale drafts", asyn
       },
     };
     for (const extra of [
-      { name: "Old top-level name" },
       { defaultLocale: undefined },
       { nameKey: undefined },
       { nameKey: "missing" },
-      { descriptionKey: "package.name" },
-      { content: {} },
+      { descriptionKey: "missing" },
       { messages: { "zh-CN": { hello: "你好" } } },
       { messages: { "en-US": { hello: " " } } },
-      {
-        messages: { "en-US": {}, "zh-CN": { toString: "Text" } },
-        supportedLocales: ["en-US", "zh-CN"],
-      },
-      { supportedLocales: [] },
-      { supportedLocales: ["ja-JP"] },
+      { messages: { "en-US": {}, "zh-CN": { toString: "Text" } } },
       { defaultLocale: "zh-CN" },
       ...[
         { labelKey: "missing" },
@@ -262,109 +268,58 @@ test("theme languages, empty content, atomic publication and stale drafts", asyn
           properties: { text: { type: "string", "x-ui": ui } },
         },
       })),
-      {
-        supportedLocales: ["en-US", "zh-CN"],
-        messages: { "en-US": {}, "zh-CN": { hello: "你好" } },
-      },
     ])
-      expect(() => manifest({ ...base, ...extra })).toThrow();
+      expect(() => validateThemeManifest({ ...base, ...extra })).toThrow();
+
+    const m = validateThemeManifest({
+      ...base,
+      messages: { ...base.messages, "zh-CN": { "package.name": "语言主题" } },
+    });
+    expect(m.messages["zh-CN"]?.["package.name"]).toBe("语言主题");
     expect(
-      manifest({
-        ...base,
-        supportedLocales: ["en-US", "zh-CN"],
-        messages: { ...base.messages, "zh-CN": { "package.name": "语言主题" } },
-      }).messages?.["zh-CN"]?.["package.name"],
-    ).toBe("语言主题");
-    expect(
-      manifest({ ...base, supportedLocales: ["en-US", "zh-CN"] }).messages,
-    ).toEqual(base.messages);
-    const m = manifest(base);
-    expect(
-      configuration(m.configSchema, { title: { "en-US": "" } }, false),
-    ).toEqual({ title: { "en-US": "" } });
+      validateThemeConfig(m.configSchema, { title: { "en-US": "" } }),
+    ).toEqual({ ok: true, value: { title: { "en-US": "" } } });
+
     const stage = await f.app.themes.inspect(
       zip({
         "theme.json": JSON.stringify(base),
-        "entry.js": "export function mount(){return {dispose(){}}}",
+        "entry.js": "export default { mount(){ return { dispose(){} }; } }",
       }),
     );
     await f.app.themes.install(stage.ticket, true);
-    const revision = f.app.delivery.store.get().languageRevision;
-    await f.app.themes.configure(
-      base.id,
-      base.version,
-      { title: { "en-US": "" } },
-      { defaultLocale: "en-US", languageRevision: revision },
-    );
+    await f.app.themes.configure(base.id, base.version, {
+      title: { "en-US": "Hello World" },
+    });
+    // Changing site defaultLocale never invalidates or blocks activating a theme.
     await f.app.delivery.save({
       ...f.app.delivery.get(),
       defaultLocale: "zh-CN",
     });
-    await expect(
-      f.app.themes.activate({
-        id: base.id,
-        version: base.version,
-        defaultLocale: "en-US",
-        languageRevision: revision,
-      }),
-    ).rejects.toThrow("changed");
-    expect(f.app.themes.active()).toBeNull();
-    const nextRevision = f.app.delivery.store.get().languageRevision;
-    const path = join(f.root, "site-settings.json");
-    const { rename, mkdir, rm } = await import("node:fs/promises");
-    await rename(path, path + ".saved");
-    await mkdir(path);
-    await expect(
-      f.app.themes.activate({
-        id: base.id,
-        version: base.version,
-        defaultLocale: "en-US",
-        languageRevision: nextRevision,
-      }),
-    ).rejects.toThrow();
-    expect(f.app.delivery.get().defaultLocale).toBe("zh-CN");
-    expect(f.app.themes.active()).toBeNull();
-    await rm(path, { recursive: true });
-    await rename(path + ".saved", path);
-    await f.app.themes.activate({
-      id: base.id,
-      version: base.version,
-      defaultLocale: "en-US",
-      languageRevision: nextRevision,
-    });
-    expect(f.app.delivery.get().defaultLocale).toBe("en-US");
-    expect(f.app.themes.active()!.config.title).toEqual({ "en-US": "" });
-    await expect(
-      f.app.delivery.save({ ...f.app.delivery.get(), defaultLocale: "zh-CN" }),
-    ).rejects.toThrow("supported");
-    await f.restart();
-    expect(f.app.themes.active()!.manifest.id).toBe(base.id);
-    expect(f.app.delivery.get().defaultLocale).toBe("en-US");
-    const { siteText } = await import("../shared/locales");
+    await f.app.themes.activate({ id: base.id, version: base.version });
+    expect(f.app.themes.active().manifest.id).toBe(base.id);
     expect(
-      siteText(
-        {
-          defaultLocale: "en-US",
-          enabledLocales: ["en-US", "zh-CN"],
-          content: { "en-US": { name: "Name" }, "zh-CN": { name: "" } },
-        },
+      resolveLocalizedValue(
+        f.app.themes.active().config.title,
         "zh-CN",
-        "name",
+        ["zh-CN", base.defaultLocale],
       ),
-    ).toBe("");
+    ).toBe("Hello World");
+    await f.restart();
+    expect(f.app.themes.active().manifest.id).toBe(base.id);
+    expect(f.app.delivery.get().defaultLocale).toBe("zh-CN");
   } finally {
     await f.close();
   }
 });
 
-test("theme installation persists defaults once; reads and activation never refill cleared drafts", async () => {
+test("theme installation persists defaults once; reads and activation never refill cleared values", async () => {
   const f = await fixture();
   try {
     const manager = f.app.themes;
     const stage = await manager.inspect(themePackage());
     await manager.install(stage.ticket, true);
     const saved = await Bun.file(join(f.root, "site-settings.json")).json();
-    expect(saved.themes.drafts["example.theme@1.0.0"]).toEqual({
+    expect(saved.themes.configs["example.theme@1.0.0"]).toEqual({
       heading: "Original",
       count: 1,
       welcome: { "en-US": "Welcome", "zh-CN": "欢迎" },
@@ -379,14 +334,13 @@ test("theme installation persists defaults once; reads and activation never refi
       welcome: {},
     });
     await f.app.themes.activate({ id: "example.theme", version: "1.0.0" });
-    expect(f.app.themes.active()!.config).toEqual({ heading: "", welcome: {} });
+    expect(f.app.themes.active().config).toEqual({ heading: "", welcome: {} });
   } finally {
     await f.close();
   }
 });
 
-test("configuration validation does not initialize defaults implicitly or accept missing required groups", async () => {
-  const { configuration } = await import("../src/themes/schema");
+test("configuration validation does not initialize defaults implicitly or accept missing required groups", () => {
   const schema = {
     type: "object" as const,
     properties: {
@@ -397,15 +351,22 @@ test("configuration validation does not initialize defaults implicitly or accept
       },
     },
   };
-  expect(configuration(schema, {})).toEqual({});
-  expect(configuration(schema, {}, true)).toEqual({
-    text: "Initial",
-    group: { label: "Nested" },
+  expect(validateThemeConfig(schema, {})).toEqual({ ok: true, value: {} });
+  expect(validateThemeConfig(schema, {}, { initialize: true })).toEqual({
+    ok: true,
+    value: {
+      text: "Initial",
+      group: { label: "Nested" },
+    },
   });
-  expect(() => configuration({ ...schema, required: ["group"] }, {})).toThrow();
-  expect(configuration(schema, { text: "", group: { label: "" } })).toEqual({
-    text: "",
-    group: { label: "" },
+  expect(validateThemeConfig({ ...schema, required: ["group"] }, {}).ok).toBe(
+    false,
+  );
+  expect(
+    validateThemeConfig(schema, { text: "", group: { label: "" } }),
+  ).toEqual({
+    ok: true,
+    value: { text: "", group: { label: "" } },
   });
 });
 
@@ -418,7 +379,9 @@ test("failed theme default persistence rolls back installation and permits retry
     await rename(path, path + ".saved");
     await mkdir(path);
     await expect(f.app.themes.install(staged.ticket, true)).rejects.toThrow();
-    expect(f.app.themes.list()).toHaveLength(0);
+    expect(
+      f.app.themes.list().filter((t) => t.source === "external"),
+    ).toHaveLength(0);
     await rm(path, { recursive: true });
     await rename(path + ".saved", path);
     await f.app.themes.install(staged.ticket, true);
@@ -441,7 +404,6 @@ test("invalid existing settings are rejected rather than treated as a fresh inst
       "false",
       JSON.stringify({
         format: 1,
-        languageRevision: 0,
         themes: { drafts: {}, active: null },
       }),
     ]) {
@@ -458,17 +420,15 @@ test("invalid existing settings are rejected rather than treated as a fresh inst
   }
 });
 
-test("incomplete required configuration can be installed and drafted but not previewed or applied", async () => {
+test("theme with unpopulated required fields installs cleanly and validates single-pass before preview or apply", async () => {
   const f = await fixture();
   try {
     const manifest = {
       id: "required.theme",
       defaultLocale: "en-US",
-      nameKey: "package.name",
       messages: { "en-US": { "package.name": "Required" }, "zh-CN": {} },
-      version: "1",
+      version: "1.0.0",
       apiVersion: 1,
-      supportedLocales: ["en-US", "zh-CN"],
       pages: { home: { entry: "entry.js" } },
       configSchema: {
         type: "object",
@@ -488,58 +448,60 @@ test("incomplete required configuration can be installed and drafted but not pre
     const staged = await f.app.themes.inspect(
       zip({
         "theme.json": JSON.stringify(manifest),
-        "entry.js": "export function mount(){return {dispose(){}}}",
+        "entry.js": "export default { mount(){ return { dispose(){} }; } }",
       }),
     );
     await f.app.themes.install(staged.ticket, true);
-    expect(f.app.themes.list()[0]!.config.optional).toBe("Initial");
-    expect(() => f.app.themes.preview(manifest.id, "1")).toThrow();
-    const revision = f.app.delivery.store.get().languageRevision;
-    const url = "/api/themes/required.theme/1";
-    const draft = {
-      config: {},
-      language: { defaultLocale: "en-US", languageRevision: revision },
-    };
-    expect((await f.request(url + "/config", "PUT", draft)).status).toBe(200);
+    const installed = f.app.themes
+      .list()
+      .find((t) => t.manifest.id === manifest.id)!;
+    expect(installed.config.optional).toBe("Initial");
+    expect(() => f.app.themes.preview(manifest.id, "1.0.0")).toThrow();
+
+    const url = "/api/themes/required.theme/versions/1.0.0";
+    expect(
+      (await f.request(url + "/config", "PUT", { config: {} })).status,
+    ).toBe(400);
     expect((await f.request(url + "/preview")).status).toBe(400);
     expect(
       (
         await f.request("/api/theme", "PUT", {
           id: manifest.id,
-          version: "1",
-          ...draft.language,
+          version: "1.0.0",
         })
       ).status,
     ).toBe(400);
-    expect(f.app.themes.active()).toBeNull();
+    expect(f.app.themes.active().manifest.id).toBe("builtin.default");
+
     for (const title of ["", "x", "too long a title", 7])
       await expect(
-        f.app.themes.configure(manifest.id, "1", { title }),
+        f.app.themes.configure(manifest.id, "1.0.0", { title }),
       ).rejects.toThrow();
-    await f.app.themes.configure(manifest.id, "1", {
+
+    // Single-pass localized validation: any non-empty BCP-47 dictionary satisfies required x-localized!
+    await f.app.themes.configure(manifest.id, "1.0.0", {
       title: "OK",
       group: { count: 1 },
       localized: { "en-US": "Hello" },
+      optional: "",
     });
-    expect(() => f.app.themes.preview(manifest.id, "1")).toThrow();
-    await f.app.themes.configure(manifest.id, "1", {
-      title: "OK",
-      group: { count: 1 },
+    expect(f.app.themes.preview(manifest.id, "1.0.0").config.optional).toBe("");
+    await f.app.themes.activate({ id: manifest.id, version: "1.0.0" });
+    expect(f.app.themes.active().config.optional).toBe("");
+
+    await f.app.themes.configure(manifest.id, "1.0.0", {
+      title: "Changed",
+      group: { count: 2 },
       localized: { "en-US": "Hello", "zh-CN": "你好" },
       optional: "",
     });
-    expect(f.app.themes.preview(manifest.id, "1").config.optional).toBe("");
-    await f.app.themes.activate({
-      id: manifest.id,
-      version: "1",
-      ...draft.language,
-    });
-    expect(f.app.themes.active()!.config.optional).toBe("");
-    await f.app.themes.configure(manifest.id, "1", {});
-    expect(f.app.themes.active()!.config.title).toBe("OK");
+    expect(f.app.themes.active().config.title).toBe("OK");
     await f.restart();
-    expect(f.app.themes.list()[0]!.config).toEqual({});
-    expect(f.app.themes.active()!.config.title).toBe("OK");
+    expect(
+      f.app.themes.list().find((t) => t.manifest.id === manifest.id)!.config
+        .title,
+    ).toBe("Changed");
+    expect(f.app.themes.active().config.title).toBe("OK");
   } finally {
     await f.close();
   }

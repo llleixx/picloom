@@ -1,7 +1,0 @@
-{
-  "id": "example.date-path",
-  "version": "1.0.0",
-  "kind": "path",
-  "apiVersion": 1,
-  "entry": "index.js"
-}

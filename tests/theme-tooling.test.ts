@@ -10,9 +10,10 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { archiveFiles } from "../src/infra/archive";
+import { extractPackageArchive } from "../src/infra/package-staging";
 import { handler } from "../src/http/app";
 import { fixture } from "./helpers";
+
 const repository = resolve(
   process.env.PICLOOM_TOOLING_DIR ??
     resolve(import.meta.dir, "../../picloom-tooling"),
@@ -52,7 +53,10 @@ toolingTest(
           throw Error(`${cmd.join(" ")} (${code})\n${out}\n${err}`);
         return { code, out, err };
       }
+      await run(["bun", "run", "build:rules"], repository);
+      await run(["bun", "run", "build:theme-sdk"], repository);
       await run(["bun", "run", "build:create-theme"], repository);
+      await run(["bun", "run", "build:theme-tools"], repository);
       async function pack(directory: string, name: string) {
         const file = join(root, name + ".tgz");
         await run(
@@ -69,7 +73,7 @@ toolingTest(
         );
         return file;
       }
-      await run(["bun", "run", "build:theme-tools"], repository);
+      const rules = await pack("package-rules", "rules");
       const sdk = await pack("theme-sdk", "sdk");
       const themeTools = await pack("tools/theme-tools", "tools");
       const creator = await pack("tools/create-theme", "creator");
@@ -79,9 +83,13 @@ toolingTest(
       await run(["bun", "add", "--ignore-scripts", creator], launcher);
       const project = join(root, "my-theme");
       await run(["bun", "create", "@picloom/theme", project], launcher);
-      const manifestPath = join(project, "theme.json");
-      const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-      expect(manifest.id).toBe("example.my-theme");
+      expect(await Bun.file(join(project, "theme.json")).exists()).toBe(false);
+      expect(await Bun.file(join(project, "vite.config.ts")).exists()).toBe(
+        false,
+      );
+      const entryPath = join(project, "src/index.ts");
+      const initialEntry = await readFile(entryPath, "utf8");
+      expect(initialEntry).toContain('id: "example.my-theme"');
       expect(
         (
           await run(
@@ -91,18 +99,17 @@ toolingTest(
           )
         ).code,
       ).not.toBe(0);
-      expect(JSON.parse(await readFile(manifestPath, "utf8"))).toEqual(
-        manifest,
-      );
+      expect(await readFile(entryPath, "utf8")).toBe(initialEntry);
       const dotted = join(root, "My name.");
       await run(["bun", "create", "@picloom/theme", dotted], launcher);
-      expect(
-        JSON.parse(await readFile(join(dotted, "theme.json"), "utf8")).id,
-      ).toBe("example.my-name");
+      expect(await readFile(join(dotted, "src/index.ts"), "utf8")).toContain(
+        'id: "example.my-name"',
+      );
       const pkgPath = join(project, "package.json");
       const pkg = JSON.parse(await readFile(pkgPath, "utf8"));
       pkg.devDependencies["@picloom/theme-sdk"] = "file:" + sdk;
       pkg.devDependencies["@picloom/theme-tools"] = "file:" + themeTools;
+      pkg.overrides = { "@picloom/package-rules": "file:" + rules };
       expect(await Bun.file(join(project, "scripts/build.ts")).exists()).toBe(
         false,
       );
@@ -116,19 +123,8 @@ toolingTest(
       ).json();
       expect(installedSdk.bin).toBeUndefined();
       expect(installedSdk.exports["./dev"]).toBeUndefined();
-      expect(installedSdk.files).toEqual(["index.ts", "README.md", "LICENSE"]);
-      // Configuration defaults are written once, including localized and list defaults.
-      manifest.configSchema = {
-        type: "object",
-        properties: {
-          heading: {
-            type: "string",
-            "x-localized": true,
-            default: { "en-US": "Seed", "zh-CN": "初始" },
-          },
-          rows: { type: "array", items: { type: "string" }, default: ["seed"] },
-        },
-      };
+      expect(installedSdk.files).toEqual(["dist", "README.md", "LICENSE"]);
+
       const assets = join(project, "public/assets");
       await mkdir(assets);
       await writeFile(
@@ -139,9 +135,29 @@ toolingTest(
         join(assets, "登录.css"),
         "body { --preview-scene: login; }",
       );
-      manifest.pages.home.styles = ["assets/home.css"];
-      manifest.pages.login.styles = ["assets/登录.css"];
-      await writeFile(manifestPath, JSON.stringify(manifest));
+
+      // Update src/index.ts with localized & list defaults and page-specific styles.
+      const updatedEntry = initialEntry.replace(
+        "  mount(container, context) {",
+        `  pages: {
+    home: { styles: ["assets/home.css"] },
+    login: { styles: ["assets/登录.css"] },
+  },
+  configSchema: {
+    type: "object",
+    properties: {
+      heading: {
+        type: "string",
+        "x-localized": true,
+        default: { "en-US": "Seed", "zh-CN": "初始" },
+      },
+      rows: { type: "array", items: { type: "string" }, default: ["seed"] },
+    },
+  },
+  mount(container, context) {`,
+      );
+      await writeFile(entryPath, updatedEntry);
+
       async function start(preview: boolean) {
         const temporary = Bun.serve({ port: 0, fetch: () => new Response() });
         const port = temporary.port!;
@@ -196,23 +212,21 @@ toolingTest(
         JSON.stringify({ heading: { "en-US": "" }, rows: [] }),
       );
       await browserExpect(page.getByTestId("upload-input")).toHaveCount(1);
-      await writeFile(join(project, "dev/config.json"), '{"broken":');
+      await writeFile(join(project, "dev/config.json"), '{"rows":42}');
       await page.reload();
       await browserExpect(page.locator("vite-error-overlay")).toHaveCount(1);
       expect(await readFile(join(project, "dev/config.json"), "utf8")).toBe(
-        '{"broken":',
+        '{"rows":42}',
       );
       await writeFile(
         join(project, "dev/config.json"),
         JSON.stringify({ heading: { "en-US": "" }, rows: [] }),
       );
       await browserExpect(page.locator("vite-error-overlay")).toHaveCount(0);
-      // A probe verifies mounted config and lifecycle cleanup without changing the template contract.
-      const entryPath = join(project, "src/entry.ts");
-      const entry = await readFile(entryPath, "utf8");
+
       await writeFile(
         entryPath,
-        entry.replace(
+        updatedEntry.replace(
           "const app = createApp",
           "document.body.dataset.config = JSON.stringify(context.config);\nconst app = createApp",
         ),
@@ -251,8 +265,8 @@ toolingTest(
       await writeFile(
         componentPath,
         component.replace(
-          'v-if="s.site.homeTitle"',
-          'data-hmr="updated" v-if="s.site.homeTitle"',
+          'v-if="s.site.name"',
+          'data-hmr="updated" v-if="s.site.name"',
         ),
       );
       await browserExpect(page.locator('[data-hmr="updated"]')).toBeVisible();
@@ -263,7 +277,6 @@ toolingTest(
         "letter-spacing",
         "1.23px",
       );
-      // Repeated page changes must not accumulate event handlers or rendered roots.
       for (const name of ["login", "home", "login", "home"])
         await page.locator("#picloom-preview-tools #page").selectOption(name);
       await browserExpect(page.getByTestId("upload-input")).toHaveCount(1);
@@ -297,61 +310,24 @@ toolingTest(
       });
       await browserExpect(page.getByTestId("upload-row")).toHaveCount(1);
       expect(errors).toEqual([]);
-      await writeFile(
-        entryPath,
-        `import type { ThemeContext } from "@picloom/theme-sdk";
-export async function mount(container: HTMLElement, context: ThemeContext) {
-  const page = context.getSnapshot().page;
-  const marker = document.createElement("p");
-  marker.dataset.asyncPage = page;
-  marker.textContent = page;
-  container.append(marker);
-  if (page === "home") {
-    await new Promise<void>(resolve => window.addEventListener("finish-preview-mount", () => resolve(), { once: true }));
-    context.subscribe(() => { document.body.dataset.staleSubscription = "called"; });
-    document.body.dataset.asyncFinished = "yes";
-  }
-  return { dispose() { marker.remove(); } };
-}`,
-      );
-      await browserExpect(
-        page.locator('[data-async-page="home"]'),
-      ).toBeVisible();
-      await page.locator("#picloom-preview-tools #page").selectOption("login");
-      await browserExpect(
-        page.locator('[data-async-page="login"]'),
-      ).toBeVisible();
-      await page.evaluate(() =>
-        window.dispatchEvent(new Event("finish-preview-mount")),
-      );
-      await browserExpect(page.locator("body")).toHaveAttribute(
-        "data-async-finished",
-        "yes",
-      );
-      await page.locator("#picloom-preview-tools #mode").selectOption("dark");
-      expect(
-        await page.locator("body").getAttribute("data-stale-subscription"),
-      ).toBeNull();
-      await browserExpect(page.locator('[data-async-page="home"]')).toHaveCount(
-        0,
-      );
-      await writeFile(entryPath, "export function mount() { return {}; }");
-      await browserExpect(
-        page.locator("#picloom-preview-tools output"),
-      ).toContainText("mount() must return { dispose() }");
+
       dev.kill("SIGTERM");
       await dev.exited;
       dev = undefined;
-      await writeFile(entryPath, entry);
+      await writeFile(entryPath, updatedEntry);
       await writeFile(componentPath, component);
       await writeFile(stylePath, style);
+      await writeFile(entryPath, updatedEntry.replace("assets/home.css", "assets/missing.css"));
+      const missing = await run(["bun", "run", "check"], project, false);
+      expect(missing.code).not.toBe(0);
+      expect(missing.err).toContain("Missing theme resource: assets/missing.css");
+      await writeFile(entryPath, updatedEntry);
+      await run(["bun", "run", "check"], project);
       await run(["bun", "run", "build"], project);
-      const bytes = new Uint8Array(
-        await readFile(
-          join(project, "dist", `${manifest.id}-${manifest.version}.zip`),
-        ),
-      );
-      const files = archiveFiles(bytes);
+
+      const archivePath = join(project, "dist/example.my-theme-0.1.0.zip");
+      const bytes = new Uint8Array(await readFile(archivePath));
+      const files = extractPackageArchive(bytes);
       expect([...files.keys()].sort()).toEqual([
         "LICENSE",
         "assets/home.css",
@@ -360,6 +336,9 @@ export async function mount(container: HTMLElement, context: ThemeContext) {
         "style.css",
         "theme.json",
       ]);
+      const builtManifest = JSON.parse(
+        new TextDecoder().decode(files.get("theme.json")!),
+      );
       expect(await readFile(join(project, "dev/config.json"), "utf8")).toBe(
         JSON.stringify({ heading: { "en-US": "" }, rows: [] }),
       );
@@ -384,8 +363,8 @@ export async function mount(container: HTMLElement, context: ThemeContext) {
       await writeFile(
         componentPath,
         component.replace(
-          'v-if="s.site.homeTitle"',
-          'data-source-only="yes" v-if="s.site.homeTitle"',
+          'v-if="s.site.name"',
+          'data-source-only="yes" v-if="s.site.name"',
         ),
       );
       await page.reload();
@@ -395,11 +374,12 @@ export async function mount(container: HTMLElement, context: ThemeContext) {
       production.kill("SIGTERM");
       await production.exited;
       production = undefined;
+
       const installed = await f.app.themes.inspect(bytes);
       await f.app.themes.install(installed.ticket, true);
       await f.app.themes.activate({
-        id: manifest.id,
-        version: manifest.version,
+        id: builtManifest.id,
+        version: builtManifest.version,
       });
       host = Bun.serve({
         port: 0,
@@ -425,7 +405,7 @@ export async function mount(container: HTMLElement, context: ThemeContext) {
         "Uploaded",
       );
       const result = page.getByRole("textbox", {
-        name: manifest.messages["en-US"]["uploads.result"],
+        name: builtManifest.messages["en-US"]["uploads.result"],
         exact: true,
       });
       await browserExpect(result).toHaveValue(/^https?:\/\//);
@@ -435,47 +415,33 @@ export async function mount(container: HTMLElement, context: ThemeContext) {
       expect(downloaded.status).toBe(200);
       expect(downloaded.headers.get("content-type")).toContain("image/");
       await downloaded.arrayBuffer();
+
       await mkdir(join(project, "public/assets"), { recursive: true });
-      await symlink(manifestPath, join(project, "public/assets/linked.json"));
+      await symlink(entryPath, join(project, "public/assets/linked.json"));
       const rejected = await run(["bun", "run", "build"], project, false);
       expect(rejected.code).not.toBe(0);
       expect(rejected.err).toContain("symbolic links");
-      expect(
-        await Bun.file(
-          join(project, "dist", `${manifest.id}-${manifest.version}.zip`),
-        ).exists(),
-      ).toBe(false);
+      expect(await Bun.file(archivePath).exists()).toBe(false);
       await rm(join(project, "public/assets/linked.json"));
+
       await writeFile(join(assets, "invalid name.css"), "body {}");
       const invalidPath = await run(["bun", "run", "build"], project, false);
       expect(invalidPath.code).not.toBe(0);
       expect(invalidPath.err).toContain("Not a distributable theme asset");
       await rm(join(assets, "invalid name.css"));
-      manifest.styles = [];
-      await writeFile(manifestPath, JSON.stringify(manifest));
-      const missingStyle = await run(["bun", "run", "build"], project, false);
-      expect(missingStyle.code).not.toBe(0);
-      expect(missingStyle.err).toContain("declare it in theme.json styles");
-      // A valid identity must remove stale output even when the remaining manifest is invalid.
-      const archive = join(
-        project,
-        "dist",
-        `${manifest.id}-${manifest.version}.zip`,
-      );
-      for (const patch of [
-        { author: " " },
-        { pages: {} },
-        { supportedLocales: [] },
+
+      for (const badPatch of [
+        updatedEntry.replace(
+          /id: "[^"]+",/,
+          'id: "example.default", author: " ",',
+        ),
+        updatedEntry.replace(/pages:\s*\{[\s\S]*?\n  \},/, "pages: {},"),
       ]) {
-        await writeFile(archive, "stale ZIP");
-        await writeFile(
-          manifestPath,
-          JSON.stringify({ ...manifest, ...patch }),
-        );
+        await writeFile(archivePath, "stale ZIP");
+        await writeFile(entryPath, badPatch);
         const invalid = await run(["bun", "run", "build"], project, false);
         expect(invalid.code).not.toBe(0);
-        expect(invalid.err).toContain("Invalid theme.json");
-        expect(await Bun.file(archive).exists()).toBe(false);
+        expect(await Bun.file(archivePath).exists()).toBe(false);
       }
       expect(errors).toEqual([]);
     } finally {

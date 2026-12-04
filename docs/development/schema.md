@@ -1,103 +1,137 @@
-# Schema 参考
+# 配置表单与多语言
 
-插件配置、请求参数和主题配置使用以下 Schema 子集。首次添加配置请先看[配置与请求参数](./plugin-config.md)或[主题配置](./themes.md#配置与多语言文本)。
+插件配置、请求参数和主题配置共用同一套精简的 JSON Schema 子集和 `messages` 多语言机制。写完 Schema，Picloom 会自动生成后台表单并做校验。
 
-## 三类 Schema 的边界
-
-三者均可省略；显式声明时，根节点必须为 `object`。能力差异如下：
-
-| 能力 | 插件配置 | 请求参数 | 主题配置 |
-| --- | --- | --- | --- |
-| 字段类型 | 对象、数组、字符串、数值、布尔、`null` | 字符串、数值、布尔 | 对象、数组、字符串、数值、布尔、`null` |
-| 必填 | 支持 | 不支持 | 支持 |
-| 组合约束 | 支持 | 仅单个参数内 | 支持 |
-| 敏感与不可变字段 | 支持 | 不支持 | 不支持 |
-| 多语言文本 | 不支持 | 不支持 | 支持 |
-
-省略表示没有自定义配置或参数，与显式声明空对象 Schema 等价。插件和主题只接受空配置 `{}`，未声明或未启用的请求参数不传给插件。`null` 和缺少 `type` 的 `{}` 不是有效 Schema。插件的 `configSchemaVersion` 仍需声明。
-
-项目支持以下 Schema 子集；未列出的关键字不接受。`$schema` 不能扩展宿主支持范围。
-
-| 用途 | 支持的关键字 |
-| --- | --- |
-| 结构 | `$schema`、`type`、`properties`、`required`、`additionalProperties`、`items` |
-| 值与初始化 | `enum`、`const`、`default` |
-| 数值 | `minimum`、`maximum`、`exclusiveMinimum`、`exclusiveMaximum`、`multipleOf` |
-| 字符串 | `minLength`、`maxLength`、`pattern`、`format` |
-| 数组 | `minItems`、`maxItems`、`uniqueItems` |
-| 组合 | `allOf`、`anyOf`、`oneOf`、`not`、`if`、`then`、`else` |
-| 场景扩展 | `x-ui`，以及上表对应场景的 `x-sensitive`、`x-immutable`、`x-localized` |
-
-静态字段必须声明单一 `type`，不支持类型数组、布尔 Schema、`$ref`、开放对象或元组数组。对象的 `additionalProperties` 只允许省略或设为 `false`，省略也拒绝未声明字段。字段名支持 Unicode 和 JSON Pointer 转义字符，拒绝 `__proto__`、`constructor`、`prototype`；请求参数名还须非空。
-
-`format` 支持 `date`、`time`、`date-time`、`duration`、`email`、`hostname`、`ipv4`、`ipv6`、`uri`、`uri-reference`、`uuid`、`regex`。`integer` 类型必须处于 JavaScript 安全整数范围，数值必须有限。`required` 只表示字段存在：空字符串是否允许由 `minLength` 等约束决定，`null` 只匹配 `type: "null"`。
-
-宿主不将配置字符串强转为数值，不移除未知字段，也不在校验时补值。请求查询字符串会按声明类型解析；JSON 请求参数必须直接使用对应 JSON 类型。
-
-| 扩展                | 用途                                                     |
-| ------------------- | -------------------------------------------------------- |
-| `x-sensitive: true` | 将字段按密钥保存，运行时通过密钥服务读取                 |
-| `x-immutable: true` | 创建后不能直接修改该字段                                 |
-| `x-ui`              | 字段内的翻译键、分组、顺序、高级选项、输入样式、显示条件 |
-
-## 组合约束
-
-字段结构与扩展只能在静态 `properties/items` 树声明。`allOf/anyOf/oneOf/not/if/then/else` 只约束已声明字段，不能增加字段、`default` 或任何 `x-*` 扩展。
-
-## 默认值与保存
-
-`default` 用于初始化新草稿和显式新增的数组项。以下保存规则针对插件；主题的草稿校验见[主题配置](./themes.md#配置与多语言文本)。后台新建表单加载一次默认值，管理员删除后不再补回。新建及编辑 API 都按提交的完整配置校验和保存，不补默认值；直接调用 API 时需要提交全部必需字段。复制保留字段缺失状态；升级预览只执行 `migrateConfig` 并校验，新值由迁移函数明确提供，或者由管理员补充。
-
-缺失、空字符串、`false`、`0` 和空数组分别保留。必需字段用 `required` 声明，条件必需字段用约束分支表达。运行时不应通过隐式默认值撤销管理员的删除操作。
-
-初始化会递归使用子字段默认值；没有默认值或子默认值的对象保持缺失。默认对象可以省略稍后由管理员补齐的必需字段；默认值本身的类型、局部值约束和数组约束仍需满足声明。`default` 不等于 `const` 或 `required`。
-
-例如，以下配置在新建草稿时得到 `{ resize: false, width: 1280 }`；保存 `{ resize: false }` 会保留 `width` 缺失，保存 `{ resize: true }` 则因缺少 `width` 失败：
+## 一个拿来就能改的综合示例
 
 ```ts
+defaultLocale: "en-US",
+messages: {
+  "en-US": {
+    "package.name": "Image resize",
+    "group.basic": "Basic",
+    "width.label": "Maximum width",
+    "width.help": "Smaller images are kept as-is",
+    "mode.fit": "Fit inside",
+    "mode.cover": "Crop to fill",
+  },
+  "zh-CN": {
+    "package.name": "图片缩放",
+    "group.basic": "基础设置",
+    "width.label": "最大宽度",
+    "width.help": "不放大小图",
+    "mode.fit": "等比缩放",
+    "mode.cover": "裁剪填充",
+  },
+},
 configSchema: {
   type: "object",
   properties: {
-    resize: { type: "boolean", default: false },
-    width: { type: "integer", minimum: 1, default: 1280 },
+    enabled: { type: "boolean", default: true },
+    width: {
+      type: "integer",
+      minimum: 1,
+      default: 1280,
+      "x-ui": {
+        labelKey: "width.label",
+        descriptionKey: "width.help",
+        groupKey: "group.basic",
+        order: 1,
+        visibleWhen: { path: "/enabled", equals: true },
+      },
+    },
+    mode: {
+      type: "string",
+      enum: ["fit", "cover"],
+      default: "fit",
+      "x-ui": { enumKeys: ["mode.fit", "mode.cover"] },
+    },
   },
-  required: ["resize"],
-  if: { properties: { resize: { const: true } }, required: ["resize"] },
+  required: ["enabled"],
+  if: { properties: { enabled: { const: true } }, required: ["enabled"] },
   then: { required: ["width"] },
 },
 ```
 
-## 敏感字段与不可变字段
+---
 
-插件配置根节点必须为非敏感对象。字段通过 `x-sensitive: true` 声明为密钥，`createInstance` 只收到普通配置；运行时使用[密钥服务](./plugin-services.md#密钥与运行状态)读取。管理接口的凭据编辑格式见 [HTTP API](../reference/http-api.md#插件配置与敏感值)。
+## 三类 Schema 的能力边界 {#三类-schema-的边界}
 
-敏感字段不得声明默认值，祖先默认值也不得包含敏感值。数组内的不可变性必须在数组节点声明。
+三者都可省略（省略等价于空对象 `{}`）；显式声明时根节点必须是 `type: "object"`：
 
-敏感对象整体保存为凭据；数组内任意静态字段敏感时，整个数组作为一个凭据值，编辑路径指向数组。不得为这些敏感值提供默认值，包括敏感数组的空数组默认值。
+| 能力 | 插件配置 (`configSchema`) | 请求参数 (`paramsSchema`) | 主题配置 (`configSchema`) |
+| --- | --- | --- | --- |
+| 字段类型 | `object` / `array` / `string` / `number` / `integer` / `boolean` / `null` | 仅一层 `string` / `number` / `integer` / `boolean` | 同插件配置 |
+| 必填 (`required`) | 支持 | 不支持（全可选） | 支持 |
+| 组合约束 (`allOf`/`if` 等) | 支持 | 仅单个参数内部 | 支持 |
+| 密钥与不可变 (`x-sensitive`/`x-immutable`) | 支持 | 不支持 | 不支持 |
+| 多语言文本 (`x-localized`) | 不支持 | 不支持 | 支持 |
 
-`x-immutable` 在配置保存时比较新旧实际值，缺失也参与比较；声明在对象上时保护整个对象，包括其中的敏感值。普通编辑不能补上原先缺失的不可变字段。升级同时检查新旧 Schema，不能修改或删除已有不可变值，但允许初始化原先缺失的不可变字段；复制则创建新实例。更换已有存储目标应创建新实例。
+### 支持的关键字
 
-本地目录另有路径处理：`localDirectory.configPath` 指向的相对路径在保存时解析为应用数据目录下的绝对路径，再执行补充校验和不可变比较，详见[存储插件的本地目录声明](./plugin-storage.md)。
+| 分类 | 关键字 |
+| --- | --- |
+| 结构 | `$schema`、`type`、`properties`、`required`、`additionalProperties: false`、`items` |
+| 值与默认 | `enum`、`const`、`default` |
+| 数值 | `minimum`、`maximum`、`exclusiveMinimum`、`exclusiveMaximum`、`multipleOf` |
+| 字符串 | `minLength`、`maxLength`、`pattern`、`format`（`date`/`time`/`date-time`/`duration`/`email`/`hostname`/`ipv4`/`ipv6`/`uri`/`uri-reference`/`uuid`/`regex`） |
+| 数组 | `minItems`、`maxItems`、`uniqueItems` |
+| 组合约束 | `allOf`、`anyOf`、`oneOf`、`not`、`if`、`then`、`else` |
+| Picloom 扩展 | `x-ui`、`x-sensitive`、`x-immutable`、`x-localized` |
 
-## 请求参数
+几条需要注意的硬规则：
+- 每个字段必须有单一 `type`（不支持类型数组、`$ref`、开放对象或元组数组）；未声明的字段一律拒绝。
+- 不要使用 JSON Schema 的 `title` / `description` 内联文案，一律用 `x-ui` 指向 `messages` 里的键。
+- `allOf`/`anyOf`/`oneOf`/`not`/`if`/`then`/`else` 只能收窄已声明的字段约束，不能在分支里新增字段、`default` 或任何 `x-*` 扩展。
 
-`paramsSchema` 的参数只能是可选的一层字符串、数值或布尔值。字段可用普通约束和字段内组合约束；不支持嵌套对象、数组、null、必填或跨参数约束。`default` 仅供访问链接界面显式添加参数时初始化，服务端不补值。公开同名参数约束须一致；默认声明不一致（包括部分未声明）时仍可手填，但不选择任意一个默认值。空字符串传为 `?key=`，false 和 0 正常传输，未设置才省略。
+---
 
-## SDK 类型
+## 默认值、密钥与不可变字段 {#默认值与保存}
 
-本文中的 `Config` 是 `Record<string, Json>`。`Json` 可以是字符串、数值、布尔值、`null`、数组或 JSON 对象，不包含函数、流或类实例。
+### 默认值（`default`）
+- `default` 只用来初始化**新建表单**和**显式点击“新增一项”的数组元素**。
+- 管理员清空字段后，保存和读取时都不会偷偷补回默认值；必填请用 `required` 或 `if/then` 声明。
+- `""`、`false`、`0`、`[]` 都是有效的已填值，与字段缺失区分开。
 
-SDK 将配置数据 `Config` 与声明规则分开：`ConfigSchema` 描述配置，`ParamsSchema` 描述请求参数，`FieldSchema` 描述配置字段，`SchemaConstraint` 描述组合分支。直接在 `satisfies Definition<...>` 中填写即可获得类型提示；将 Schema 提取为变量时，使用对应类型：
+### 密钥字段（`x-sensitive: true`） {#敏感字段与不可变字段}
+- 仅插件配置可用。标记的字段（可以是字符串、对象或含敏感子字段的数组）会加密独立存储，不传给 `createInstance({ config })`，运行时通过 `services.readSecrets()` 读取。
+- 默认值（`default`）不得包含敏感值：敏感字段本身不能声明 `default`，含敏感子字段的对象 `default` 只能填写普通兄弟字段，敏感数组不能声明 `default`。
 
-```ts
-import type { ConfigSchema } from "@picloom/plugin-sdk";
+### 不可变字段（`x-immutable: true`）
+- 仅插件配置可用。创建后普通编辑不能修改或补填该字段；如果是数组，需直接标在数组节点上。
+- 升级插件版本时允许初始化旧版中原本不存在的新不可变字段，但仍不能改动已有值。
 
-const configSchema = {
-  type: "object",
-  properties: {
-    width: { type: "integer", minimum: 1, default: 1280 },
-  },
-} satisfies ConfigSchema;
-```
+---
 
-类型检查可以发现类型名拼写、关键字值类型、请求参数嵌套及分支内默认值等错误。字段引用是否存在、默认值是否满足约束等仍由宿主校验；TypeScript 类型不会改变配置值或保存规则。
+## 表单显示提示（`x-ui`） {#表单提示}
+
+所有 `x-ui` 字段都是可选的，只影响后台表单展示，不改变数据校验：
+
+| 字段 | 类型 | 作用 |
+| --- | --- | --- |
+| `labelKey` | `string` | 字段标签（省略时显示字段名） |
+| `descriptionKey` | `string` | 字段下方说明 |
+| `enumKeys` | `string[]` | 与 `enum` 一一对应的选项文案 |
+| `groupKey` | `string` | 分组标题 |
+| `order` | `number` | 排序权重（小的靠前） |
+| `advanced` | `boolean` | 折叠进“高级选项” |
+| `widget` | `"textarea" \| "password"` | 多行文本框或密码遮罩（仅影响显示，存储密钥请用 `x-sensitive`） |
+| `visibleWhen` | `{ path: string; equals: Json }` | 当指定 JSON Pointer 的值相等时显示（隐藏不绕过校验） |
+
+---
+
+## 多语言字典（`messages`） {#多语言字典}
+
+插件和主题在顶层声明唯一的 `defaultLocale` 和 `messages`：
+
+- 包的显示名称与可选简介使用固定键 `"package.name"`（`defaultLocale` 必填）和 `"package.description"`（可选）。
+- `defaultLocale` 对应的字典必须包含**所有用到或翻译过的键**，且值非空；其他语言按需部分翻译即可。
+- 语言代码使用规范 BCP 47（如 `en-US`、`zh-CN`、`ja`），不限于宿主内置语言。
+- 查找顺序：**当前界面语言 → 基础语言（如 `zh`）→ 包的 `defaultLocale` → 键名本身**。
+
+## 请求参数细节 {#请求参数}
+
+- 运行时宿主只提取当前处理链步骤已勾选开放且请求中实际传入的参数键：未声明或未开放的查询参数会被直接忽略，未传入的参数在 `input.params` 中为 `undefined`（不会自动补入 `default`）。
+- 上传表单中的 `params` 是 JSON 字符串，值必须使用真实 JSON 类型（数值不能传 `"0"`，布尔不能传 `"false"`）。
+- 访问 URL 的查询字符串（如 `?width=800&blur=false`）由宿主按声明类型解析；同一标量参数不能重复传。
+- 把 Schema 抽成独立常量时，写成 `as const satisfies ConfigSchema`（从 `@picloom/plugin-sdk` 导入 `ConfigSchema` / `ParamsSchema`，或从 `@picloom/theme-sdk` 导入 `ThemeConfigSchema`）即可在 `definePlugin` / `defineTheme` 中保留完整类型推导。

@@ -1,4 +1,4 @@
-import { validConfigPath } from "../plugins/local-directory";
+import { validConfigPointer } from "@picloom/package-rules/validate";
 import {
   cp,
   mkdir,
@@ -259,7 +259,7 @@ export class Backups {
           (s) =>
             !/^[a-f0-9-]{36}$/.test(s.id) ||
             s.directory !== "originals/" + s.id ||
-            !validConfigPath(s.configPath),
+            !validConfigPointer(s.configPath),
         )
       )
         throw invalid();
@@ -312,15 +312,6 @@ export class Backups {
         manifest.encryptionKey,
         key,
       );
-      const plugins = join(data, "plugins");
-      for (const entry of await readdir(plugins, { withFileTypes: true }).catch(
-        () => [],
-      ))
-        if (entry.isDirectory() && !entry.name.startsWith("."))
-          await rename(
-            join(plugins, entry.name),
-            join(plugins, "package-" + crypto.randomUUID()),
-          );
       await copyTree(
         join(this.root, "service.lock"),
         join(data, "service.lock"),

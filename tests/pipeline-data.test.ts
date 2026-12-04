@@ -1,13 +1,14 @@
-import type { ConfigSchema, ParamsSchema } from "@picloom/plugin-sdk";
-import { test, expect } from "bun:test";
-import { pipelineData } from "../src/core/pipeline-data";
-import { fixture } from "./helpers";
 import {
-  type Definition,
+  definePlugin,
+  type ConfigSchema,
+  type ParamsSchema,
   type PipelineContext,
   type Config,
   type Json,
-} from "../src/plugins/api";
+} from "@picloom/plugin-sdk";
+import { test, expect } from "bun:test";
+import { pipelineData } from "../src/core/pipeline-data";
+import { fixture } from "./helpers";
 
 test("execution data copies JSON values and enforces a total size limit", () => {
   const data = pipelineData(),
@@ -57,11 +58,11 @@ test("all stages share data within an attempt; failed actions release sources an
   });
   let fail = true;
   const calls: string[] = [];
-  const schema: ConfigSchema = {
+  const schema = {
     type: "object",
     properties: { role: { type: "string", enum: ["produce", "consume"] } },
     required: ["role"],
-  };
+  } as const satisfies ConfigSchema<"package.name">;
   const run = (stage: string, role: string, ctx: PipelineContext) => {
     calls.push(stage + ":" + role);
     if (role === "produce") {
@@ -83,11 +84,11 @@ test("all stages share data within an attempt; failed actions release sources an
     paramsSchema: {
       type: "object",
       properties: { run: { type: "boolean" } },
-    } satisfies ParamsSchema,
+    } as const satisfies ParamsSchema<"package.name">,
     async createInstance({ config }: { config: Readonly<Config> }) {
       return {
         async process(_input: unknown, ctx: PipelineContext) {
-          expect("createOutput" in (_input as object)).toBe(true);
+          expect("writeOutput" in (_input as object)).toBe(true);
           expect("set" in ctx.data).toBe(true);
           run(stage, String(config.role), ctx);
           return { status: "pass" as const };
@@ -95,14 +96,11 @@ test("all stages share data within an attempt; failed actions release sources an
       };
     },
   });
-  const def: Definition<"processor"> = {
+  const def = definePlugin({
     defaultLocale: "en-US",
-    nameKey: "package.name",
     messages: { "en-US": { "package.name": "Data" } },
-
     id: "test.data",
-
-    version: "1",
+    version: "1.0.0",
     apiVersion: 1,
     kind: "processor",
     stages: {
@@ -111,23 +109,23 @@ test("all stages share data within an attempt; failed actions release sources an
       post_save: {
         configSchemaVersion: 1,
         configSchema: schema,
-        async createInstance({ config }) {
+        async createInstance({ config }: { config: Readonly<Config> }) {
           return {
-            async process(_input, ctx) {
+            async process(_input: unknown, ctx: PipelineContext) {
               run("post_save", String(config.role), ctx);
-              return { status: "pass" };
+              return { status: "pass" as const };
             },
           };
         },
       },
     },
-  };
+  });
   try {
-    f.app.plugins.register(def);
+    f.app.plugins.register(def, { source: "external" });
     const steps = (action = false) =>
       ["produce", "consume"].map((role) => ({
-        pluginId: def.id,
-        version: "1",
+        pluginId: def.manifest.id,
+        version: "1.0.0",
         config: { role },
         ...(action
           ? {}

@@ -83,14 +83,13 @@ export class Configuration {
             ].filter((key): key is string => !!key);
           }),
         );
-        keys.add(definition.nameKey);
+        keys.add("package.name");
         result.push({
           id: instance.id,
           plugin: {
             id: definition.id,
           },
           defaultLocale: definition.defaultLocale,
-          nameKey: definition.nameKey,
           paramsSchema: { type: "object", properties: exposed },
           messages: Object.fromEntries(
             Object.entries(definition.messages).map(([locale, dictionary]) => [

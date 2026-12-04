@@ -22,12 +22,14 @@ export async function configurationRequest(
   body: () => Promise<Record<string, unknown>>,
   query = new URLSearchParams(),
 ): Promise<Response | null> {
-  if (path === "/api/plugins" && method === "GET")
+  if (path === "/api/plugins" && method === "GET") {
+    const all = await app.packages.list();
     return json(
-      (await app.packages.list()).filter((p) => p.status === "loaded"),
+      query.get("status") === "loaded"
+        ? all.filter((p) => p.status === "loaded")
+        : all,
     );
-  if (path === "/api/plugin-packages" && method === "GET")
-    return json(await app.packages.list());
+  }
   if (path === "/api/plugins/install" && method === "POST") {
     const b = await body();
     strings(b, ["ticket"]);
@@ -54,19 +56,6 @@ export async function configurationRequest(
       return json({ ok: true });
     }
   }
-  const definition = path.match(/^\/api\/plugins\/([^/]+)\/versions\/([^/]+)$/);
-  if (definition && method === "GET")
-    return json(
-      requireValue(
-        app.plugins
-          .definitionsView()
-          .find(
-            (d) =>
-              d.id === decodeURIComponent(definition[1]!) &&
-              d.version === decodeURIComponent(definition[2]!),
-          ),
-      ),
-    );
   const usages = path.match(/^\/api\/plugins\/([^/]+)\/configurations$/);
   if (usages && method === "GET")
     return json(
@@ -166,9 +155,11 @@ export async function configurationRequest(
       )
         throw new AppError("INVALID_INPUT", "配置必须为对象");
       const definition = app.plugins
-        .definitionsView()
-        .find((d) => d.id === b.pluginId && d.version === b.version);
-      if (definition?.kind !== "storage")
+        .manifestsView()
+        .find(
+          (d) => d.manifest.id === b.pluginId && d.manifest.version === b.version,
+        );
+      if (definition?.manifest.kind !== "storage")
         throw new AppError("INVALID_INPUT", "这里只能创建存储源");
       const value = await app.plugins.save({
         id,

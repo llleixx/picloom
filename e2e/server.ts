@@ -1,3 +1,4 @@
+import { definePlugin } from "@picloom/plugin-sdk";
 import { maxUploadBodyBytes } from "../shared/runtime-settings";
 import { bootstrap, initializeDevelopment } from "../src/bootstrap";
 import { handler } from "../src/http/app";
@@ -36,217 +37,213 @@ const app = await bootstrap(
 await app.auth.initialize("admin", "test-password-123");
 // Exercise post-save forms and execution without depending on an external service.
 if (scenario === "configuration")
-  app.plugins.register({
-    defaultLocale: "en-US",
-    nameKey: "package.name",
-    messages: {
-      "en-US": {
-        "package.name": "Test webhook",
-        "settings.url.label": "Target URL",
-        "settings.token.label": "Bearer Token",
-      },
-    },
-
-    id: "test.webhook",
-
-    kind: "processor",
-    version: "1.0.0",
-    apiVersion: 1,
-    stages: {
-      post_save: {
-        configSchemaVersion: 1,
-        configSchema: {
-          type: "object",
-          properties: {
-            url: {
-              "x-ui": { labelKey: "settings.url.label" },
-              type: "string",
-              format: "uri",
-            },
-            token: {
-              "x-ui": { labelKey: "settings.token.label" },
-              type: "string",
-
-              "x-sensitive": true,
-            },
-          },
-          required: ["url"],
-          additionalProperties: false,
-        },
-        async createInstance({ config, services }) {
-          const secrets = (await services.readSecrets()).value;
-          return {
-            async process(input, context) {
-              const response = await fetch(String(config.url), {
-                method: "POST",
-                signal: context.signal,
-                headers: {
-                  "content-type": "application/json",
-                  authorization: "Bearer " + secrets.token,
-                },
-                body: JSON.stringify({ url: input.url }),
-              });
-              await response.body?.cancel();
-              if (!response.ok) throw new Error("Test webhook failed");
-              return { status: "pass" };
-            },
-          };
+  app.plugins.register(
+    definePlugin({
+      defaultLocale: "en-US",
+      messages: {
+        "en-US": {
+          "package.name": "Test webhook",
+          "settings.url.label": "Target URL",
+          "settings.token.label": "Bearer Token",
         },
       },
-    },
-  });
-if (scenario === "configuration")
-  app.plugins.register({
-    defaultLocale: "en-US",
-    nameKey: "package.name",
-    messages: {
-      "en-US": {
-        "package.name": "Schema test",
-        "settings.enabled.label": "Show details",
-        "settings.empty.label": "Empty settings",
-        "settings.emptySecret.label": "Empty secret",
-        "settings.detail.label": "Details",
-        "settings.nested.label": "Nested settings",
-        "settings.nested.label.label": "Nested name",
-        "settings.items.label": "Items",
-        "settings.nulls.label": "Null items",
-        "settings.items.items.name.label": "Item name",
-        "settings.items.items.tags.label": "Item tags",
-        "settings.secretItems.label": "Secret items",
-      },
-    },
-
-    id: "test.form",
-
-    kind: "path",
-    version: "1",
-    apiVersion: 1,
-    configSchemaVersion: 1,
-    configSchema: {
-      type: "object",
-      properties: {
-        empty: {
-          type: "object",
-          properties: {},
-          "x-ui": { labelKey: "settings.empty.label" },
-        },
-        toString: { type: "string" as const },
-        emptySecret: {
-          type: "string",
-          "x-sensitive": true,
-          "x-ui": { labelKey: "settings.emptySecret.label" },
-        },
-        enabled: {
-          "x-ui": { labelKey: "settings.enabled.label" },
-          type: "boolean",
-          default: false,
-        },
-        detail: {
-          "x-ui": {
-            labelKey: "settings.detail.label",
-            visibleWhen: { path: "/enabled", equals: true },
-          },
-          type: "string",
-        },
-        nested: {
-          "x-ui": { labelKey: "settings.nested.label", advanced: true },
-          type: "object",
-
-          properties: {
-            label: {
-              "x-ui": { labelKey: "settings.nested.label.label" },
-              type: "string",
-              default: "default",
-            },
-          },
-        },
-        items: {
-          "x-ui": { labelKey: "settings.items.label" },
-          type: "array",
-
-          items: {
+      id: "test.webhook",
+      kind: "processor",
+      version: "1.0.0",
+      apiVersion: 1,
+      stages: {
+        post_save: {
+          configSchemaVersion: 1,
+          configSchema: {
             type: "object",
             properties: {
-              name: {
-                "x-ui": { labelKey: "settings.items.items.name.label" },
+              url: {
+                "x-ui": { labelKey: "settings.url.label" },
                 type: "string",
+                format: "uri",
               },
-              tags: {
-                type: "array",
-                items: { type: "string" },
-                "x-ui": { labelKey: "settings.items.items.tags.label" },
+              token: {
+                "x-ui": { labelKey: "settings.token.label" },
+                type: "string",
+                "x-sensitive": true,
               },
             },
-            required: ["name"],
-          },
-        },
-        nulls: {
-          "x-ui": { labelKey: "settings.nulls.label" },
-          type: "array",
-          items: { type: "null", default: null },
-        },
-        secretItems: {
-          "x-ui": { labelKey: "settings.secretItems.label" },
-          type: "array",
-
-          items: {
-            type: "object",
-            properties: { token: { type: "string", "x-sensitive": true } },
-            required: ["token"],
+            required: ["url"],
+            additionalProperties: false,
+          } as const,
+          async createInstance({ config, services }) {
+            const secrets = await services.readSecrets();
+            return {
+              async process(input, context) {
+                const response = await fetch(String(config.url), {
+                  method: "POST",
+                  signal: context.signal,
+                  headers: {
+                    "content-type": "application/json",
+                    authorization: "Bearer " + secrets.token,
+                  },
+                  body: JSON.stringify({ url: input.url }),
+                });
+                await response.body?.cancel();
+                if (!response.ok) throw new Error("Test webhook failed");
+                return { status: "pass" };
+              },
+            };
           },
         },
       },
-      if: { properties: { enabled: { const: true } }, required: ["enabled"] },
-      then: { required: ["detail"] },
-      additionalProperties: false,
-    },
-    async createInstance() {
-      return {
-        async generate(input) {
-          return { logicalKey: "test/" + input.record.id + ".png" };
+    }),
+    { source: "external" },
+  );
+if (scenario === "configuration")
+  app.plugins.register(
+    definePlugin({
+      defaultLocale: "en-US",
+      messages: {
+        "en-US": {
+          "package.name": "Schema test",
+          "settings.enabled.label": "Show details",
+          "settings.empty.label": "Empty settings",
+          "settings.emptySecret.label": "Empty secret",
+          "settings.detail.label": "Details",
+          "settings.nested.label": "Nested settings",
+          "settings.nested.label.label": "Nested name",
+          "settings.items.label": "Items",
+          "settings.nulls.label": "Null items",
+          "settings.items.items.name.label": "Item name",
+          "settings.items.items.tags.label": "Item tags",
+          "settings.secretItems.label": "Secret items",
         },
-      };
-    },
-  });
+      },
+      id: "test.form",
+      kind: "path",
+      version: "1.0.0",
+      apiVersion: 1,
+      configSchemaVersion: 1,
+      configSchema: {
+        type: "object",
+        properties: {
+          empty: {
+            type: "object",
+            properties: {},
+            "x-ui": { labelKey: "settings.empty.label" },
+          },
+          toString: { type: "string" as const },
+          emptySecret: {
+            type: "string",
+            "x-sensitive": true,
+            "x-ui": { labelKey: "settings.emptySecret.label" },
+          },
+          enabled: {
+            "x-ui": { labelKey: "settings.enabled.label" },
+            type: "boolean",
+            default: false,
+          },
+          detail: {
+            "x-ui": {
+              labelKey: "settings.detail.label",
+              visibleWhen: { path: "/enabled", equals: true },
+            },
+            type: "string",
+          },
+          nested: {
+            "x-ui": { labelKey: "settings.nested.label", advanced: true },
+            type: "object",
+            properties: {
+              label: {
+                "x-ui": { labelKey: "settings.nested.label.label" },
+                type: "string",
+                default: "default",
+              },
+            },
+          },
+          items: {
+            "x-ui": { labelKey: "settings.items.label" },
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                name: {
+                  "x-ui": { labelKey: "settings.items.items.name.label" },
+                  type: "string",
+                },
+                tags: {
+                  type: "array",
+                  items: { type: "string" },
+                  "x-ui": { labelKey: "settings.items.items.tags.label" },
+                },
+              },
+              required: ["name"],
+            },
+          },
+          nulls: {
+            "x-ui": { labelKey: "settings.nulls.label" },
+            type: "array",
+            items: { type: "null", default: null },
+          },
+          secretItems: {
+            "x-ui": { labelKey: "settings.secretItems.label" },
+            type: "array",
+            items: {
+              type: "object",
+              properties: { token: { type: "string", "x-sensitive": true } },
+              required: ["token"],
+            },
+          },
+        },
+        if: { properties: { enabled: { const: true } }, required: ["enabled"] },
+        then: { required: ["detail"] },
+        additionalProperties: false,
+      } as const,
+      async createInstance() {
+        return {
+          async generate(input) {
+            return { logicalKey: "test/" + input.record.id + ".png" };
+          },
+        };
+      },
+    }),
+    { source: "external" },
+  );
 const profile = await initializeDevelopment(app);
 if (scenario === "moderation") {
-  app.plugins.register({
-    defaultLocale: "en-US",
-    nameKey: "package.name",
-    messages: { "en-US": { "package.name": "Review" } },
-
-    id: "test.review",
-
-    version: "1",
-    apiVersion: 1,
-    kind: "processor",
-    stages: {
-      post_save: {
-        configSchemaVersion: 1,
-        configSchema: { type: "object", properties: {} },
-        async createInstance() {
-          return {
-            async process() {
-              return {
-                status: "block",
-                details: {
-                  label: "Test content",
-                  score: 82,
-                  labels: [{ label: "Test", score: 82 }],
-                },
-              };
-            },
-          };
+  app.plugins.register(
+    definePlugin({
+      defaultLocale: "en-US",
+      messages: { "en-US": { "package.name": "Review" } },
+      id: "test.review",
+      version: "1.0.0",
+      apiVersion: 1,
+      kind: "processor",
+      stages: {
+        post_save: {
+          configSchemaVersion: 1,
+          configSchema: { type: "object", properties: {} } as const,
+          async createInstance() {
+            return {
+              async process() {
+                return {
+                  status: "block",
+                  details: {
+                    label: "Test content",
+                    score: 82,
+                    labels: [{ label: "Test", score: 82 }],
+                  },
+                };
+              },
+            };
+          },
         },
       },
-    },
-  });
+    }),
+    { source: "external" },
+  );
   const current = await app.configuration.profileEditor(profile);
   if (!current.postSavePipelineId) {
     const chain = await app.configuration.savePipeline({
       name: "Review",
       kind: "post_save",
-      steps: [{ pluginId: "test.review", version: "1", config: {} }],
+      steps: [{ pluginId: "test.review", version: "1.0.0", config: {} }],
     });
     await app.configuration.saveProfileEditor(
       {

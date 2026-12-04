@@ -8,6 +8,7 @@ import { downloadImage } from "../infra/remote-image";
 import { isWebRequest } from "../../shared/web-routes";
 import { isSiteAdmin } from "../../shared/roles";
 import { checkHotlink } from "./hotlink";
+import { resolveRequestOrigin } from "./origin";
 import type { Application } from "../bootstrap";
 import { AppError, requireValue } from "../core/errors";
 import { parseQuery, parseUploadParams } from "../core/request-params";
@@ -17,7 +18,8 @@ import type { FileView, ClientSettings } from "../../shared/api";
 import { publicPath, publicPathKey } from "../infra/files";
 import { webPage } from "./static";
 import { configurationRequest } from "./configuration";
-import { PACKAGE_LIMIT } from "../plugins/archive";
+import { readMultipartPackage } from "./package-upload";
+import { createStructuredLogger } from "../plugins/manager";
 const jsonResponse = (
   value: unknown,
   status = 200,
@@ -77,7 +79,7 @@ const view = (f: FileRecord, origin: string): FileView => ({
 export function handler(app: Application) {
   return async (req: Request, client = "127.0.0.1"): Promise<Response> => {
     const requestId = crypto.randomUUID();
-    const requestOrigin = new URL(req.url).origin;
+    const requestOrigin = resolveRequestOrigin(req);
     const json = (
       value: unknown,
       status = 200,
@@ -333,9 +335,7 @@ export function handler(app: Application) {
         ) {
           if (auth.user.role !== "owner")
             throw new AppError("FORBIDDEN", "Owner required", 403);
-          return json(
-            await themeRequest(app.themes, req, path, () => body(req)),
-          );
+          return await themeRequest(app.themes, req, path, () => body(req));
         }
         if (path === "/api/access-parameters" && method === "GET")
           return json(await app.configuration.accessParameters());
@@ -371,9 +371,8 @@ export function handler(app: Application) {
         // Installing or reloading a package executes code with server privileges.
         // Keep package management separate from using already installed plugins.
         if (
-          (path === "/api/plugin-packages" ||
-            (path.startsWith("/api/plugins/") &&
-              !["GET", "HEAD"].includes(method))) &&
+          path.startsWith("/api/plugins/") &&
+          !["GET", "HEAD"].includes(method) &&
           auth.user.role !== "owner"
         )
           throw new AppError("FORBIDDEN", "Owner required", 403);
@@ -417,49 +416,9 @@ export function handler(app: Application) {
           return json({ ok: true });
         }
         if (path === "/api/plugins/inspect" && method === "POST") {
-          const reader = req.body?.getReader();
-          if (!reader)
-            throw new AppError("PLUGIN_PACKAGE_INVALID", "请选择 ZIP 插件包");
-          const parts: Uint8Array[] = [];
-          let size = 0;
-          try {
-            for (;;) {
-              const { done, value } = await reader.read();
-              if (done) break;
-              size += value.length;
-              if (size > PACKAGE_LIMIT + 65536)
-                throw new AppError("TOO_LARGE", "插件包不得超过 20 MB", 413);
-              parts.push(value);
-            }
-          } finally {
-            await reader.cancel();
-            reader.releaseLock();
-          }
-          const bytes = new Uint8Array(size);
-          let offset = 0;
-          for (const part of parts) {
-            bytes.set(part, offset);
-            offset += part.length;
-          }
-          let form: FormData;
-          try {
-            form = await new Response(bytes, {
-              headers: {
-                "content-type": req.headers.get("content-type") ?? "",
-              },
-            }).formData();
-          } catch {
-            throw new AppError(
-              "PLUGIN_PACKAGE_INVALID",
-              "请使用 multipart 上传 ZIP 插件包",
-            );
-          }
-          const file = form.get("file");
-          if (!(file instanceof File))
-            throw new AppError("PLUGIN_PACKAGE_INVALID", "请选择 ZIP 插件包");
           return json(
             await app.packages.inspect(
-              new Uint8Array(await file.arrayBuffer()),
+              await readMultipartPackage(req, "PLUGIN_PACKAGE_INVALID"),
             ),
           );
         }
@@ -472,7 +431,11 @@ export function handler(app: Application) {
               importRoute[1]!,
               await body(req),
               auth.user.id,
-              { signal: req.signal, requestId, log() {} },
+              {
+                signal: req.signal,
+                requestId,
+                log: createStructuredLogger({ requestId }),
+              },
             ),
           );
         const configuration = isSiteAdmin(auth.user.role)
@@ -960,7 +923,7 @@ export function handler(app: Application) {
       }
       if (!["GET", "HEAD"].includes(method))
         throw new AppError("METHOD", "Method not allowed", 405);
-      checkHotlink(req, app.config);
+      checkHotlink(req, app.config, requestOrigin);
       const file = await app.files.find(path);
       return await app.files.access(
         file,

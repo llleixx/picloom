@@ -1,23 +1,21 @@
-import { retainStream } from "@picloom/plugin-sdk";
-import { scanScope, decodeCursor, encodeCursor } from "../shared/enumeration";
 import { mkdir, open, readFile, link, readdir, lstat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
+import { definePlugin, PluginError, type Locator } from "@picloom/plugin-sdk";
 import {
-  safePath,
-  remove,
-  writeStream,
   logicalKey as validateKey,
-} from "@picloom/plugin-sdk";
-import {
-  PluginError,
-  type Definition,
-  type Locator,
-} from "@picloom/plugin-sdk";
-export const localStorage: Definition<"storage"> = {
+  remove,
+  retainStream,
+  safePath,
+  writeStream,
+} from "@picloom/plugin-sdk/fs";
+import { decodeCursor, encodeCursor, scanScope } from "@picloom/plugin-sdk/scan";
+
+export const localStorage = definePlugin({
+  id: "builtin.local",
+  version: "1.0.0",
+  kind: "storage",
   defaultLocale: "en-US",
-  nameKey: "package.name",
-  descriptionKey: "package.description",
   messages: {
     "en-US": {
       "package.name": "Local Storage",
@@ -30,13 +28,7 @@ export const localStorage: Definition<"storage"> = {
       "settings.root.label": "根目录",
     },
   },
-
-  id: "builtin.local",
   localDirectory: { configPath: "/root" },
-
-  kind: "storage",
-  version: "1.0.0",
-  apiVersion: 1,
   configSchemaVersion: 1,
   configSchema: {
     type: "object",
@@ -44,7 +36,6 @@ export const localStorage: Definition<"storage"> = {
       root: {
         "x-ui": { labelKey: "settings.root.label" },
         type: "string",
-
         minLength: 1,
         "x-immutable": true,
       },
@@ -64,11 +55,9 @@ export const localStorage: Definition<"storage"> = {
     const objectKey = (logical: string) => {
       const value = validateKey(logical);
       if (value === ".picloom" || value.startsWith(".picloom/"))
-        throw new PluginError(
-          "INVALID_INPUT",
-          "Reserved storage directory",
-          false,
-        );
+        throw new PluginError("INVALID_INPUT", "Reserved storage directory", {
+          retryable: false,
+        });
       return value;
     };
     const recordPath = async (logical: string) =>
@@ -104,7 +93,6 @@ export const localStorage: Definition<"storage"> = {
           locator: { key: string };
           byteSize: number;
         }> = [];
-        // Bound directory work too: an empty page may still have a next cursor.
         let work = 0;
         while (stack.length && items.length < limit && work++ < limit * 4) {
           ctx.signal.throwIfAborted();
@@ -174,10 +162,12 @@ export const localStorage: Definition<"storage"> = {
           throw new PluginError(
             "CONFLICT",
             "Object belongs to another operation",
-            false,
+            { retryable: false },
           );
         if (!existing && (await Bun.file(target).exists()))
-          throw new PluginError("CONFLICT", "Object already exists", false);
+          throw new PluginError("CONFLICT", "Object already exists", {
+            retryable: false,
+          });
         if (!existing) {
           const f = await open(record, "wx");
           try {
@@ -240,7 +230,6 @@ export const localStorage: Definition<"storage"> = {
         return {
           type: "stream",
           stream: retainStream(Bun.file(path).stream(), () => {}, ctx.signal),
-          byteSize: Bun.file(path).size,
         };
       },
       async delete({ storageKey, locator }, ctx) {
@@ -256,4 +245,4 @@ export const localStorage: Definition<"storage"> = {
       },
     };
   },
-};
+});

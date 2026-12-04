@@ -1,23 +1,52 @@
 # 处理插件
 
-按处理时机选择要实现的阶段。
+处理插件（`kind: "processor"`）运行在处理链步骤中，可以在三个不同阶段介入图片处理。一个插件可以同时支持多个阶段，每个阶段各自声明配置和实现。
 
-| 阶段                                    | 示例需求                 | 处理结果                 |
-| --------------------------------------- | ------------------------ | -------------------------------- |
-| [上传处理](./processors/upload.md)      | 保存前缩小图片、添加水印 | 最终存储的图片内容与归类         |
-| [访问处理](./processors/access.md)      | 用链接参数请求缩略图     | 本次访问结果，原图不变           |
-| [保存后处理](./processors/post-save.md) | 替换或审核已保存图片、发送通知 | 图片内容、归类、公开可用状态或外部操作 |
+## 选择阶段
 
-各阶段通过 `process` 接收当前内容并将接受的结果交给后续步骤；保存后阶段还可累计屏蔽或删除决定。
+| 阶段 | 运行时机 | 典型场景 | 详细教程 |
+| --- | --- | --- | --- |
+| `upload` | 保存到存储之前（同步） | 压缩尺寸、转格式、加水印、自动打标签 | [上传处理](./processors/upload.md) |
+| `access` | 访问公开图片且未命中缓存时（按需） | 动态缩略图、按需裁剪或固定水印，不改原图 | [访问处理](./processors/access.md) |
+| `post_save` | 图片发布后的后台任务（异步） | 内容审核（屏蔽/删除）、Webhook 通知、异步替换 | [保存后处理](./processors/post-save.md) |
 
-## 定义与阶段
+## `stages` 声明结构 {#定义与阶段}
 
-| 定义字段           | 类型                                            | 必需 | 含义                           |
-| ------------------ | ----------------------------------------------- | ---- | ------------------------------ |
-| `kind`             | `"processor"`                                   | 是   | 插件类型                       |
-| `stages`           | `StageDefinitions`                              | 是   | 至少包含一个阶段描述           |
-| `stages.upload`    | `Descriptor<UploadPlugin>`，可附 `paramsSchema` | 否   | 上传处理实现                   |
-| `stages.access`    | `Descriptor<AccessPlugin>`，可附 `paramsSchema` | 否   | 访问处理实现                   |
-| `stages.post_save` | `Descriptor<PostSavePlugin>`                    | 否   | 保存后处理实现，不支持请求参数 |
+在 `definePlugin({...})` 中设置 `kind: "processor"`，把配置和实现放到 `stages` 对应的阶段里（至少声明一个阶段）：
 
-其他身份字段见 [插件基础](./plugin-start.md#入口定义)，各阶段描述的必需和可选字段见 [配置描述字段](./plugin-start.md#配置描述字段)。
+```ts
+export default definePlugin({
+  id: "example.my-processor",
+  version: "1.0.0",
+  kind: "processor",
+  defaultLocale: "en-US",
+  messages: { "en-US": { "package.name": "My processor" } },
+  stages: {
+    upload: {
+      configSchemaVersion: 1,
+      configSchema: { /* ... */ },
+      paramsSchema: { /* 可选：请求参数 */ },
+      async validateConfig(config) { return []; },        // 可选：按阶段补充校验
+      async migrateConfig({ from, config }) { return config; }, // 可选：按阶段升级迁移
+      async createInstance({ config, services }) {
+        return { async process(input, context) { /* ... */ } };
+      },
+    },
+    access: {
+      configSchemaVersion: 1,
+      cacheable: true, // 可选，默认 true；设为 false 禁用派生缓存
+      async createInstance({ config, services }) {
+        return { async process(input, context) { /* ... */ } };
+      },
+    },
+    post_save: {
+      configSchemaVersion: 1, // 保存后阶段不支持 paramsSchema
+      async createInstance({ config, services }) {
+        return { async process(input, context) { /* ... */ } };
+      },
+    },
+  },
+});
+```
+
+各阶段共用顶层的 `defaultLocale` 和 `messages`，不需要在阶段内重复声明字典。配置与宿主能力见[配置、密钥与宿主能力](./plugin-config.md)。

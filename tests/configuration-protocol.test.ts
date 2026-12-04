@@ -1,32 +1,51 @@
 import { expect, test } from "bun:test";
 import {
+  assertParamsSchema,
   assertSchema,
   initialConfig,
   initialValue,
+  readPointer,
   type Config,
-} from "../shared/config";
+  type ConfigSchema,
+  type FieldSchema,
+  type ParamsSchema,
+  type Schema,
+} from "@picloom/package-rules";
+import {
+  assertDeclaration,
+  compileSchema,
+  validateThemeConfig,
+  validateThemeManifest,
+} from "@picloom/package-rules/validate";
+import { definePlugin } from "@picloom/plugin-sdk";
 import { PluginManager } from "../src/plugins/manager";
 import { Secrets } from "../src/infra/secrets";
-import type { ConfigSchema, ParamsSchema } from "@picloom/plugin-sdk";
-import type { Definition } from "@picloom/plugin-sdk";
 import type { Instance, Persistence } from "../src/persistence/port";
-import { configuration, manifest, validateField } from "../src/themes/schema";
-import { requestParameters } from "../src/core/request-params";
+import { requestParameters, parseQuery } from "../src/core/request-params";
+import {
+  sameParameterConstraints,
+  sameParameterDefault,
+} from "../shared/parameter-fields";
 
-const definition = (schema: unknown, version = "1"): Definition<"path"> => ({
-  id: "test.protocol",
-  version,
-  kind: "path",
-  apiVersion: 1,
-  nameKey: "name",
-  defaultLocale: "en-US",
-  messages: { "en-US": { name: "Protocol" } },
-  configSchemaVersion: 1,
-  configSchema: schema as ConfigSchema,
-  async createInstance() {
-    throw new Error("Not used in preparation tests");
+const definition = (schema: unknown, version = "1.0.0") => ({
+  manifest: {
+    id: "test.protocol",
+    version,
+    kind: "path" as const,
+    apiVersion: 1 as const,
+    entry: "index.js",
+    defaultLocale: "en-US",
+    messages: { "en-US": { "package.name": "Protocol" } },
+    configSchemaVersion: 1,
+    ...(schema !== undefined ? { configSchema: schema as ConfigSchema } : {}),
+  } as any,
+  module: {
+    async createInstance() {
+      throw new Error("Not used in preparation tests");
+    },
   },
 });
+
 function memoryManager() {
   const records = new Map<string, Instance>();
   const secrets = new Secrets("00".repeat(32));
@@ -40,6 +59,21 @@ function memoryManager() {
   };
 }
 
+function validateThemeField(field: unknown) {
+  const root =
+    field && typeof field === "object" && (field as any).type === "object"
+      ? (field as Schema)
+      : ({ type: "object", properties: { value: field as FieldSchema } } as Schema);
+  assertSchema(root, "/configSchema", "theme");
+  assertDeclaration(root, "/configSchema", "theme");
+}
+
+function assertThemeConfig(schema: FieldSchema, value: unknown) {
+  const res = validateThemeConfig(schema, value);
+  if (!res.ok) throw new Error(res.errors[0]?.message ?? "Invalid theme config");
+  return res.value;
+}
+
 test("omitted plugin schemas normalize to closed empty objects without changing author declarations", async () => {
   const { manager } = memoryManager();
   const empty: ConfigSchema & ParamsSchema = {
@@ -47,27 +81,40 @@ test("omitted plugin schemas normalize to closed empty objects without changing 
     properties: {},
     additionalProperties: false,
   };
-  const path = definition(empty);
-  delete path.configSchema;
-  manager.register(path);
-  expect(path.configSchema).toBeUndefined();
-  const storage: Definition<"storage"> = {
-    ...path,
-    id: "test.empty-storage",
-    kind: "storage",
+  const pathSpec: any = {
+    id: "test.protocol",
+    version: "1.0.0",
+    kind: "path",
+    defaultLocale: "en-US",
+    messages: { "en-US": { "package.name": "Protocol" } },
+    configSchemaVersion: 1,
     async createInstance() {
       throw new Error("Not used");
     },
   };
-  manager.register(storage);
-  const processor: Definition<"processor"> = {
+  const path = definePlugin(pathSpec);
+  expect(pathSpec.configSchema).toBeUndefined();
+  manager.register(path, { source: "external" });
+
+  const storage = definePlugin({
+    id: "test.empty-storage",
+    version: "1.0.0",
+    kind: "storage",
+    defaultLocale: "en-US",
+    messages: { "en-US": { "package.name": "Storage" } },
+    configSchemaVersion: 1,
+    async createInstance() {
+      throw new Error("Not used");
+    },
+  });
+  manager.register(storage, { source: "external" });
+
+  const processorSpec: any = {
     id: "test.empty-processor",
-    version: "1",
-    apiVersion: 1,
+    version: "1.0.0",
     kind: "processor",
     defaultLocale: "en-US",
-    nameKey: "name",
-    messages: { "en-US": { name: "No custom fields" } },
+    messages: { "en-US": { "package.name": "No custom fields" } },
     stages: {
       upload: {
         configSchemaVersion: 1,
@@ -89,10 +136,12 @@ test("omitted plugin schemas normalize to closed empty objects without changing 
       },
     },
   };
-  manager.register(processor);
-  expect(processor.stages.access!.configSchema).toBeUndefined();
-  expect(processor.stages.access!.paramsSchema).toBeUndefined();
-  for (const view of manager.definitionsView()) {
+  const processor = definePlugin(processorSpec);
+  manager.register(processor, { source: "external" });
+  expect(processorSpec.stages.access.configSchema).toBeUndefined();
+  expect(processorSpec.stages.access.paramsSchema).toBeUndefined();
+
+  for (const { manifest: view } of manager.manifestsView()) {
     const stages =
       view.kind === "processor"
         ? Object.entries(view.stages)
@@ -112,10 +161,10 @@ test("omitted plugin schemas normalize to closed empty objects without changing 
         manager.prepare({ ...input, config: { unexpected: true } }),
       ).rejects.toMatchObject({ code: "CONFIG_INVALID" });
       if (stage === "upload" || stage === "access") {
-        expect("paramsSchema" in desc! && desc.paramsSchema).toEqual(empty);
+        expect((desc as any).paramsSchema).toEqual(empty);
         expect(
           requestParameters(
-            "paramsSchema" in desc! ? desc.paramsSchema : undefined,
+            (desc as any).paramsSchema,
             [],
             { unexpected: true },
             "body",
@@ -129,15 +178,13 @@ test("omitted plugin schemas normalize to closed empty objects without changing 
 test("omitted theme schemas normalize like plugin schemas and reject undeclared configuration", () => {
   const input = {
     id: "test.no-config",
-    version: "1",
+    version: "1.0.0",
     apiVersion: 1,
     defaultLocale: "en-US",
-    supportedLocales: ["en-US"],
-    nameKey: "name",
-    messages: { "en-US": { name: "No custom configuration" } },
+    messages: { "en-US": { "package.name": "No custom configuration" } },
     pages: { home: { entry: "entry.js" } },
   };
-  const normalized = manifest(input);
+  const normalized = validateThemeManifest(input);
   expect(input).not.toHaveProperty("configSchema");
   expect(normalized.configSchema).toEqual({
     type: "object",
@@ -145,7 +192,7 @@ test("omitted theme schemas normalize like plugin schemas and reject undeclared 
     additionalProperties: false,
   });
   expect(
-    manifest({
+    validateThemeManifest({
       ...input,
       configSchema: {
         type: "object",
@@ -155,27 +202,21 @@ test("omitted theme schemas normalize like plugin schemas and reject undeclared 
     }),
   ).toEqual(normalized);
   expect(
-    configuration(normalized.configSchema, undefined, true, false),
-  ).toEqual({});
-  for (const complete of [false, true]) {
-    expect(configuration(normalized.configSchema, {}, false, complete)).toEqual(
-      {},
-    );
-    expect(() =>
-      configuration(
-        normalized.configSchema,
-        { unexpected: true },
-        false,
-        complete,
-      ),
-    ).toThrow();
-  }
+    validateThemeConfig(normalized.configSchema, undefined, { initialize: true }),
+  ).toEqual({ ok: true, value: {} });
+  expect(validateThemeConfig(normalized.configSchema, {})).toEqual({
+    ok: true,
+    value: {},
+  });
+  expect(
+    validateThemeConfig(normalized.configSchema, { unexpected: true }).ok,
+  ).toBe(false);
   for (const configSchema of [null, false, [], {}, { type: "string" }])
-    expect(() => manifest({ ...input, configSchema })).toThrow();
+    expect(() => validateThemeManifest({ ...input, configSchema })).toThrow();
 });
 
 test("constraint branches only constrain declared fields and cannot change storage or UI", () => {
-  const base: Config = {
+  const base: Schema = {
     type: "object",
     properties: {
       token: { type: "string" },
@@ -197,7 +238,7 @@ test("constraint branches only constrain declared fields and cannot change stora
       const schema = {
         ...base,
         [key]: key === "allOf" ? [branch] : branch,
-      } as Config;
+      } as Schema;
       expect(() => assertSchema(schema)).toThrow();
     }
   }
@@ -208,6 +249,7 @@ test("constraint branches only constrain declared fields and cannot change stora
         ...base,
         allOf: [{ properties: { token: { "x-sensitive": true } } }],
       }),
+      { source: "external" },
     ),
   ).toThrow("/allOf/0/properties/token");
   expect(() =>
@@ -233,7 +275,7 @@ test("constraint branches only constrain declared fields and cannot change stora
 });
 
 test("draft defaults preserve explicit falsy values and never supply sensitive values", () => {
-  const schema: Config = {
+  const schema: Schema = {
     type: "object",
     properties: {
       text: { type: "string", default: "" },
@@ -273,7 +315,7 @@ test("draft defaults preserve explicit falsy values and never supply sensitive v
       default: [{ token: "synthetic" }],
     },
   ])
-    expect(() => assertSchema(bad as unknown as Config)).toThrow(
+    expect(() => assertSchema(bad as unknown as Schema)).toThrow(
       "Sensitive fields cannot have defaults",
     );
 });
@@ -289,8 +331,12 @@ test("preparation, secret clearing, copy and upgrade preserve submitted values a
       token: { type: "string", "x-sensitive": true },
     },
   };
-  manager.register(definition(schema), "external");
-  const input = { pluginId: "test.protocol", version: "1", name: "Protocol" };
+  manager.register(definition(schema), { source: "external" });
+  const input = {
+    pluginId: "test.protocol",
+    version: "1.0.0",
+    name: "Protocol",
+  };
   const first = await manager.prepare({
     ...input,
     config: { text: "", flag: false, number: 0 },
@@ -333,15 +379,15 @@ test("preparation, secret clearing, copy and upgrade preserve submitted values a
         },
         required: ["added"],
       },
-      "2",
+      "2.0.0",
     ),
-    "external",
+    { source: "external" },
   );
-  const preview = await manager.previewUpgrade(cleared.record.id, "2");
+  const preview = await manager.previewUpgrade(cleared.record.id, "2.0.0");
   expect(preview.configuration.config).toEqual({});
   expect(preview.fields.some((field) => field.path === "/added")).toBe(true);
   await expect(
-    manager.prepare({ ...input, version: "2", config: {} }),
+    manager.prepare({ ...input, version: "2.0.0", config: {} }),
   ).rejects.toThrow();
 });
 
@@ -358,8 +404,13 @@ test("conditional requirements still validate without closing condition objects"
         },
       ],
     }),
+    { source: "external" },
   );
-  const input = { pluginId: "test.protocol", version: "1", name: "Protocol" };
+  const input = {
+    pluginId: "test.protocol",
+    version: "1.0.0",
+    name: "Protocol",
+  };
   await expect(
     manager.prepare({ ...input, config: { mode: "resize" } }),
   ).rejects.toThrow();
@@ -387,7 +438,7 @@ test("theme declarations reject unusable fields and defaults before configuratio
     },
     { type: "string", "x-localized": true, default: { "en-US": 123 } },
   ])
-    expect(() => validateField(field)).toThrow("/configSchema");
+    expect(() => validateThemeField(field)).toThrow("/configSchema");
   const schema = {
     type: "object" as const,
     properties: {
@@ -396,8 +447,8 @@ test("theme declarations reject unusable fields and defaults before configuratio
     },
     required: ["required"],
   };
-  expect(() => validateField(schema)).not.toThrow();
-  expect(configuration(schema, { required: "" })).toEqual({ required: "" });
+  expect(() => validateThemeField(schema)).not.toThrow();
+  expect(assertThemeConfig(schema, { required: "" })).toEqual({ required: "" });
 });
 
 test("package catalogs reject stage metadata and declaration errors identify fields without values", () => {
@@ -414,58 +465,85 @@ test("package catalogs reject stage metadata and declaration errors identify fie
   });
   let error: unknown;
   try {
-    manager.register(path);
+    manager.register(path, { source: "external" });
   } catch (caught) {
     error = caught;
   }
   expect(String(error)).toContain("/configSchema/properties/value");
   expect(String(error)).not.toContain("private-default");
   expect(() =>
-    manager.register({
-      id: "test.stage",
-      version: "1",
-      kind: "processor",
-      apiVersion: 1,
-      nameKey: "name",
-      defaultLocale: "en-US",
-      messages: { "en-US": { name: "Stage" } },
-      stages: {
-        post_save: {
+    manager.register(
+      {
+        manifest: {
+          id: "test.stage",
+          version: "1.0.0",
+          kind: "processor",
+          apiVersion: 1,
+          entry: "index.js",
           defaultLocale: "en-US",
-          messages: { "en-US": {} },
-          configSchemaVersion: 1,
-          configSchema: { type: "object" },
-          async createInstance() {
-            return {
-              async process() {
-                return { status: "pass" };
-              },
-            };
+          messages: { "en-US": { "package.name": "Stage" } },
+          stages: {
+            post_save: {
+              defaultLocale: "en-US",
+              messages: { "en-US": {} },
+              configSchemaVersion: 1,
+              configSchema: { type: "object" },
+            },
           },
-        },
-      },
-    } as any),
-  ).toThrow("Stage localization");
-  for (const legacy of ["content", "uiHints", "translations"]) {
-    expect(() =>
-      manager.register({
-        ...definition({ type: "object" }),
-        kind: "processor",
-        stages: {
-          post_save: {
-            [legacy]: {},
-            configSchemaVersion: 1,
-            configSchema: { type: "object" },
-            async createInstance() {
-              return {
-                async process() {
-                  return { status: "pass" };
-                },
-              };
+        } as any,
+        module: {
+          stages: {
+            post_save: {
+              async createInstance() {
+                return {
+                  async process() {
+                    return { status: "pass" as const };
+                  },
+                };
+              },
             },
           },
         },
-      } as any),
+      },
+      { source: "external" },
+    ),
+  ).toThrow("Stage localization");
+  for (const legacy of ["content", "uiHints", "translations"]) {
+    const {
+      configSchema: _configSchema,
+      configSchemaVersion: _configSchemaVersion,
+      ...baseManifest
+    } = definition({ type: "object" }).manifest;
+    expect(() =>
+      manager.register(
+        {
+          manifest: {
+            ...baseManifest,
+            kind: "processor",
+            stages: {
+              post_save: {
+                [legacy]: {},
+                configSchemaVersion: 1,
+                configSchema: { type: "object" },
+              },
+            },
+          } as any,
+          module: {
+            stages: {
+              post_save: {
+                async createInstance() {
+                  return {
+                    async process() {
+                      return { status: "pass" as const };
+                    },
+                  };
+                },
+              },
+            },
+          },
+        },
+        { source: "external" },
+      ),
     ).toThrow("Stage localization");
   }
   expect(() =>
@@ -500,8 +578,13 @@ test("static sensitive arrays and immutable arrays keep their storage and edit g
         },
       },
     }),
+    { source: "external" },
   );
-  const input = { pluginId: "test.protocol", version: "1", name: "Protocol" };
+  const input = {
+    pluginId: "test.protocol",
+    version: "1.0.0",
+    name: "Protocol",
+  };
   const values = [{ token: "synthetic", label: "sample" }];
   const first = await manager.prepare({
     ...input,
@@ -523,8 +606,8 @@ test("static sensitive arrays and immutable arrays keep their storage and edit g
   ).rejects.toThrow();
 });
 
-test("theme draft validation preserves dictionaries while complete constraints run per language", () => {
-  const schema = {
+test("single-pass theme x-localized validation enforces BCP-47 keys and scalar string rules", () => {
+  const schema: FieldSchema = {
     type: "object",
     properties: {
       rows: {
@@ -537,38 +620,37 @@ test("theme draft validation preserves dictionaries while complete constraints r
             link: { type: "string", format: "uri" },
           },
           required: ["title"],
-          if: { properties: { title: { const: "Link" } }, required: ["title"] },
-          then: { required: ["link"] },
         },
       },
     },
     required: ["rows"],
-  } as import("@picloom/theme-sdk").Field;
-  validateField(schema);
-  const draft = { rows: [{ title: { "en-US": "Link", "zh-CN": "文字" } }] };
-  const original = structuredClone(draft);
-  expect(configuration(schema, draft, false, false)).toEqual(draft);
+  };
+  validateThemeField(schema);
+  const config = {
+    rows: [
+      {
+        title: { "en-US": "Link", "zh-CN": "文字" },
+        link: "https://example.com/",
+      },
+    ],
+  };
+  const original = structuredClone(config);
+  expect(assertThemeConfig(schema, config)).toEqual(config);
+  expect(config).toEqual(original);
+  // Required x-localized requires at least 1 locale entry (`minProperties: 1`)
+  expect(() => assertThemeConfig(schema, { rows: [{ title: {} }] })).toThrow();
+  // Scalar minLength applies to each supplied locale value
   expect(() =>
-    configuration(schema, draft, false, true, ["en-US", "zh-CN"]),
+    assertThemeConfig(schema, { rows: [{ title: { "en-US": "" } }] }),
   ).toThrow();
+  // Non-canonical locale keys are rejected
   expect(() =>
-    configuration(schema, { rows: [{ title: { "en-US": "" } }] }, false, false),
+    assertThemeConfig(schema, { rows: [{ title: { en_US: "Text" } }] }),
   ).toThrow();
-  expect(() =>
-    configuration(
-      schema,
-      { rows: [{ title: { "en-US": "Text" } }] },
-      false,
-      true,
-      ["en-US", "zh-CN"],
-    ),
-  ).toThrow();
-  const full = { rows: [{ ...draft.rows[0], link: "https://example.com/" }] };
-  expect(configuration(schema, full, false, true, ["en-US", "zh-CN"])).toEqual(
-    full,
-  );
-  expect(draft).toEqual(original);
-  expect(configuration(schema, {}, false, false)).toEqual({});
+  // Partial translations (e.g. only en-US) are valid in single-pass mode
+  expect(
+    assertThemeConfig(schema, { rows: [{ title: { "en-US": "Text" } }] }),
+  ).toEqual({ rows: [{ title: { "en-US": "Text" } }] });
 });
 
 test("shared bounds, new composition branches and defaults preserve declaration boundaries", async () => {
@@ -579,7 +661,7 @@ test("shared bounds, new composition branches and defaults preserve declaration 
         type: "object",
         properties: { value: { type: "string" } },
         [key]: key === "not" ? branch : [branch],
-      }),
+      } as Schema),
     ).toThrow();
   }
   const { manager } = memoryManager();
@@ -589,8 +671,8 @@ test("shared bounds, new composition branches and defaults preserve declaration 
       value: { type: "integer", anyOf: [{ minimum: 2 }, { const: 0 }] },
     },
   };
-  manager.register(definition(schema));
-  const input = { pluginId: "test.protocol", version: "1", name: "Bounds" };
+  manager.register(definition(schema), { source: "external" });
+  const input = { pluginId: "test.protocol", version: "1.0.0", name: "Bounds" };
   expect(
     (await manager.prepare({ ...input, config: { value: 0 } })).record
       .config_json,
@@ -605,13 +687,16 @@ test("shared bounds, new composition branches and defaults preserve declaration 
     }),
   ).rejects.toThrow();
   expect(() =>
-    validateField({ type: "string", default: "x".repeat(10001) }),
+    validateThemeField({ type: "string", default: "x".repeat(10001) }),
   ).toThrow();
   expect(() =>
-    validateField({ type: "integer", default: Number.MAX_SAFE_INTEGER + 1 }),
+    validateThemeField({
+      type: "integer",
+      default: Number.MAX_SAFE_INTEGER + 1,
+    }),
   ).toThrow();
   expect(() =>
-    validateField({
+    validateThemeField({
       type: "array",
       items: { type: "integer" },
       default: [1, "x"],
@@ -625,12 +710,7 @@ test("shared bounds, new composition branches and defaults preserve declaration 
   ).toBeUndefined();
 });
 
-test("request defaults only initialize explicitly and scalar transport preserves falsy values", async () => {
-  const { assertParamsSchema } = await import("../shared/params-schema");
-  const { requestParameters, parseQuery } =
-    await import("../src/core/request-params");
-  const { sameParameterDefault, sameParameterConstraints } =
-    await import("../shared/parameter-fields");
+test("request defaults only initialize explicitly and scalar transport preserves falsy values", () => {
   const schema: ParamsSchema = {
     type: "object",
     properties: {
@@ -675,12 +755,14 @@ test("request defaults only initialize explicitly and scalar transport preserves
     expect(() =>
       requestParameters(schema, ["count"], { count }, "body"),
     ).toThrow();
-  expect(sameParameterDefault({ default: false }, {})).toBe(false);
-  expect(sameParameterDefault({ default: 0 }, { default: 0 })).toBe(true);
-  expect(() => assertParamsSchema({ ...schema, required: ["flag"] })).toThrow();
+  expect(sameParameterDefault({ type: "boolean", default: false }, { type: "boolean" })).toBe(false);
+  expect(sameParameterDefault({ type: "integer", default: 0 }, { type: "integer", default: 0 })).toBe(true);
+  expect(() =>
+    assertParamsSchema({ ...schema, required: ["flag"] } as any),
+  ).toThrow();
 });
 
-test("declaration checks do not normalize invalid constraints and theme projection retains unknown keys for rejection", () => {
+test("declaration checks do not normalize invalid constraints and theme validation rejects unknown keys", () => {
   const { manager } = memoryManager();
   expect(() =>
     manager.register(
@@ -688,17 +770,13 @@ test("declaration checks do not normalize invalid constraints and theme projecti
         type: "object",
         properties: { count: { type: "integer", minimum: "2" } },
       }),
+      { source: "external" },
     ),
   ).toThrow();
-  expect(() => assertSchema({ type: ["string"] })).toThrow();
-  const schema = { type: "object" as const, properties: {} };
+  expect(() => assertSchema({ type: ["string"] } as any)).toThrow();
+  const schema: FieldSchema = { type: "object", properties: {} };
   expect(() =>
-    configuration(
-      schema,
-      JSON.parse('{"__proto__":{"value":1}}'),
-      false,
-      false,
-    ),
+    assertThemeConfig(schema, JSON.parse('{"__proto__":{"value":1}}')),
   ).toThrow();
 });
 
@@ -716,12 +794,13 @@ test("composition enums constrain the full static object without closing partial
         },
       ],
     }),
+    { source: "external" },
   );
   expect(
     (
       await manager.prepare({
         pluginId: "test.protocol",
-        version: "1",
+        version: "1.0.0",
         name: "Composition",
         config: { a: 1, b: 2 },
       })
@@ -730,7 +809,7 @@ test("composition enums constrain the full static object without closing partial
 });
 
 test("themes use shared property names and nesting while keeping language and unsafe-key checks", () => {
-  let field: import("@picloom/theme-sdk").Field = {
+  let field: FieldSchema = {
     type: "string",
     "x-localized": true,
   };
@@ -740,27 +819,25 @@ test("themes use shared property names and nesting while keeping language and un
     field = { type: "object", properties: { [key]: field } };
     value = { [key]: value };
   }
-  expect(() => validateField(field)).not.toThrow();
-  expect(configuration(field, value, false, true, ["en-US", "zh-CN"])).toEqual(
-    value,
-  );
+  expect(() => validateThemeField(field)).not.toThrow();
+  expect(assertThemeConfig(field, value)).toEqual(value);
   expect(() =>
-    validateField({
+    validateThemeField({
       type: "object",
       properties: { constructor: { type: "string" } },
     }),
   ).toThrow();
-  const localized = {
-    type: "object" as const,
+  const localized: FieldSchema = {
+    type: "object",
     properties: {
-      title: { type: "string" as const, "x-localized": true, minLength: 2 },
+      title: { type: "string", "x-localized": true, minLength: 2 },
     },
   };
   expect(() =>
-    configuration(localized, { title: { "en-US": "x" } }, false, false),
+    assertThemeConfig(localized, { title: { "en-US": "x" } }),
   ).toThrow();
   expect(() =>
-    configuration(localized, { title: { unknown: "Text" } }, false, false),
+    assertThemeConfig(localized, { title: { en_US: "Text" } }),
   ).toThrow();
 });
 
@@ -776,18 +853,18 @@ test("absent nested secrets do not create optional groups or replace invalid val
       },
     },
   };
-  manager.register(definition(schema), "external");
+  manager.register(definition(schema), { source: "external" });
   const input = {
     pluginId: "test.protocol",
-    version: "1",
+    version: "1.0.0",
     name: "Optional group",
   };
   const prepared = await manager.prepare({ ...input, config: {} });
   expect(prepared.record.config_json).toEqual({});
   records.set(prepared.record.id, prepared.record);
-  manager.register(definition(schema, "2"), "external");
+  manager.register(definition(schema, "2.0.0"), { source: "external" });
   expect(
-    (await manager.previewUpgrade(prepared.record.id, "2")).configuration
+    (await manager.previewUpgrade(prepared.record.id, "2.0.0")).configuration
       .config,
   ).toEqual({});
   expect(
@@ -829,10 +906,11 @@ test("immutable objects compare values without depending on property insertion o
         },
       },
     }),
+    { source: "external" },
   );
   const input = {
     pluginId: "test.protocol",
-    version: "1",
+    version: "1.0.0",
     name: "Immutable object",
   };
   const first = await manager.prepare({
@@ -862,8 +940,6 @@ test("immutable objects compare values without depending on property insertion o
 });
 
 test("declared names matching object methods remain absent until explicitly supplied", async () => {
-  const { readPointer } = await import("../shared/config");
-  const { compileSchema } = await import("../src/core/schema-validation");
   expect(() =>
     assertSchema({
       type: "object",
@@ -871,7 +947,7 @@ test("declared names matching object methods remain absent until explicitly supp
       allOf: [{ properties: { toString: { minLength: 1 } } }],
     }),
   ).not.toThrow();
-  const schema: Config = {
+  const schema: Schema = {
     type: "object",
     properties: {
       toString: { type: "string" },
@@ -886,8 +962,12 @@ test("declared names matching object methods remain absent until explicitly supp
   expect(readPointer({}, "/toString")).toBeUndefined();
   expect(readPointer({ toString: "" }, "/toString")).toBe("");
   const { manager } = memoryManager();
-  manager.register(definition(schema));
-  const input = { pluginId: "test.protocol", version: "1", name: "Own fields" };
+  manager.register(definition(schema), { source: "external" });
+  const input = {
+    pluginId: "test.protocol",
+    version: "1.0.0",
+    name: "Own fields",
+  };
   expect(
     (await manager.prepare({ ...input, config: {} })).record.config_json,
   ).toEqual({});
@@ -902,11 +982,13 @@ test("declared names matching object methods remain absent until explicitly supp
   expect(compileSchema({ ...schema, required: ["toString"] })({})).toBe(false);
   const localized = {
     type: "object" as const,
-    properties: { toString: { type: "string" as const, "x-localized": true } },
-  };
-  validateField(localized);
-  expect(configuration(localized, {})).toEqual({});
-  expect(configuration(localized, { toString: { "en-US": "" } })).toEqual({
+    properties: {
+      toString: { type: "string" as const, "x-localized": true },
+    },
+  } as unknown as FieldSchema;
+  validateThemeField(localized);
+  expect(assertThemeConfig(localized, {})).toEqual({});
+  expect(assertThemeConfig(localized, { toString: { "en-US": "" } })).toEqual({
     toString: { "en-US": "" },
   });
 });

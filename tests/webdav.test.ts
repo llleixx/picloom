@@ -8,45 +8,36 @@ import {
   type Config,
   type FileInput,
   type StoragePlugin,
-} from "../src/plugins/api";
+} from "@picloom/plugin-sdk";
+import {
+  createMemoryFile,
+  createTestServices,
+} from "@picloom/plugin-sdk/testing";
 
 const context = (signal = new AbortController().signal) => ({
   signal,
   requestId: "webdav-test",
   log() {},
 });
-const file = (text = "image bytes"): FileInput => ({
-  metadata: {
-    mimeType: "image/png",
-    byteSize: Buffer.byteLength(text),
-    width: null,
-    height: null,
-  },
-  async openRead() {
-    return new Blob([text]).stream();
-  },
-});
+const file = (text = "image bytes"): FileInput =>
+  createMemoryFile(new TextEncoder().encode(text), { mimeType: "image/png" });
+const baseServices = createTestServices();
 async function runtime(
   endpoint: string,
   config: Config = {},
 ): Promise<StoragePlugin> {
-  return webdavStorage.createInstance({
+  return webdavStorage.module.createInstance({
     id: "dav-test",
-    config: { endpoint, timeoutMs: 30000, ...config },
+    config: {
+      endpoint: String(endpoint),
+      timeoutMs: 30000,
+      ...(config as Record<string, unknown>),
+    } as never,
     services: {
-      images: { sharp },
-      log() {},
+      ...baseServices,
       async readSecrets() {
-        return {
-          value: { username: "测试-user", password: "secret:password" },
-          version: 1,
-        };
+        return { username: "测试-user", password: "secret:password" };
       },
-      async updateSecrets() {},
-      async readState() {
-        return { value: {}, version: 1 };
-      },
-      async updateState() {},
     },
   });
 }
@@ -160,8 +151,6 @@ test("WebDAV HTTP protocol: conditional PUT, encoded directories, stream reads a
       );
       expect(read.type).toBe("stream");
       if (read.type === "stream") {
-        expect(read.byteSize).toBe(11);
-        expect(read.mimeType).toBe("image/png");
         expect(await new Response(read.stream).text()).toBe("image bytes");
       }
     }
@@ -418,29 +407,31 @@ test("WebDAV endpoint validation rejects ambiguous URLs and preserves sensitive 
     "https://example.com/dav/%5cescape",
     "https://example.com/%invalid",
   ]) {
-    expect(await webdavStorage.validateConfig!({ endpoint })).toContainEqual({
+    expect(
+      await webdavStorage.module.validateConfig!({ endpoint } as never),
+    ).toContainEqual({
       path: "/endpoint",
       message: "Invalid WebDAV endpoint",
     });
   }
   for (const keyPrefix of ["../escape", "/root", "a//b", "a/", "a\\b"]) {
     expect(
-      await webdavStorage.validateConfig!({
+      await webdavStorage.module.validateConfig!({
         endpoint: "https://example.com/dav",
         keyPrefix,
-      }),
+      } as never),
     ).toContainEqual({
       path: "/keyPrefix",
       message: "Invalid directory prefix",
     });
   }
   expect(
-    await webdavStorage.validateConfig!({
+    await webdavStorage.module.validateConfig!({
       endpoint: "https://example.com/dav",
       keyPrefix: "中文/space %value",
-    }),
+    } as never),
   ).toEqual([]);
-  const properties = webdavStorage.configSchema!.properties!;
+  const properties = webdavStorage.manifest.configSchema!.properties!;
   expect(properties.endpoint!["x-immutable"]).toBe(true);
   expect(properties.keyPrefix!["x-immutable"]).toBe(true);
   expect(properties.username!["x-sensitive"]).toBe(true);
@@ -754,7 +745,11 @@ test("WebDAV empty-directory scanning is bounded and rejects cursor escapes befo
       "other",
     ]) {
       const cursor = Buffer.from(
-        JSON.stringify({ scope: "scope", data: [{ directory, after: "" }] }),
+        JSON.stringify({
+          v: 1,
+          scope: "scope",
+          state: [{ directory, after: "" }],
+        }),
       ).toString("base64url");
       await expect(
         storage.listFiles!({ scope: "scope", cursor, limit: 200 }, context()),

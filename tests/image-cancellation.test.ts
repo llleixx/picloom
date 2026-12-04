@@ -1,9 +1,10 @@
 import { test, expect, spyOn } from "bun:test";
 import sharp from "sharp";
+import { createTestServices } from "@picloom/plugin-sdk/testing";
 import { fixture } from "./helpers";
 import { identify, thumbnail } from "../src/infra/images";
+import { scopedInput } from "../src/infra/files";
 import { sharpProcessor } from "../src/builtins/processor/sharp/index";
-import type { InstanceServices } from "@picloom/plugin-sdk";
 import { pipelineData } from "../src/core/pipeline-data";
 import { join } from "node:path";
 
@@ -32,10 +33,10 @@ test("internal image cancellation destroys Sharp and preserves the cancellation 
 });
 
 test("Sharp cancellation closes a blocked input without creating output", async () => {
-  const runtime = await sharpProcessor.stages.upload!.createInstance({
+  const runtime = await sharpProcessor.module.stages.upload!.createInstance({
     id: "cancel",
     config: {},
-    services: { images: { sharp } } as InstanceServices,
+    services: createTestServices(),
   });
   let reading!: () => void;
   const started = new Promise<void>((resolve) => {
@@ -44,6 +45,30 @@ test("Sharp cancellation closes a blocked input without creating output", async 
   let cancelled = false;
   const controller = new AbortController();
   const reason = new Error("Stop blocked input");
+  const scoped = scopedInput(
+    {
+      metadata: {
+        mimeType: "image/png",
+        byteSize: null,
+        width: 40,
+        height: 20,
+      },
+      async openRead() {
+        return new ReadableStream<Uint8Array>(
+          {
+            pull() {
+              reading();
+            },
+            cancel() {
+              cancelled = true;
+            },
+          },
+          { highWaterMark: 0 },
+        );
+      },
+    },
+    controller.signal,
+  );
   const processing = runtime.process(
     {
       record: {
@@ -55,29 +80,9 @@ test("Sharp cancellation closes a blocked input without creating output", async 
       },
       params: { w: 10 },
       limits: { maxDimension: 100, maxPixels: 10000 },
-      file: {
-        metadata: {
-          mimeType: "image/png",
-          byteSize: null,
-          width: 40,
-          height: 20,
-        },
-        async openRead() {
-          return new ReadableStream<Uint8Array>(
-            {
-              pull() {
-                reading();
-              },
-              cancel() {
-                cancelled = true;
-              },
-            },
-            { highWaterMark: 0 },
-          );
-        },
-      },
-      async createOutput() {
-        throw new Error("Must not create output");
+      file: scoped.file,
+      async writeOutput() {
+        throw new Error("Must not write output");
       },
     },
     {
@@ -104,5 +109,6 @@ test("Sharp cancellation closes a blocked input without creating output", async 
   await started;
   controller.abort(reason);
   await expect(processing).rejects.toThrow();
+  await scoped.close();
   expect(cancelled).toBe(true);
 });

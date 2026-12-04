@@ -1,14 +1,10 @@
-import { PluginError, type Definition } from "@picloom/plugin-sdk";
+import { definePlugin, PluginError } from "@picloom/plugin-sdk";
 
-export default {
+export default definePlugin({
   id: "example.width-review",
-
-  kind: "processor",
   version: "1.0.0",
-  apiVersion: 1,
-  // #region implementation
+  kind: "processor",
   defaultLocale: "en-US",
-  nameKey: "package.name",
   messages: {
     "en-US": {
       "package.name": "Example width review",
@@ -19,7 +15,6 @@ export default {
       "settings.maxWidth.label": "最大宽度",
     },
   },
-
   stages: {
     post_save: {
       configSchemaVersion: 1,
@@ -37,7 +32,7 @@ export default {
         additionalProperties: false,
       },
       async createInstance({ config }) {
-        const maxWidth = Number(config.maxWidth);
+        const maxWidth = config.maxWidth;
         return {
           async process({ file }, { signal }) {
             signal.throwIfAborted();
@@ -53,5 +48,4 @@ export default {
       },
     },
   },
-  // #endregion implementation
-} satisfies Definition<"processor">;
+});

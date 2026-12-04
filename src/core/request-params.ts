@@ -1,5 +1,5 @@
-import type { ParamsSchema } from "@picloom/plugin-sdk";
-import { compileSchema } from "./schema-validation";
+import type { ParamsSchema } from "@picloom/package-rules";
+import { compileSchema } from "@picloom/package-rules/validate";
 import { AppError } from "./errors";
 import type { Parameters, Query } from "../plugins/api";
 
@@ -10,6 +10,7 @@ export function parseQuery(search: URLSearchParams): Query {
   for (const [key, value] of search) (result[key] ??= []).push(value);
   return result;
 }
+
 export function requestParameters(
   schema: ParamsSchema | undefined,
   enabled: string[],
@@ -41,7 +42,7 @@ export function requestParameters(
         value = Number(raw);
       }
     }
-    if (!compileSchema(rule)(value))
+    if (!compileSchema(rule, "params")(value))
       throw new AppError("INVALID_PARAMS", "Invalid parameter: " + key);
     result[key] = value as string | number | boolean;
   }

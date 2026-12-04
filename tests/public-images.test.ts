@@ -324,7 +324,7 @@ test("redirect caching respects both URL expiration and the configured maximum",
           url: "https://example.com/image.png",
           expiresAt,
         });
-        expect((await f.request(path)).status).toBe(502);
+        expect((await f.request(path)).status).toBe(503);
       }
     } finally {
       clock.mockRestore();

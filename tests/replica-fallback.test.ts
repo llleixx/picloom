@@ -182,6 +182,25 @@ test("redirects commit immediately, while forced stream can fall back", async ()
         .status,
     ).toBe(302);
     expect(second).not.toHaveBeenCalled();
+    const invalid = [
+      { url: "/relative" },
+      { url: "ftp://example.com/image" },
+      { url: "https://user:password@example.com/image" },
+      { url: "https://example.com/image", expiresAt: Date.now() },
+      { url: "https://example.com/image", expiresAt: Infinity },
+    ];
+    for (const redirect of invalid) {
+      first.mockResolvedValueOnce({ type: "redirect", ...redirect });
+      const response = await t.f.app.files.access(
+        t.file,
+        {},
+        new AbortController().signal,
+      );
+      expect(response.status).toBe(200);
+      expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    }
+    expect(second).toHaveBeenCalledTimes(invalid.length);
+    second.mockClear();
     const preview = await t.f.app.files.preview(
       t.file.id,
       new AbortController().signal,

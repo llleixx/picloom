@@ -1,4 +1,5 @@
 import { test, expect } from "bun:test";
+import { definePlugin } from "@picloom/plugin-sdk";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fixture } from "./helpers";
@@ -75,37 +76,37 @@ test("nested prefixes preserve old encoded links and imports reject only complet
 test("concurrent uploads through nested prefixes reserve one complete path without overwriting", async () => {
   const f = await fixture();
   try {
-    f.app.plugins.register({
-      defaultLocale: "en-US",
-      nameKey: "package.name",
-      messages: {
-        "en-US": {
-          "package.name": "Path",
-        },
-      },
-
-      id: "test.path",
-
-      version: "1",
-      apiVersion: 1,
-      configSchemaVersion: 1,
-      kind: "path",
-      configSchema: {
-        type: "object",
-        properties: { key: { type: "string" } },
-        required: ["key"],
-      },
-      async createInstance({ config }) {
-        return {
-          async generate({ record }) {
-            return {
-              logicalKey: String(config.key),
-              storageKey: record.id + ".png",
-            };
+    f.app.plugins.register(
+      definePlugin({
+        defaultLocale: "en-US",
+        messages: {
+          "en-US": {
+            "package.name": "Path",
           },
-        };
-      },
-    });
+        },
+        id: "test.path",
+        version: "1.0.0",
+        apiVersion: 1,
+        configSchemaVersion: 1,
+        kind: "path",
+        configSchema: {
+          type: "object",
+          properties: { key: { type: "string" } },
+          required: ["key"],
+        } as const,
+        async createInstance({ config }) {
+          return {
+            async generate({ record }) {
+              return {
+                logicalKey: String(config.key),
+                storageKey: record.id + ".png",
+              };
+            },
+          };
+        },
+      }),
+      { source: "external" },
+    );
     const original = (await f.app.db.read((r) => r.profile(f.profileId)))!;
     const profiles = [];
     for (const [prefix, key] of [
@@ -114,7 +115,7 @@ test("concurrent uploads through nested prefixes reserve one complete path witho
     ]) {
       const path = await f.app.plugins.save({
         pluginId: "test.path",
-        version: "1",
+        version: "1.0.0",
         name: prefix!,
         config: { key: key! },
       });

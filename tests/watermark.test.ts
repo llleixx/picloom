@@ -1,32 +1,30 @@
 import { test, expect } from "bun:test";
 import sharp from "sharp";
 import { join } from "node:path";
+import { definePlugin, type OutputToken } from "@picloom/plugin-sdk";
+import { createTestServices } from "@picloom/plugin-sdk/testing";
 import { fixture } from "./helpers";
 import { watermark } from "../src/builtins/processor/watermark/index";
 import { requestParameters } from "../src/core/request-params";
-import type { InstanceServices } from "../src/plugins/api";
 
 test("plugins share core Sharp and watermark works in upload and access pipelines", async () => {
   const f = await fixture();
   try {
     let received: unknown;
     f.app.plugins.register(
-      {
+      definePlugin({
         defaultLocale: "en-US",
-        nameKey: "package.name",
         messages: {
           "en-US": {
             "package.name": "Sharp service",
           },
         },
-
         id: "example.sharp-service",
-
         kind: "path",
-        version: "1",
+        version: "1.0.0",
         apiVersion: 1,
         configSchemaVersion: 1,
-        configSchema: { type: "object", properties: {} },
+        configSchema: { type: "object", properties: {} } as const,
         async createInstance({ services }) {
           received = services.images.sharp;
           return {
@@ -35,12 +33,12 @@ test("plugins share core Sharp and watermark works in upload and access pipeline
             },
           };
         },
-      },
-      "external",
+      }),
+      { source: "external" },
     );
     await f.app.plugins.save({
       pluginId: "example.sharp-service",
-      version: "1",
+      version: "1.0.0",
       name: "Test",
       config: {},
     });
@@ -190,15 +188,18 @@ test("plugins share core Sharp and watermark works in upload and access pipeline
 });
 test("watermark allows blank text, skips unsupported inputs and honors opacity overrides", async () => {
   expect(
-    await watermark.stages.upload!.validateConfig!({ type: "text", text: " " }),
+    await watermark.module.stages.upload!.validateConfig!({
+      type: "text",
+      text: " ",
+    } as never),
   ).toHaveLength(0);
   expect(
-    await watermark.stages.upload!.validateConfig!({
+    await watermark.module.stages.upload!.validateConfig!({
       type: "image",
       imagePath: " ",
-    }),
+    } as never),
   ).toHaveLength(1);
-  const runtime = await watermark.stages.access!.createInstance({
+  const runtime = await watermark.module.stages.access!.createInstance({
     id: "test",
     config: {
       font: "sans",
@@ -215,12 +216,12 @@ test("watermark allows blank text, skips unsupported inputs and honors opacity o
       type: "text",
       text: "hello",
     },
-    services: { images: { sharp } } as InstanceServices,
+    services: createTestServices(),
   });
   const input = {
     params: {},
-    async createOutput() {
-      throw new Error("Must not create output");
+    async writeOutput(): Promise<OutputToken> {
+      throw new Error("Must not write output");
     },
     limits: { maxDimension: 1000, maxPixels: 1_000_000 },
     file: {
@@ -231,6 +232,9 @@ test("watermark allows blank text, skips unsupported inputs and honors opacity o
         height: 10,
       },
       async openRead() {
+        throw new Error("Must not read");
+      },
+      async readBytes() {
         throw new Error("Must not read");
       },
     },
@@ -250,7 +254,7 @@ test("watermark allows blank text, skips unsupported inputs and honors opacity o
     (
       await runtime.process(
         {
-          createOutput: input.createOutput,
+          writeOutput: input.writeOutput,
           metadata: input.file.metadata,
           getFile: async () => input.file,
           params: input.params,
@@ -264,7 +268,7 @@ test("watermark allows blank text, skips unsupported inputs and honors opacity o
     (
       await runtime.process(
         {
-          createOutput: input.createOutput,
+          writeOutput: input.writeOutput,
           metadata: input.file.metadata,
           getFile: async () => {
             throw new Error("Must not load");
@@ -281,7 +285,7 @@ test("watermark allows blank text, skips unsupported inputs and honors opacity o
       await runtime.process(
         {
           ...input,
-          createOutput: input.createOutput,
+          writeOutput: input.writeOutput,
           metadata: input.file.metadata,
           getFile: async () => ({
             ...input.file,
@@ -299,22 +303,25 @@ test("watermark allows blank text, skips unsupported inputs and honors opacity o
 });
 
 test("watermark overrides validate merged sizing and leave instance settings unchanged", async () => {
-  for (const stage of [watermark.stages.upload!, watermark.stages.access!]) {
+  for (const [stageManifest, stage] of [
+    [watermark.manifest.stages!.upload!, watermark.module.stages.upload!],
+    [watermark.manifest.stages!.access!, watermark.module.stages.access!],
+  ] as const) {
     const config = {
-      type: "text",
+      type: "text" as const,
       text: "Default",
-      font: "sans",
+      font: "sans" as const,
       color: "#ffffff",
-      sizeMode: "relative",
+      sizeMode: "relative" as const,
       fontSizePercent: 3,
       marginPercent: 2,
-      position: "bottom-right",
+      position: "bottom-right" as const,
       opacity: 70,
     };
     const runtime = await stage.createInstance({
       id: "overrides",
       config,
-      services: { images: { sharp } } as InstanceServices,
+      services: createTestServices(),
     });
     const png = await sharp({
       create: { width: 100, height: 100, channels: 3, background: "#000000" },
@@ -322,28 +329,35 @@ test("watermark overrides validate merged sizing and leave instance settings unc
       .png()
       .toBuffer();
     const context = { signal: new AbortController().signal };
+    const file = {
+      metadata: { mimeType: "image/png" },
+      async openRead() {
+        return new Blob([new Uint8Array(png)]).stream();
+      },
+      async readBytes() {
+        return new Uint8Array(png);
+      },
+    };
     const input = {
-      async createOutput() {
-        return {
-          async write(stream: ReadableStream<Uint8Array>) {
-            await new Response(stream).arrayBuffer();
-          },
-        };
+      async writeOutput(source: ReadableStream<Uint8Array> | Uint8Array) {
+        if (!(source instanceof Uint8Array)) {
+          await new Response(source).arrayBuffer();
+        }
+        return { __outputToken: "output" } as unknown as OutputToken;
       },
-      file: {
-        metadata: { mimeType: "image/png" },
-        async openRead() {
-          return new Blob([new Uint8Array(png)]).stream();
-        },
-      },
+      file,
+      metadata: file.metadata,
+      getFile: async () => file,
       limits: { maxDimension: 1000, maxPixels: 1_000_000 },
     };
     const check = (params: Record<string, string | number>) =>
       runtime.process({ ...input, params } as any, context as any);
-    expect(stage.paramsSchema!.properties).not.toHaveProperty("watermark");
+    expect(stageManifest.paramsSchema!.properties).not.toHaveProperty(
+      "watermark",
+    );
     expect(
       requestParameters(
-        stage.paramsSchema,
+        stageManifest.paramsSchema,
         ["watermarkOpacity"],
         { watermarkOpacity: 0, watermarkText: "Ignored" },
         "body",
@@ -351,7 +365,7 @@ test("watermark overrides validate merged sizing and leave instance settings unc
     ).toEqual({ watermarkOpacity: 0 });
     expect(() =>
       requestParameters(
-        stage.paramsSchema,
+        stageManifest.paramsSchema,
         ["watermarkOpacity"],
         { watermarkOpacity: 101 },
         "body",
@@ -385,11 +399,11 @@ test("watermark overrides validate merged sizing and leave instance settings unc
     });
     expect(config).not.toHaveProperty("fontSize");
     const { text: _, ...withoutText } = config;
-    expect(await stage.validateConfig!(withoutText)).toEqual([]);
+    expect(await stage.validateConfig!(withoutText as never)).toEqual([]);
     const empty = await stage.createInstance({
       id: "empty",
-      config: withoutText,
-      services: { images: { sharp } } as InstanceServices,
+      config: withoutText as never,
+      services: createTestServices(),
     });
     expect(
       (await empty.process({ ...input, params: {} } as any, context as any))
@@ -409,8 +423,12 @@ test("watermark overrides validate merged sizing and leave instance settings unc
 test("relative text and margin scale with the short side; fixed mode preserves pixel size", async () => {
   const f = await fixture();
   try {
-    async function bounds(width: number, height: number, mode: string) {
-      const runtime = await watermark.stages.upload!.createInstance({
+    async function bounds(
+      width: number,
+      height: number,
+      mode: "relative" | "fixed",
+    ) {
+      const runtime = await watermark.module.stages.upload!.createInstance({
         id: "size",
         config: {
           font: "sans",
@@ -427,7 +445,7 @@ test("relative text and margin scale with the short side; fixed mode preserves p
           opacity: 100,
           color: "#ffffff",
         },
-        services: { images: { sharp } } as InstanceServices,
+        services: createTestServices(),
       });
       const source = await sharp({
         create: {
@@ -459,15 +477,20 @@ test("relative text and margin scale with the short side; fixed mode preserves p
             async openRead() {
               return new Blob([new Uint8Array(source)]).stream();
             },
+            async readBytes() {
+              return new Uint8Array(source);
+            },
           },
           params: {},
           limits: { maxDimension: 2000, maxPixels: 4_000_000 },
-          async createOutput() {
-            return {
-              async write(stream: ReadableStream<Uint8Array>) {
-                await Bun.write(path, new Response(stream));
-              },
-            } as any;
+          async writeOutput(stream) {
+            await Bun.write(
+              path,
+              stream instanceof Uint8Array
+                ? stream
+                : await new Response(stream).bytes(),
+            );
+            return { __outputToken: "output" } as unknown as OutputToken;
           },
         },
         {

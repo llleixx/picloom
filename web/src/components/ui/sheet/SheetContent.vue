@@ -27,7 +27,9 @@ defineOptions({
   inheritAttrs: false,
 });
 
-const props = defineProps<SheetContentProps>();
+const props = withDefaults(defineProps<SheetContentProps>(), {
+  disableOutsidePointerEvents: undefined,
+});
 
 const emits = defineEmits<DialogContentEmits>();
 

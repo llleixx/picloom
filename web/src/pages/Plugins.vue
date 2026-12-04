@@ -1,10 +1,6 @@
 <script setup lang="ts">
 import { t, locale } from "@/lib/i18n";
-import {
-  localizePlugin,
-  type LocalizedPlugin,
-} from "../../../shared/plugin-localization";
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef } from "vue";
 import { useRouter } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
 import { comparePluginVersions } from "@/lib/plugin-versions";
@@ -22,28 +18,40 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { api, errorText, notify, queryClient } from "@/lib/api";
-import type { PackageView, PackageInspection } from "../../../shared/config";
+import {
+  localizePackage,
+  type LocalizedPackage,
+  type PackageInspection,
+  type PackageView,
+} from "../../../shared/config";
+
 const router = useRouter();
 const packages = useQuery({
-  queryKey: ["plugin-packages"],
+  queryKey: ["plugins"],
   staleTime: 0,
-  queryFn: ({ signal }) =>
-    api<PackageView[]>("/api/plugin-packages", { signal }),
+  queryFn: ({ signal }) => api<PackageView[]>("/api/plugins", { signal }),
   select: computed(() => {
     const language = locale.value;
     return (items: PackageView[]) =>
-      items.map((item) => localizePlugin(item, language));
+      items.map((item) => localizePackage(item, language));
   }),
 });
-type DisplayPackage = LocalizedPlugin<PackageView>;
+type DisplayPackage = LocalizedPackage<PackageView>;
 const packageInput = ref<HTMLInputElement>();
 const { state: packageUpload, upload } = usePackageUpload();
-const inspection = ref<PackageInspection | null>(null),
+const inspection = shallowRef<PackageInspection | null>(null),
   trusted = ref(false),
   busy = ref(false),
   error = ref(""),
-  remove = ref<DisplayPackage | null>(null),
-  detailsSelection = ref<DisplayPackage | null>(null);
+  remove = shallowRef<DisplayPackage | null>(null),
+  detailsSelection = shallowRef<DisplayPackage | null>(null);
+const upgradeOpen = ref(false);
+const upgradePlugin = shallowRef<DisplayPackage>();
+const inspectedMeta = computed(() =>
+  inspection.value
+    ? localizePackage(inspection.value.manifest, locale.value)
+    : null,
+);
 const details = computed({
   get: () =>
     packages.data.value?.find(
@@ -60,8 +68,6 @@ const kinds = computed(() => ({
   storage: t("ui.storage"),
   processor: t("ui.processorPlugin"),
 }));
-const upgradeOpen = ref(false);
-const upgradePlugin = ref<DisplayPackage>();
 function upgrade(p: DisplayPackage) {
   upgradePlugin.value = p;
   upgradeOpen.value = true;
@@ -107,7 +113,7 @@ function loadDiagnostic(value: string | null) {
 async function refresh() {
   await packages.refetch();
   await queryClient.invalidateQueries({ queryKey: ["plugins"] });
-  await queryClient.invalidateQueries({ queryKey: ["instances"] });
+  await queryClient.invalidateQueries({ queryKey: ["sources"] });
 }
 async function inspect(event: Event) {
   const input = event.target as HTMLInputElement;
@@ -118,12 +124,9 @@ async function inspect(event: Event) {
   try {
     if (file.size > 20 * 1024 * 1024)
       throw new Error(t("ui.packageExceeds20Mb"));
-    const form = new FormData();
-    form.set("file", file);
     inspection.value = await upload<PackageInspection>(
       "/api/plugins/inspect",
       file,
-      form,
     );
     trusted.value = false;
   } catch (e) {
@@ -420,10 +423,21 @@ async function uninstall() {
           ><DialogDescription>{{
             t("ui.packageStructureCheckedInstallingWillRunIts")
           }}</DialogDescription>
-          <div v-if="inspection" class="space-y-3 text-sm">
-            <p>{{ inspection.id }}@{{ inspection.version }}</p>
+          <div v-if="inspection && inspectedMeta" class="space-y-3 text-sm">
+            <div>
+              <p class="font-medium">{{ inspectedMeta.name }}</p>
+              <p class="text-xs text-muted-foreground">
+                {{ inspection.manifest.id }}@{{ inspection.manifest.version }}
+              </p>
+            </div>
+            <p v-if="inspectedMeta.description" class="text-muted-foreground">
+              {{ inspectedMeta.description }}
+            </p>
             <p>
-              {{ kinds[inspection.kind] }} ·
+              <span v-if="inspection.manifest.author"
+                >{{ inspection.manifest.author }} ·
+              </span>
+              {{ kinds[inspection.manifest.kind] }} ·
               {{
                 t("plugins.archiveSize", {
                   count: inspection.fileCount,

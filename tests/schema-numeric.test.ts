@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
+import { assertSchema } from "@picloom/package-rules";
 import {
   assertDeclaration,
   compileSchema,
-} from "../src/core/schema-validation";
-import { configuration, validateField } from "../src/themes/schema";
+  validateThemeConfig,
+} from "@picloom/package-rules/validate";
 import { requestParameters, parseQuery } from "../src/core/request-params";
 
 test("multipleOf validates decimal values exactly across magnitudes", () => {
@@ -28,8 +29,14 @@ test("decimal defaults and runtime parameters use the same numeric constraints",
   const amount = { type: "number" as const, multipleOf: 0.1, default: 0.3 };
   const schema = { type: "object" as const, properties: { amount } };
   expect(() => assertDeclaration(schema, "/configSchema")).not.toThrow();
-  expect(() => validateField(schema)).not.toThrow();
-  expect(configuration(schema, { amount: 0.3 })).toEqual({ amount: 0.3 });
+  expect(() => {
+    assertSchema(schema, "/configSchema", "theme");
+    assertDeclaration(schema, "/configSchema", "theme");
+  }).not.toThrow();
+  expect(validateThemeConfig(schema, { amount: 0.3 })).toEqual({
+    ok: true,
+    value: { amount: 0.3 },
+  });
   expect(
     requestParameters(
       schema,
@@ -49,5 +56,7 @@ test("decimal defaults and runtime parameters use the same numeric constraints",
     properties: { amount: { ...amount, default: 0.31 } },
   };
   expect(() => assertDeclaration(invalid, "/configSchema")).toThrow("Default");
-  expect(() => validateField(invalid)).toThrow("Default");
+  expect(() => assertDeclaration(invalid, "/configSchema", "theme")).toThrow(
+    "Default",
+  );
 });

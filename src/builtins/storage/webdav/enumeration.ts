@@ -1,5 +1,6 @@
 import { SaxesParser } from "saxes";
-import { PluginError, isPluginError, logicalKey } from "@picloom/plugin-sdk";
+import { PluginError, isPluginError } from "@picloom/plugin-sdk";
+import { logicalKey } from "@picloom/plugin-sdk/fs";
 
 type Node = { name: string; text: string; children: Node[] };
 export type DirectoryEntry = {
@@ -23,7 +24,7 @@ function checkStatus(code: number) {
     throw new PluginError(
       code === 401 || code === 403 ? "ACCESS_DENIED" : "SERVICE",
       "WebDAV directory entry failed (HTTP " + code + ")",
-      code >= 500,
+      { retryable: code >= 500 },
     );
 }
 

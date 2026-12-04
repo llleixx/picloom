@@ -2,8 +2,11 @@ import { test, expect } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  createMemoryFile,
+  createTestServices,
+} from "@picloom/plugin-sdk/testing";
 import { localStorage } from "../src/builtins/storage/local/index";
-import type { InstanceServices } from "../src/plugins/api";
 
 test("local storage uses storageKey, retries its own write and preserves conflicting objects", async () => {
   const root = await mkdtemp(join(tmpdir(), "local-path-"));
@@ -13,26 +16,18 @@ test("local storage uses storageKey, retries its own write and preserves conflic
     log() {},
   };
   const create = () =>
-    localStorage.createInstance({
+    localStorage.module.createInstance({
       id: "test",
       config: { root },
-      services: {} as InstanceServices,
+      services: createTestServices(),
     });
   const input = {
     operationId: "op",
     fileId: crypto.randomUUID(),
     storageKey: "中文/nested/a.png",
-    file: {
-      metadata: {
-        byteSize: 4,
-        mimeType: "image/png",
-        width: null,
-        height: null,
-      },
-      async openRead() {
-        return new Blob(["data"]).stream();
-      },
-    },
+    file: createMemoryFile(new TextEncoder().encode("data"), {
+      mimeType: "image/png",
+    }),
   };
   try {
     let plugin = await create();

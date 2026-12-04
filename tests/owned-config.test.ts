@@ -1,4 +1,5 @@
 import { test, expect } from "bun:test";
+import { definePlugin } from "@picloom/plugin-sdk";
 import { fixture } from "./action-fixture";
 const path = () => ({
   pluginId: "builtin.date-path",
@@ -50,9 +51,6 @@ test("pipelines own encrypted settings, share references, duplicate independentl
     expect(chain.steps[0]!.secretPresence?.["/token"]).toBe(true);
     const record = (await f.app.db.read((r) => r.instance(key)))!;
     expect(record.secrets_encrypted).not.toContain("owned-secret");
-    await f.app.db.transaction((r) =>
-      r.updateState(key, { fresh: true }, record.state_version),
-    );
     const stale = chain.configVersion;
     chain = await f.app.configuration.savePipeline(
       {
@@ -69,9 +67,6 @@ test("pipelines own encrypted settings, share references, duplicate independentl
       chain.id,
     );
     expect(
-      (await f.app.db.read((r) => r.instance(key)))!.state_json.fresh,
-    ).toBe(true);
-    expect(
       (
         await f.request("/api/pipelines/" + chain.id, "PUT", {
           ...chain,
@@ -82,9 +77,6 @@ test("pipelines own encrypted settings, share references, duplicate independentl
     const copy = await f.app.configuration.duplicatePipeline(chain.id);
     expect(copy.steps[0]!.key).not.toBe(key);
     expect(copy.steps[0]!.secretPresence?.["/token"]).toBe(true);
-    expect(
-      (await f.app.db.read((r) => r.instance(copy.steps[0]!.key!)))!.state_json,
-    ).toEqual({});
     expect(
       (
         await f.request("/api/pipelines/" + copy.id, "PUT", {
@@ -166,44 +158,44 @@ test("pipelines own encrypted settings, share references, duplicate independentl
 test("initialization failures keep owner configuration; retrying save recovers and pipeline versions cover plugin configuration", async () => {
   const f = await fixture();
   try {
-    f.app.plugins.register({
-      defaultLocale: "en-US",
-      nameKey: "package.name",
-      messages: {
-        "en-US": {
-          "package.name": "Owned",
-        },
-      },
-
-      id: "test.owned",
-
-      kind: "path",
-      version: "1",
-      apiVersion: 1,
-      configSchemaVersion: 1,
-      configSchema: {
-        type: "object",
-        properties: {
-          fail: { type: "boolean", default: false },
-          optional: { type: "string" },
-        },
-      },
-      async createInstance({ config }) {
-        if (config.fail) throw Error("private");
-        return {
-          async generate() {
-            return { logicalKey: "owned.png" };
+    f.app.plugins.register(
+      definePlugin({
+        defaultLocale: "en-US",
+        messages: {
+          "en-US": {
+            "package.name": "Owned",
           },
-        };
-      },
-    });
+        },
+        id: "test.owned",
+        kind: "path",
+        version: "1.0.0",
+        apiVersion: 1,
+        configSchemaVersion: 1,
+        configSchema: {
+          type: "object",
+          properties: {
+            fail: { type: "boolean", default: false },
+            optional: { type: "string" },
+          },
+        } as const,
+        async createInstance({ config }) {
+          if (config.fail) throw Error("private");
+          return {
+            async generate() {
+              return { logicalKey: "owned.png" };
+            },
+          };
+        },
+      }),
+      { source: "external" },
+    );
     let p = await f.app.configuration.profileEditor(f.profileId);
     p = await f.app.configuration.saveProfileEditor(
       {
         ...p,
         path: {
           pluginId: "test.owned",
-          version: "1",
+          version: "1.0.0",
           config: { fail: true, optional: "remove" },
         },
         expectedVersion: p.configVersion,
@@ -328,41 +320,41 @@ test("removing a running action deletes configuration immediately while the acqu
   const started = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
   let disposed = false;
-  f.app.plugins.register({
-    defaultLocale: "en-US",
-    nameKey: "package.name",
-    messages: { "en-US": { "package.name": "Running" } },
-
-    id: "test.running-action",
-
-    kind: "processor",
-    version: "1",
-    apiVersion: 1,
-    stages: {
-      post_save: {
-        configSchemaVersion: 1,
-        configSchema: { type: "object", properties: {} },
-        async createInstance() {
-          return {
-            async process() {
-              started.resolve();
-              await finish.promise;
-              return { status: "pass" };
-            },
-            async dispose() {
-              disposed = true;
-            },
-          };
+  f.app.plugins.register(
+    definePlugin({
+      defaultLocale: "en-US",
+      messages: { "en-US": { "package.name": "Running" } },
+      id: "test.running-action",
+      kind: "processor",
+      version: "1.0.0",
+      apiVersion: 1,
+      stages: {
+        post_save: {
+          configSchemaVersion: 1,
+          configSchema: { type: "object", properties: {} } as const,
+          async createInstance() {
+            return {
+              async process() {
+                started.resolve();
+                await finish.promise;
+                return { status: "pass" };
+              },
+              async dispose() {
+                disposed = true;
+              },
+            };
+          },
         },
       },
-    },
-  });
+    }),
+    { source: "external" },
+  );
   try {
     let p = await f.app.configuration.profileEditor(f.profileId);
     const chain = await f.app.configuration.savePipeline({
       name: "Notify",
       kind: "post_save",
-      steps: [{ pluginId: "test.running-action", version: "1", config: {} }],
+      steps: [{ pluginId: "test.running-action", version: "1.0.0", config: {} }],
     });
     p = await f.app.configuration.saveProfileEditor(
       { ...p, postSavePipelineId: chain.id, expectedVersion: p.configVersion },

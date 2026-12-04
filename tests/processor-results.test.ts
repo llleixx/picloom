@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
+import {
+  definePlugin,
+  type UploadPlugin,
+  type UploadProcessInput,
+} from "@picloom/plugin-sdk";
 import { fixture } from "./helpers";
-import type { UploadPlugin, UploadProcessInput } from "@picloom/plugin-sdk";
 
 for (const stage of ["upload", "access"] as const) {
   test(`${stage} rejects malformed processor results before continuing the pipeline`, async () => {
@@ -9,19 +13,18 @@ for (const stage of ["upload", "access"] as const) {
     let followingCalls = 0;
     let replace = false;
     const descriptor = {
+      ...(stage === "access" ? { cacheable: false } : {}),
       configSchemaVersion: 1,
       configSchema: {
         type: "object",
         properties: {},
         additionalProperties: false,
-      },
+      } as const,
       async createInstance() {
         return {
-          cacheable: false,
-          async process(input: Pick<UploadProcessInput, "createOutput">) {
+          async process(input: Pick<UploadProcessInput, "writeOutput">) {
             if (replace) {
-              const output = await input.createOutput();
-              await output.write(new Blob([new Uint8Array(f.png)]).stream());
+              const output = await input.writeOutput(new Uint8Array(f.png));
               return { status: "replace" as const, output };
             }
             return processResult as Awaited<
@@ -33,51 +36,50 @@ for (const stage of ["upload", "access"] as const) {
     };
     try {
       const original = await (await f.upload()).json();
-      f.app.plugins.register({
-        defaultLocale: "en-US",
-        nameKey: "package.name",
-        messages: {
-          "en-US": {
-            "package.name": "Results",
-          },
-        },
-
-        id: "test.results",
-
-        kind: "processor",
-        version: "1",
-        apiVersion: 1,
-        stages: { [stage]: descriptor },
-      });
-      f.app.plugins.register({
-        defaultLocale: "en-US",
-        nameKey: "package.name",
-        messages: {
-          "en-US": {
-            "package.name": "Following",
-          },
-        },
-
-        id: "test.following",
-
-        kind: "processor",
-        version: "1",
-        apiVersion: 1,
-        stages: {
-          [stage]: {
-            ...descriptor,
-            async createInstance() {
-              return {
-                cacheable: false,
-                async process() {
-                  followingCalls++;
-                  return { status: "pass" as const };
-                },
-              };
+      f.app.plugins.register(
+        definePlugin({
+          defaultLocale: "en-US",
+          messages: {
+            "en-US": {
+              "package.name": "Results",
             },
           },
-        },
-      });
+          id: "test.results",
+          kind: "processor",
+          version: "1.0.0",
+          apiVersion: 1,
+          stages: { [stage]: descriptor },
+        }),
+        { source: "external" },
+      );
+      f.app.plugins.register(
+        definePlugin({
+          defaultLocale: "en-US",
+          messages: {
+            "en-US": {
+              "package.name": "Following",
+            },
+          },
+          id: "test.following",
+          kind: "processor",
+          version: "1.0.0",
+          apiVersion: 1,
+          stages: {
+            [stage]: {
+              ...descriptor,
+              async createInstance() {
+                return {
+                  async process() {
+                    followingCalls++;
+                    return { status: "pass" as const };
+                  },
+                };
+              },
+            },
+          },
+        }),
+        { source: "external" },
+      );
       const existing =
         stage === "access"
           ? (await f.app.configuration.pipelines()).find(
@@ -92,13 +94,13 @@ for (const stage of ["upload", "access"] as const) {
           steps: [
             {
               pluginId: "test.results",
-              version: "1",
+              version: "1.0.0",
               config: {},
               onNotApplicable: "skip",
             },
             {
               pluginId: "test.following",
-              version: "1",
+              version: "1.0.0",
               config: {},
               onNotApplicable: "abort",
             },
@@ -137,20 +139,22 @@ for (const stage of ["upload", "access"] as const) {
         {},
         { status: "replcae" },
         { status: "unsupported", reason: 1 },
+        { status: "unsupported", reason: { key: "reason" } },
         { status: "unsupported", organization: { tagIds: [] } },
         { status: ["pass"] },
         { status: ["replace"] },
         { status: ["reject"], reason: "Policy rejected" },
         { status: "reject" },
         { status: "reject", reason: 1 },
+        { status: "reject", reason: { key: "reason" } },
         { status: "replace" },
         { status: "replace", output: null },
-        { status: "replace", output: { handle: 1 } },
+        { status: "replace", output: 1 },
       ]) {
         processResult = value;
         await assertInvalid();
       }
-      processResult = { status: "replace", output: { handle: "foreign" } };
+      processResult = { status: "replace", output: { foreign: true } };
       await assertInvalid("PLUGIN_OUTPUT");
       // Valid skip/pass results still continue; malformed unsupported cannot exploit skip.
       for (const status of ["pass", "unsupported"]) {

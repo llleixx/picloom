@@ -1,86 +1,179 @@
-# 错误、取消与并发
+# 错误、测试与打包升级
 
-## 处理结果与执行错误
+这一页讲清楚四件事：报错怎么抛、取消和资源怎么清理、怎么写本地单测，以及打包发布与版本升级。
 
-| 情况 | 表达方式 |
-| --- | --- |
-| 上传或访问不需要处理 | `process` 返回 `pass` |
-| 不支持当前图片格式 | `process` 返回 `unsupported`，由步骤策略决定跳过或中止 |
-| 业务规则拒绝本次上传或访问 | `process` 返回 `reject` 和原因 |
-| 保存后建议屏蔽或删除       | `process` 返回 `status: "block"/"delete"`，可附详情  |
-| 无法正常完成操作 | 抛出 `PluginError` |
+## 1. 错误处理 {#pluginerror-字段}
 
-例如审核正常完成但发现违规内容，应返回处置结果；审核服务超时才是执行错误。
+先区分**业务结果**和**执行错误**：
 
-## PluginError 字段
+- 图片不需要处理 → 返回 `pass`
+- 格式不适用（如静态缩放遇到 GIF）→ 返回 `unsupported`
+- 业务规则拦截（如违规审核、禁止上传某类型）→ 返回 `reject` 或 `block` / `delete`
+- 网络超时、认证失败、磁盘读写错误等**无法完成操作** → 抛出 `PluginError`
+
+### `PluginError`
 
 ```ts
-throw new PluginError("NETWORK", "Upload timed out", true);
+import { PluginError } from "@picloom/plugin-sdk";
+
+throw new PluginError("NETWORK", "Upload timed out", {
+  retryable: true, // 临时故障可重试；默认 false
+  cause: err,      // 可选，仅用于调试
+});
 ```
 
-| 字段 | 含义 | 默认值 |
-| --- | --- | --- |
-| `code` | 通用错误原因 | 必填 |
-| `message` | 不含敏感信息的错误说明 | 必填 |
-| `retryable` | 是否允许宿主按任务规则重试 | `false` |
+常用错误码（宿主会自动映射为 `PLUGIN_*` HTTP 错误码，不需要核心认识插件自定义码）：
 
-失败表示未确认成功，超时或连接中断后远端操作可能已经完成。`retryable` 只控制是否允许重试，不表达远端结果。写入重试直接再次调用 `write`，可能创建重复对象；插件可以使用 `operationId` 避免重复，核心不要求提供这一保证。
-
-## 通用错误码
-
-| 错误码 | 含义 |
+| 错误码 | 适用场景 |
 | --- | --- |
-| `INVALID_CONFIG` | 持久配置无效 |
-| `INVALID_INPUT` | 本次输入或参数无效 |
-| `ACCESS_DENIED` | 认证或权限失败 |
-| `NOT_FOUND` | 所需资源不存在 |
-| `CONFLICT` | 当前资源状态冲突 |
-| `RESOURCE_LIMIT` | 大小、容量或配额超限 |
-| `RATE_LIMITED` | 请求频率或并发受限 |
+| `INVALID_CONFIG` / `INVALID_INPUT` | 持久配置无效 / 本次入参或定位无效 |
+| `ACCESS_DENIED` | 密钥错误、认证或权限被拒 |
+| `NOT_FOUND` / `CONFLICT` | 对象不存在 / 状态冲突 |
+| `RESOURCE_LIMIT` / `RATE_LIMITED` | 文件过大、配额超限 / 上游限流 |
 | `UNSUPPORTED` | 不支持该操作或格式 |
-| `NETWORK` | 网络连接、传输或超时 |
-| `IO` | 其他本地读写失败 |
-| `INVALID_DATA` | 内容损坏或响应不符合协议 |
-| `SERVICE` | 其他上游服务失败 |
-| `FAILED` | 未分类失败 |
+| `NETWORK` / `IO` / `SERVICE` | 网络超时 / 本地 IO 失败 / 上游服务异常 |
+| `INVALID_DATA` / `FAILED` | 响应损坏或未分类失败 |
 
-核心映射为 `PLUGIN_` 前缀错误码，未知外部码归一为 `PLUGIN_FAILED`。将供应商错误映射到这些通用原因，不需要核心认识插件专属错误码。
+- 设 `retryable: true` 表示临时故障，后台任务（写入、删除、保存后处理）会按重试策略自动重试；同步上传和访问请求不会因此变成后台任务。
+- 超时或断连不一定代表远端没执行成功，需要防重时用宿主传入的 `operationId` 做幂等键。
 
-## 重试与幂等
+---
 
-`retryable: true` 是允许重试，不是保证重试。后台任务还受尝试次数、当前处置和手动重试规则约束；上传和访问也不会因此自动变成后台重试任务。
+## 2. 取消与实例释放 {#取消与资源释放}
 
-写入、删除和保存后调用提供 `operationId`，保存后步骤的标识与任务及步骤关联。用它识别同一次操作的重复调用，不要假设“响应失败”意味着“远端没有执行”。
+### 响应取消信号
 
-保存后处理失败可能重试整条流水线，不是只重试抛错步骤。已经发送的通知可能重复，应结合接收端的幂等能力决定是否允许重试。重试边界与累计处置规则见[保存后处理](./processors/post-save.md#失败行为)。
-
-## 取消与资源释放
-
-将取消信号传给网络请求，在耗时操作之间检查取消，并等待自己启动的工作结束。例如运行方法中的请求片段：
+把 `context.signal` 传给网络请求，耗时步骤间检查 `signal.throwIfAborted()`；对于 Sharp 等带 `destroy()` 的资源，用 `withAbortSignal` 兜底清理：
 
 ```ts
 signal.throwIfAborted();
-const response = await fetch(url, { signal });
+const res = await fetch(url, { signal });
 ```
 
-流和连接需要在完成、失败、取消三种情况下释放。SDK 的 `withAbortSignal` 可在取消时销毁支持 `destroy()` 的资源；[缩放示例](./processors/upload.md#最小实现) 展示了与 Sharp 配合的方式。
+### 释放实例（`dispose`） {#并发调用与实例生命周期}
 
-插件在主进程运行，取消依赖插件配合。超时不会强制终止不响应信号的调用，也不能立即删除它仍在使用的临时文件。不要启动未等待、未受管理的后台工作。
-
-## 并发调用与实例生命周期
-
-同一实例可能同时处理多个文件。实例闭包适合保存只读配置和可并发使用的客户端，不适合保存“当前文件”“当前请求”等变量；这些数据应放在方法局部。
-
-持久状态更新使用版本检查，见 [密钥与运行状态](./plugin-services.md#密钥与运行状态)。不要为方便而将所有文件处理串行化；只保护确实需要互斥的共享资源。
-
-### dispose：释放实例
-
-所有运行对象均可选实现此方法，定义在 `createInstance` 返回的对象上，而不是插件定义顶层。
+如果 `createInstance` 里创建了连接池、定时缓存等长期资源，在返回的运行对象上实现可选的 `dispose()`：
 
 ```ts
-dispose?(): void | Promise<void>;
+async createInstance({ config }) {
+  const client = createClient(config);
+  return {
+    async write(input, ctx) { /* ... */ },
+    async dispose() {
+      await client.close();
+    },
+  };
+}
 ```
 
-无输入参数、无返回数据；可同步释放，也可返回 Promise 等待异步关闭。用于关闭实例持有的连接池等长期资源，不删除用户图片或持久配置。
+宿主在停机、删除实例或配置重载时调用 `dispose()`（若旧实例还有正在执行的请求，会等它们结束后再调用）。通过 `services.package.createWorker()` 启动的 Worker 会由宿主自动终止。
 
-宿主关闭或替换实例时触发释放；旧实例仍有在途引用时，会延后调用。不要假设保存配置会立刻停止旧调用。单次请求创建的流和临时资源应在该调用内释放，不能全部积攒到 `dispose`。
+---
+
+## 3. 本地单测 {#本地单测}
+
+`definePlugin({...})` 返回 `{ manifest, module }` 对象：路径和存储插件的钩子直接在 `plugin.module.createInstance` 上，处理插件按阶段挂在 `plugin.module.stages.<stage>.createInstance` 上。
+
+不需要启动整个 Picloom 服务，直接用 `@picloom/plugin-sdk/testing` 就能测插件逻辑：
+
+```ts
+import { expect, test } from "bun:test";
+import {
+  createMemoryFile,
+  createTestContext,
+  createTestOutputStore,
+  createTestRecord,
+  createTestServices,
+} from "@picloom/plugin-sdk/testing";
+import resizePlugin from "../src/index";
+
+test("resizes wide image", async () => {
+  const services = createTestServices({ packageRoot: process.cwd() });
+  const bytes = await services.images.sharp({
+    create: { width: 2000, height: 1000, channels: 3, background: "#336699" },
+  }).png().toBuffer();
+
+  const instance = await resizePlugin.module.stages.upload.createInstance({
+    id: "test-step",
+    config: { width: 1280 },
+    services,
+  });
+  const outputs = createTestOutputStore();
+  const res = await instance.process(
+    {
+      params: {},
+      file: createMemoryFile(bytes, { mimeType: "image/png", width: 2000, height: 1000 }),
+      record: createTestRecord({ id: "abc" }),
+      limits: { maxDimension: 8192, maxPixels: 40_000_000 },
+      writeOutput: outputs.writeOutput,
+    },
+    createTestContext(),
+  );
+  expect(res.status).toBe("replace");
+  if (res.status === "replace") {
+    const meta = await services.images.sharp(outputs.readOutput(res.output)).metadata();
+    expect(meta.width).toBe(1280);
+  }
+});
+```
+
+`@picloom/plugin-sdk/testing` 提供的辅助函数速查：
+
+| 函数签名 | 说明 |
+| --- | --- |
+| `createTestServices({ secrets?, packageRoot? })` | 创建内存版 `InstanceServices`（自带真实 `sharp`、包资源加载、日志数组 `logs` 及手动清理 Worker 的 `disposeWorkers()`） |
+| `createTestContext(signal?, ownerId?)` | 创建带 `signal`、`data`、`organization` 和 `logs` 收集数组的测试上下文（`ownerId` 传 `null` 可模拟访客） |
+| `createTestRecord(overrides?)` | 生成测试 `FileContext`，可按需覆盖 `{ id, createdAt, ownerId, origin, organization }` |
+| `createMemoryFile(bytes, metadata?, signal?)` | 用 `Uint8Array` 构造内存 `FileInput`（`mimeType` 未传时默认 `"image/png"`，显式传 `null` 可模拟未知 MIME，`byteSize` 自动取 `bytes.byteLength`） |
+| `createTestOutputStore(signal?)` | 返回 `{ writeOutput, readOutput(token): Uint8Array }`，用于捕获并读取处理插件产出的图片字节（支持响应 `signal` 取消挂起流） |
+
+---
+
+## 4. 打包与分发 {#构建依赖}
+
+独立模板已配置好类型检查、离线校验和打包脚本：
+
+```sh
+bun run typecheck  # TypeScript 静态类型检查
+bun run check      # 离线校验清单与构建结构
+bun run build      # 打包并输出 dist/<id>-<version>.zip
+```
+
+生成的 ZIP 结构如下（上限 20 MiB）：
+
+```text
+plugin.json       # 构建时从 definePlugin 自动提取
+index.js          # 合并了 JS 依赖的 ESM 入口
+workers/*.js      # 可选，来自 src/workers/*.ts
+assets/**         # 可选，来自项目 assets/
+LICENSE* / THIRD_PARTY_NOTICES / licenses/**  # 可选，随包分发的许可证
+```
+
+- Picloom 安装插件时**不会**运行 `bun install`，所有第三方 JS 依赖都会随入口打包；Node 内置模块（`node:*`）由 Bun 原生提供，Sharp 复用 `services.images.sharp`。
+- 构建时会加载入口提取清单，不要在模块顶层发网络请求或写文件。
+
+---
+
+## 5. 版本升级与配置迁移 {#升级配置实例}
+
+同 `id` 同 `version` 不能覆盖安装；发布改动时提升 `version`。安装新版本不会自动切走已有实例，管理员可以在后台手动选择新版本、预览迁移结果并确认升级。
+
+### `migrateConfig` {#migrateconfig-转换旧配置}
+
+只有当你调整了 `configSchema` 结构（同时提高 `configSchemaVersion`）时，才需要实现 `migrateConfig` 来把旧配置转换成新结构：
+
+```ts
+configSchemaVersion: 2,
+async migrateConfig({ from, config }) {
+  if (from.configSchemaVersion === 1) {
+    const { width, ...rest } = config;
+    return { ...rest, maxWidth: width ?? 1280 };
+  }
+  return config;
+},
+```
+
+- `from` 包含 `{ pluginVersion, configSchemaVersion }`，`config` 包含旧的普通配置和已解密的敏感值。只要目标版本声明了 `migrateConfig`，生成升级预览时就会调用它，确认提交时则校验并保存管理员最终提交的配置。
+- 宿主不会替返回值补默认值，新增必填字段请由 `migrateConfig` 填好，或留给管理员在升级预览页面补齐（预览阶段校验目标 `configSchema`，`validateConfig` 与不可变字段约束在确认提交时执行）。
+- `migrateConfig` 抛错会统一中止升级并返回 `PLUGIN_MIGRATION_FAILED`，不会修改原实例；若希望向管理员指出具体需修正的字段，请返回转换后的对象交由目标 Schema 或 `validateConfig` 产出字段级提示。
+- 如果没有实现 `migrateConfig`，宿主会直接用新 Schema 校验旧配置；结构兼容时升级预览一键通过。

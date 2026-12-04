@@ -1,84 +1,54 @@
 # 文档站维护
 
-文档站使用 VitePress，与应用同仓库维护。Markdown 页面、导航和示例共同构成文档；依赖单独安装在 `docs/`，不进入应用 Docker 构建。
+文档站基于 VitePress 构建，依赖独立安装在 `docs/` 目录，不进入应用运行镜像。
 
 ## 文档目录
 
-| 位置                                 | 内容                                  |
-| ------------------------------------ | ------------------------------------- |
-| `docs/guide/`                        | 用户概念与使用流程                    |
-| `docs/operations/`                   | 部署、数据与运行维护                  |
-| `docs/development/`                  | 插件开发与核心开发                    |
-| `docs/reference/`                    | 配置等参考信息                        |
-| `docs/.vitepress/zh.ts`              | 中文导航、侧栏和首页配置              |
-| `docs/.vitepress/config.mts`         | 站点路径、多语言、搜索与 Mermaid 配置 |
-| `docs/.vitepress/theme/`             | 主题样式与扩展                        |
-| `docs/public/`                       | 图标等静态文件                        |
-| `docs/package.json`、`docs/bun.lock` | 独立依赖与锁文件                      |
-| `.github/workflows/docs.yml`         | GitHub Pages 构建与发布               |
+| 位置 | 内容 |
+| --- | --- |
+| `docs/guide/` | 用户概念与操作指南 |
+| `docs/operations/` | 部署、备份与运行维护 |
+| `docs/development/` | 插件开发、主题开发与核心开发 |
+| `docs/reference/` | 设置、环境变量、HTTP API、官方插件与术语参考 |
+| `docs/.vitepress/zh.ts` | 中文顶栏、侧栏与界面文案配置 |
+| `docs/.vitepress/config.mts` | 站点基础路径、多语言、本地搜索与 Mermaid 配置 |
+| `docs/.vitepress/theme/` | 自定义样式与主题扩展 |
+| `docs/public/` | 站点图标等静态资源（`picloom.svg` 与 `web/public/assets/picloom.svg` 保持一致） |
+| `docs/package.json`、`docs/bun.lock` | 文档站独立依赖与锁文件 |
+| `.github/workflows/docs.yml` | GitHub Pages 构建与部署工作流 |
 
-`docs/dev/` 被排除在站点之外，不作为公开文档来源。
+`docs/dev/` 为本地忽略的内部设计草稿目录，不纳入文档站构建。
 
 ## 本地修改与预览
 
-在仓库根目录执行：
+首次安装文档依赖并启动本地热更新预览：
 
 ```sh
 bun install --cwd docs --frozen-lockfile
 bun run docs:dev
 ```
 
-新增页面后，在 `zh.ts` 中加入侧栏入口。正文使用相对 Markdown 链接，例如 `[本地开发](./contributing.md)`；改标题时检查指向旧标题锚点的链接。
-
-完成后验证构建与预览：
+增删页面或调整标题时，同步更新 `docs/.vitepress/zh.ts` 侧栏与相关相对链接、锚点。提交前按线上基础路径验证完整构建（VitePress 会自动检查死链）：
 
 ```sh
 DOCS_BASE=/picloom/ bun run docs:build
 DOCS_BASE=/picloom/ bun run docs:preview
 ```
 
-在预览输出的地址后加上 `/picloom/`。构建检查页面链接；还需打开改动页面，检查标题跳转、表格、流程图和代码展示。构建成功不代表示例命令或所有锚点正确。
-
 ## 示例与流程图
 
-接口字段、配置名称和默认值以代码为准。优先引用仓库中可运行的示例，如在 `docs/development/` 的页面引用路径插件：
-
-```md
-<<< ../../examples/path/src/index.ts
-```
-
-引用会随源码更新，但仍需解释输入、输出和调用时机。修改插件示例时执行：
-
-```sh
-bun run build:examples
-bun test tests/examples.test.ts
-```
-
-流程图直接写成 Mermaid，便于随正文维护：
-
-````md
-```mermaid
-flowchart LR
-  request[请求] --> core[核心服务] --> plugin[插件]
-```
-````
-
-使用项目现有图标，保持 `docs/public/picloom.svg` 与 `web/public/assets/picloom.svg` 一致。
+插件开发页面可直接通过 VitePress 片段语法引入 `examples/` 下的可运行源码（如 `<<< ../../examples/path/src/index.ts`）；修改 `examples/` 后需运行 `bun run build:examples && bun test tests/examples.test.ts` 验证打包与宿主安装。架构与状态流转图直接使用 `mermaid` 代码块编写。
 
 ## 发布到 GitHub Pages
 
-先将 `.github/workflows/docs.yml` 提交到仓库，并在 **Settings → Pages → Build and deployment** 将 Source 设为 **GitHub Actions**。
+`.github/workflows/docs.yml` 在 `docs/**`、`examples/**`、`src/builtins/**` 或工作流文件变更时自动运行：Pull Request 仅执行构建检查；推送到 `main` 分支或手动触发（`workflow_dispatch`）时构建产物并部署到 GitHub Pages。
 
-工作流在文档、插件示例、内置插件或工作流文件变更时触发：PR 只构建，`main` 分支构建后发布，也支持手动触发。默认站点路径为 `/<仓库名>/`，本仓库为 `/picloom/`。
-
-独立域名或 `<用户>.github.io` 仓库应在 Actions variables 中设置 `DOCS_BASE=/`。独立域名还需在 Pages 设置中完成域名与 DNS 配置；本地验证时使用同样的 `DOCS_BASE`。
+站点基础路径默认取 `/<仓库名>/`（即 `/picloom/`）；使用自定义根域名或 `<user>.github.io` 仓库时，可在仓库 Actions variables 中设置 `DOCS_BASE=/` 覆盖。
 
 ## 增加语言
 
-中文位于根路径。新增英文时：
+中文文档位于根路径 `/`。新增其他语言（如英文 `docs/en/`）时：
 
-1. 在 `docs/en/` 建立对应页面，路径尽量镜像中文结构。
-2. 增加英文导航配置，链接指向 `/en/` 下的页面。
-3. 在 `config.mts` 的 `locales` 增加 `en`，设置 `link: '/en/'`、`lang: 'en-US'`，补齐搜索界面翻译。
-
-翻译完成前不开放空语言入口。插件的 `messages` 与文档站语言配置相互独立。
+1. 在 `docs/en/` 下按中文目录结构创建对应页面。
+2. 新增对应语言配置文件（如 `docs/.vitepress/en.ts`），配置 `/en/` 前缀导航与侧栏。
+3. 在 `docs/.vitepress/config.mts` 的 `locales` 中注册 `en`（`link: "/en/"`、`lang: "en-US"`）并补充本地搜索界面翻译。

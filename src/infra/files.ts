@@ -1,10 +1,10 @@
-import * as sdkFiles from "@picloom/plugin-sdk";
-import { isPluginError } from "@picloom/plugin-sdk";
+import * as sdkFs from "@picloom/plugin-sdk/fs";
+import { isPluginError, PluginError } from "@picloom/plugin-sdk";
 import { reservedPrefix } from "../../shared/web-routes";
 import { mkdir, open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AppError } from "../core/errors";
-import type { FileInput, Metadata, Output } from "../plugins/api";
+import type { FileInput, Metadata } from "../plugins/api";
 
 export function prefix(value: string) {
   if (!value.startsWith("/") || !value.endsWith("/") || reservedPrefix(value))
@@ -12,7 +12,7 @@ export function prefix(value: string) {
   logicalKey(value.slice(1, -1));
   return value;
 }
-// Decode once, matching incoming URL paths while preserving literal % in filenames.
+
 export function publicPathKey(pathname: string) {
   let path: string;
   try {
@@ -25,11 +25,44 @@ export function publicPathKey(pathname: string) {
   for (const segment of path.slice(1).split("/")) logicalKey(segment);
   return path;
 }
+
 export function publicPath(p: string, key: string) {
   return p + key.split("/").map(encodeURIComponent).join("/");
 }
 
-export function fileInput(path: string, metadata: Metadata): FileInput {
+async function readStreamToBytes(
+  stream: ReadableStream<Uint8Array>,
+  maxBytes: number | undefined,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const abort = () => {
+    void reader.cancel(signal?.reason).catch(() => {});
+  };
+  signal?.addEventListener("abort", abort, { once: true });
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      signal?.throwIfAborted();
+      const { done, value } = await reader.read();
+      signal?.throwIfAborted();
+      if (done) break;
+      total += value.byteLength;
+      if (maxBytes !== undefined && total > maxBytes) {
+        throw new PluginError("RESOURCE_LIMIT", "File exceeds size limit");
+      }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks, total);
+  } finally {
+    signal?.removeEventListener("abort", abort);
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+export function fileInput(path: string, metadata: Metadata) {
   return {
     metadata: Object.freeze({ ...metadata }),
     async openRead() {
@@ -37,22 +70,39 @@ export function fileInput(path: string, metadata: Metadata): FileInput {
     },
   };
 }
-export function scopedInput(input: FileInput, parent: AbortSignal) {
+
+export function scopedInput(
+  input: Pick<FileInput, "metadata" | "openRead">,
+  parent: AbortSignal,
+) {
   const controller = new AbortController();
   const completions: Promise<void>[] = [];
   const signal = AbortSignal.any([parent, controller.signal]);
+  const openScoped = async () => {
+    signal.throwIfAborted();
+    const stream = await input.openRead();
+    let done!: () => void;
+    completions.push(
+      new Promise<void>((resolve) => {
+        done = resolve;
+      }),
+    );
+    return sdkFs.retainStream(stream, done, signal);
+  };
   const file: FileInput = {
     metadata: input.metadata,
-    async openRead() {
-      signal.throwIfAborted();
-      const stream = await input.openRead();
-      let done!: () => void;
-      completions.push(
-        new Promise<void>((resolve) => {
-          done = resolve;
-        }),
-      );
-      return retainStream(stream, done, signal);
+    openRead: openScoped,
+    async readBytes(options) {
+      const readSignal = options?.signal ? AbortSignal.any([signal, options.signal]) : signal;
+      readSignal.throwIfAborted();
+      if (
+        options?.maxBytes !== undefined &&
+        input.metadata.byteSize !== null &&
+        input.metadata.byteSize > options.maxBytes
+      ) {
+        throw new PluginError("RESOURCE_LIMIT", "File exceeds size limit");
+      }
+      return readStreamToBytes(await openScoped(), options?.maxBytes, readSignal);
     },
   };
   return {
@@ -63,24 +113,13 @@ export function scopedInput(input: FileInput, parent: AbortSignal) {
     },
   };
 }
-export function output(path: string, write: Output["write"]): Output {
-  return {
-    ...fileInput(path, {
-      mimeType: null,
-      byteSize: null,
-      width: null,
-      height: null,
-    }),
-    write,
-    handle: crypto.randomUUID(),
-  };
-}
-// Distinguish upstream read failures from local temporary-file failures.
+
 export class SourceReadError extends Error {
   constructor() {
     super("Source download failed");
   }
 }
+
 export function sourceReadStream(stream: ReadableStream<Uint8Array>) {
   const reader = stream.getReader();
   return new ReadableStream<Uint8Array>(
@@ -109,7 +148,7 @@ export function sourceReadStream(stream: ReadableStream<Uint8Array>) {
     { highWaterMark: 0 },
   );
 }
-// Read one chunk before committing to a replica; never buffer the whole object.
+
 export async function prefetchStream(
   stream: ReadableStream<Uint8Array>,
   signal: AbortSignal,
@@ -168,8 +207,6 @@ export async function prefetchStream(
   );
 }
 
-// Linux containers can reuse the same PID after a restart. Distinguish the
-// process incarnation so an interrupted upload does not leave a permanent lock.
 async function processIdentity(pid: number): Promise<string | undefined> {
   if (process.platform !== "linux") return undefined;
   try {
@@ -240,49 +277,56 @@ export async function workLock(root: string) {
   throw new Error("Could not acquire data directory lock");
 }
 
-// Map public file utilities to HTTP-domain errors at the core boundary.
 function fileError(error: unknown): never {
-  if (isPluginError(error))
+  if (isPluginError(error)) {
+    const tooLarge =
+      error.code === "TOO_LARGE" || error.code === "RESOURCE_LIMIT";
     throw new AppError(
-      error.code,
+      tooLarge ? "TOO_LARGE" : error.code,
       error.message,
-      error.code === "TOO_LARGE" ? 413 : 400,
+      tooLarge ? 413 : 400,
     );
+  }
   throw error;
 }
+
 export function logicalKey(key: string) {
   try {
-    return sdkFiles.logicalKey(key);
+    return sdkFs.logicalKey(key);
   } catch (error) {
     fileError(error);
   }
 }
+
 export function contained(root: string, key: string) {
   try {
-    return sdkFiles.contained(root, key);
+    return sdkFs.contained(root, key);
   } catch (error) {
     fileError(error);
   }
 }
+
 export async function safePath(
   root: string,
   key: string,
   createParents = false,
 ) {
   try {
-    return await sdkFiles.safePath(root, key, createParents);
+    return await sdkFs.safePath(root, key, createParents);
   } catch (error) {
     fileError(error);
   }
 }
+
 export async function writeStream(
-  ...args: Parameters<typeof sdkFiles.writeStream>
+  ...args: Parameters<typeof sdkFs.writeStream>
 ) {
   try {
-    return await sdkFiles.writeStream(...args);
+    return await sdkFs.writeStream(...args);
   } catch (error) {
     fileError(error);
   }
 }
-export const remove = sdkFiles.remove;
-export const retainStream = sdkFiles.retainStream;
+
+export const remove = sdkFs.remove;
+export const retainStream = sdkFs.retainStream;

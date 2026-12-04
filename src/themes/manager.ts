@@ -1,375 +1,404 @@
-import { SiteSettings, type ThemeState as State } from "../infra/site-settings";
-import { isLocale } from "../../shared/locales";
-import {
-  mkdir,
-  readdir,
-  readFile,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
-import { join, dirname } from "node:path";
-import type {
-  Config,
-  Manifest,
-  ThemeView,
-  InstalledTheme,
-} from "@picloom/theme-sdk";
-import { archiveFiles, PACKAGE_LIMIT } from "../infra/archive";
-import { logicalKey, safePath } from "../infra/files";
-import { AppError } from "../core/errors";
+import { readdir, readFile, rename, rm } from "node:fs/promises";
+import { join } from "node:path";
 import {
   assetPath,
-  configuration,
-  invalid,
-  manifest,
-  safeName,
-} from "./schema";
+  DeclarationError,
+  initialConfig,
+  isValidPackageId,
+  isValidVersion,
+  type Config,
+  type ThemeManifest,
+} from "@picloom/package-rules";
+import {
+  validateThemeConfig,
+  validateThemeManifest,
+} from "@picloom/package-rules/validate";
+import { SiteSettings, type ThemeState as State } from "../infra/site-settings";
+import {
+  extractPackageArchive,
+  PackageStageManager,
+  PACKAGE_LIMIT,
+} from "../infra/package-staging";
+import { safePath } from "../infra/files";
+import { AppError, Conflict, requireValue } from "../core/errors";
+import { defaultThemeManifest } from "../../shared/default-theme";
+import type {
+  InstalledTheme,
+  PackageInspection,
+  ThemeView,
+} from "../../shared/config";
+
 export { PACKAGE_LIMIT };
+
+const BUILTIN_DEFAULT_KEY = `${defaultThemeManifest.id}@${defaultThemeManifest.version}`;
+
+interface InstalledRecord {
+  manifest: ThemeManifest;
+  source: "builtin" | "external";
+  status: "loaded" | "failed";
+  error: string | null;
+}
+
+function invalidTheme(
+  message = "Invalid theme package or configuration",
+  fields?: Array<{ path: string; message: string }>,
+) {
+  return new AppError("THEME_INVALID", message, 400, fields);
+}
+
+function referencedFiles(m: ThemeManifest): string[] {
+  return [
+    ...(m.styles ?? []),
+    ...(m.preview ? [m.preview] : []),
+    ...Object.values(m.pages).flatMap((p) =>
+      p ? [p.entry, ...(p.styles ?? [])] : [],
+    ),
+  ];
+}
+
 export class Themes {
   private get state(): State {
     return this.store.get().themes;
   }
-  private incompatible = new Set<string>();
-  private installed = new Map<string, Manifest>();
-  private stages = new Map<string, { manifest: Manifest; expires: number }>();
+  private installed = new Map<string, InstalledRecord>();
+  private staging: PackageStageManager<ThemeManifest>;
   private pending: Promise<unknown> = Promise.resolve();
   readonly root: string;
+
   constructor(
-    private dataRoot: string,
+    dataRoot: string,
     readonly store = new SiteSettings(dataRoot),
   ) {
     this.root = join(dataRoot, "themes");
+    this.staging = new PackageStageManager(this.root, {
+      stageLimit: "THEME_STAGE_LIMIT",
+      confirmationRequired: "THEME_CONFIRMATION_REQUIRED",
+      stageExpired: "THEME_STAGE_EXPIRED",
+      invalid: "THEME_PACKAGE_INVALID",
+    });
+    const validatedDefault = validateThemeManifest(
+      structuredClone(defaultThemeManifest),
+      { allowBuiltin: true },
+    );
+    this.installed.set(BUILTIN_DEFAULT_KEY, {
+      manifest: validatedDefault,
+      source: "builtin",
+      status: "loaded",
+      error: null,
+    });
   }
+
   private serial<T>(fn: () => Promise<T>): Promise<T> {
     const p = this.pending.then(fn);
     this.pending = p.catch(() => {});
     return p;
   }
+
   async close() {
     await this.pending;
-    for (const ticket of this.stages.keys())
-      await rm(join(this.root, ".stage-" + ticket), {
-        recursive: true,
-        force: true,
-      });
-    this.stages.clear();
+    await this.staging.close();
   }
-  private async save(next: State) {
-    await this.store.update((snapshot) => {
-      snapshot.themes = next;
-    });
+
+  private key(id: string, version: string): string {
+    if (!isValidPackageId(id, { allowBuiltin: true }) || !isValidVersion(version)) {
+      throw invalidTheme();
+    }
+    return `${id}@${version}`;
   }
+
+  private getRecord(key: string): InstalledRecord {
+    const record = this.installed.get(key);
+    if (!record) throw new AppError("NOT_FOUND", "Theme not found", 404);
+    return record;
+  }
+
+  private assertValidatedConfig(
+    schema: ThemeManifest["configSchema"],
+    value: unknown,
+    initialize = false,
+  ): Config {
+    const res = validateThemeConfig(schema, value, { initialize });
+    if (!res.ok) {
+      throw invalidTheme("Theme configuration does not match schema", res.errors);
+    }
+    return res.value;
+  }
+
   async start() {
     await this.store.load();
-    await mkdir(this.root, { recursive: true });
+    await this.staging.cleanTransientDirectories();
     for (const entry of await readdir(this.root, { withFileTypes: true })) {
       if (entry.name.startsWith(".stage-")) {
         await rm(join(this.root, entry.name), { recursive: true, force: true });
         continue;
       }
       if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      const directory = join(this.root, entry.name);
+      if (!(await Bun.file(join(directory, "theme.json")).exists())) continue;
       try {
         const raw = JSON.parse(
-          await readFile(join(this.root, entry.name, "theme.json"), "utf8"),
-        );
+          await readFile(join(directory, "theme.json"), "utf8"),
+        ) as Record<string, unknown>;
         if (
-          !safeName(raw.id) ||
-          !safeName(raw.version) ||
-          entry.name !== this.key(raw.id, raw.version)
-        )
+          typeof raw.id !== "string" ||
+          typeof raw.version !== "string" ||
+          !isValidPackageId(raw.id) ||
+          !isValidVersion(raw.version) ||
+          raw.id.startsWith("builtin.") ||
+          entry.name !== `${raw.id}@${raw.version}`
+        ) {
           continue;
+        }
         try {
-          this.installed.set(entry.name, manifest(raw));
-        } catch {
-          this.incompatible.add(entry.name);
+          const m = validateThemeManifest(raw, { allowBuiltin: false });
+          for (const ref of referencedFiles(m)) {
+            const full = await safePath(directory, ref).catch(() => null);
+            if (!full || !(await Bun.file(full).exists())) {
+              throw new DeclarationError(`/: Missing theme resource: ${ref}`);
+            }
+          }
           this.installed.set(entry.name, {
-            id: raw.id,
-            version: raw.version,
-            defaultLocale: "en-US",
-            nameKey: "package.name",
-            apiVersion: 1,
-            supportedLocales: [],
-            pages: {},
-            messages: { "en-US": { "package.name": raw.id } },
+            manifest: m,
+            source: "external",
+            status: "loaded",
+            error: null,
+          });
+        } catch (err) {
+          this.installed.set(entry.name, {
+            manifest: {
+              id: raw.id,
+              version: raw.version,
+              apiVersion: 1,
+              defaultLocale: "en-US",
+              configSchema: { type: "object", properties: {} },
+              pages: {},
+              messages: { "en-US": { "package.name": raw.id } },
+            },
+            source: "external",
+            status: "failed",
+            error:
+              err instanceof DeclarationError
+                ? err.message
+                : "THEME_INCOMPATIBLE",
           });
         }
       } catch {
         console.error(JSON.stringify({ event: "theme_package_invalid" }));
       }
     }
-    this.store.validators.push((next) => {
-      const key = next.themes.active?.key,
-        m = key && this.installed.get(key);
-      if (!m || this.incompatible.has(key!)) return;
-      const site = next.delivery;
-      if (
-        site &&
-        (!site.enabledLocales.includes(site.defaultLocale) ||
-          !m.supportedLocales.includes(site.defaultLocale))
-      )
-        throw new AppError(
-          "INVALID_INPUT",
-          "The default language must be enabled and supported by the active theme",
-          400,
-          [
-            {
-              path: "/defaultLocale",
-              message: "Choose a language supported by the active theme.",
-            },
-          ],
-        );
-    });
   }
-  private key(id: string, version: string) {
-    if (!safeName(id) || !safeName(version)) throw invalid();
-    return id + "@" + version;
-  }
-  private get(key: string) {
-    const m = this.installed.get(key);
-    if (!m) throw new AppError("NOT_FOUND", "Theme not found", 404);
-    return m;
-  }
-  private view(key: string, config: Config): ThemeView {
-    const m = this.get(key);
+
+  private view(record: InstalledRecord, config: Config): ThemeView {
+    const m = record.manifest;
     return {
       manifest: structuredClone(m),
       config: structuredClone(config),
       baseUrl: `/assets/themes/${m.id}/${m.version}/`,
-      draftLanguage: this.state.draftLanguages?.[key],
-      languageRevision: this.store.get().languageRevision,
-      siteDefaultLocale: this.store.get().delivery?.defaultLocale,
-      enabledLocales: this.store.get().delivery?.enabledLocales,
+      source: record.source,
     };
   }
-  active(): ThemeView | null {
+
+  private activeKey(): string {
     const a = this.state.active;
-    if (!a || !this.installed.has(a.key) || this.incompatible.has(a.key))
-      return null;
-    const view = this.view(a.key, a.config);
-    if (
-      view.siteDefaultLocale &&
-      !view.manifest.supportedLocales.includes(view.siteDefaultLocale)
-    )
-      return null;
-    delete view.draftLanguage;
-    delete view.languageRevision;
-    return view;
+    if (!a) return BUILTIN_DEFAULT_KEY;
+    const key = `${a.id}@${a.version}`;
+    const record = this.installed.get(key);
+    if (!record || record.status !== "loaded") return BUILTIN_DEFAULT_KEY;
+    return key;
   }
+
+  active(): ThemeView {
+    const key = this.activeKey();
+    const record = this.getRecord(key);
+    const config =
+      key === BUILTIN_DEFAULT_KEY
+        ? (this.state.configs[key] ?? initialConfig(record.manifest.configSchema))
+        : (this.state.active?.config ??
+          this.state.configs[key] ??
+          initialConfig(record.manifest.configSchema));
+    return this.view(record, config);
+  }
+
   list(): InstalledTheme[] {
-    return [...this.installed].map(([key, m]) => ({
-      ...this.view(key, this.state.drafts[key] ?? {}),
-      compatible: !this.incompatible.has(key),
-      active: this.state.active?.key === key,
-    }));
-  }
-  preview(id: string, version: string) {
-    const key = this.key(id, version),
-      m = this.get(key);
-    if (this.incompatible.has(key))
-      throw invalid("Incompatible theme; install an updated version");
-    const view = this.view(
-      key,
-      configuration(
-        m.configSchema,
-        this.state.drafts[key] ?? {},
-        false,
-        true,
-        m.supportedLocales,
-      ),
-    );
-    view.draftLanguage ??= {
-      defaultLocale: view.siteDefaultLocale ?? "en-US",
-      languageRevision: view.languageRevision ?? 0,
-    };
-    return view;
-  }
-  inspect(bytes: Uint8Array) {
-    return this.serial(async () => {
-      for (const [ticket, stage] of this.stages)
-        if (stage.expires < Date.now()) {
-          await rm(join(this.root, ".stage-" + ticket), {
-            recursive: true,
-            force: true,
-          });
-          this.stages.delete(ticket);
-        }
-      if (this.stages.size >= 8)
-        throw invalid("Too many pending installations");
-      let files: Map<string, Uint8Array>;
-      try {
-        files = archiveFiles(bytes);
-        for (const path of files.keys()) {
-          if (!assetPath(path)) throw invalid();
-          logicalKey(path);
-        }
-      } catch {
-        throw invalid(
-          "Invalid theme ZIP (20 MB compressed, 50 MB expanded, 512 entries maximum)",
-        );
-      }
-      const raw = files.get("theme.json");
-      if (!raw || raw.length > 256 * 1024) throw invalid();
-      let m: Manifest;
-      try {
-        m = manifest(JSON.parse(new TextDecoder().decode(raw)));
-      } catch {
-        throw invalid("Invalid theme manifest");
-      }
-      if (this.installed.has(this.key(m.id, m.version)))
-        throw new AppError("CONFLICT", "Theme version already installed", 409);
-      const refs = [
-        ...(m.styles ?? []),
-        ...(m.preview ? [m.preview] : []),
-        ...Object.values(m.pages).flatMap((p) => [
-          p.entry,
-          ...(p.styles ?? []),
-        ]),
-      ];
-      if (refs.some((p) => !files.has(p)))
-        throw invalid("Missing theme entry or resource");
-      const ticket = crypto.randomUUID(),
-        dir = join(this.root, ".stage-" + ticket);
-      try {
-        for (const [name, value] of files) {
-          const path = join(dir, name);
-          await mkdir(dirname(path), { recursive: true });
-          await writeFile(path, value);
-        }
-        this.stages.set(ticket, {
-          manifest: m,
-          expires: Date.now() + 15 * 60_000,
-        });
-        return { ticket, manifest: m };
-      } catch (e) {
-        await rm(dir, { recursive: true, force: true });
-        throw e;
-      }
+    const currentActive = this.activeKey();
+    return [...this.installed.entries()].map(([key, record]) => {
+      const savedConfig =
+        this.state.configs[key] ??
+        (record.status === "loaded"
+          ? initialConfig(record.manifest.configSchema)
+          : {});
+      const isActive = currentActive === key;
+      return {
+        ...this.view(record, savedConfig),
+        status: record.status,
+        error: record.error,
+        compatible: record.status === "loaded",
+        active: isActive,
+        canUninstall: record.source === "external" && !isActive,
+      };
     });
   }
-  install(ticket: string, confirmed: boolean) {
+
+  preview(id: string, version: string): ThemeView {
+    const key = this.key(id, version);
+    const record = this.getRecord(key);
+    if (record.status !== "loaded") {
+      throw invalidTheme("Incompatible theme; install an updated version");
+    }
+    const config = this.assertValidatedConfig(
+      record.manifest.configSchema,
+      this.state.configs[key] ?? initialConfig(record.manifest.configSchema),
+    );
+    return this.view(record, config);
+  }
+
+  inspect(bytes: Uint8Array): Promise<PackageInspection<ThemeManifest>> {
     return this.serial(async () => {
-      const stage = this.stages.get(ticket);
-      if (!confirmed || !stage || stage.expires < Date.now())
-        throw invalid("Installation expired or trust not confirmed");
-      const m = stage.manifest,
-        key = this.key(m.id, m.version);
-      if (this.installed.has(key))
-        throw new AppError("CONFLICT", "Theme version already installed", 409);
-      await rename(join(this.root, ".stage-" + ticket), join(this.root, key));
-      this.installed.set(key, m);
+      const files = extractPackageArchive(bytes, "THEME_PACKAGE_INVALID");
+      const raw = files.get("theme.json");
+      if (!raw || raw.byteLength > 256 * 1024) {
+        throw new AppError(
+          "THEME_PACKAGE_INVALID",
+          "Invalid theme archive: root theme.json is required",
+        );
+      }
+      let m: ThemeManifest;
       try {
-        const config = configuration(m.configSchema, undefined, true, false);
+        m = validateThemeManifest(
+          JSON.parse(new TextDecoder().decode(raw)),
+          { allowBuiltin: false },
+        );
+      } catch (error) {
+        throw new AppError(
+          "THEME_PACKAGE_INVALID",
+          error instanceof DeclarationError
+            ? error.message
+            : "Invalid theme manifest",
+        );
+      }
+      if (this.installed.has(`${m.id}@${m.version}`)) {
+        throw new Conflict("Theme version already installed");
+      }
+      if (referencedFiles(m).some((p) => !files.has(p))) {
+        throw new AppError(
+          "THEME_PACKAGE_INVALID",
+          "Missing theme entry or referenced asset",
+        );
+      }
+      return this.staging.stage(files, m);
+    });
+  }
+
+  cancel(ticket: string) {
+    return this.serial(() => this.staging.cancel(ticket));
+  }
+
+  install(ticket: string, confirmed: boolean): Promise<InstalledTheme> {
+    return this.serial(async () => {
+      const { key, manifest, rollback } = await this.staging.commit(
+        ticket,
+        confirmed,
+        (k) => this.installed.has(k),
+      );
+      const record: InstalledRecord = {
+        manifest,
+        source: "external",
+        status: "loaded",
+        error: null,
+      };
+      this.installed.set(key, record);
+      try {
+        const config = initialConfig(manifest.configSchema);
         await this.store.update((next) => {
-          next.themes.drafts[key] = config;
+          next.themes.configs[key] = config;
         });
       } catch (error) {
         this.installed.delete(key);
-        await rename(join(this.root, key), join(this.root, ".stage-" + ticket));
+        await rollback();
         throw error;
       }
-      this.stages.delete(ticket);
-      return this.view(key, this.state.drafts[key]!);
+      return requireValue(
+        this.list().find(
+          (item) =>
+            item.manifest.id === manifest.id &&
+            item.manifest.version === manifest.version,
+        ),
+      );
     });
   }
+
   configure(
     id: string,
     version: string,
     value: unknown,
-    language?: { defaultLocale: string; languageRevision: number },
-  ) {
+  ): Promise<InstalledTheme> {
     return this.serial(async () => {
-      const key = this.key(id, version),
-        m = this.get(key);
-      if (this.incompatible.has(key)) throw invalid("Incompatible theme");
-      const config = configuration(m.configSchema, value, false, false);
+      const key = this.key(id, version);
+      const record = this.getRecord(key);
+      if (record.status !== "loaded") throw invalidTheme("Incompatible theme");
+      const config = this.assertValidatedConfig(
+        record.manifest.configSchema,
+        value,
+      );
       await this.store.update((next) => {
-        if (language) this.checkLanguage(m, language, next);
-        next.themes.drafts[key] = config;
-        if (language) (next.themes.draftLanguages ??= {})[key] = language;
+        next.themes.configs[key] = config;
       });
-      return this.view(key, this.state.drafts[key]!);
+      return requireValue(
+        this.list().find(
+          (item) =>
+            item.manifest.id === id && item.manifest.version === version,
+        ),
+      );
     });
   }
-  private checkLanguage(
-    m: Manifest,
-    language: { defaultLocale: string; languageRevision: number },
-    next: ReturnType<SiteSettings["get"]>,
-  ) {
-    if (language.languageRevision !== next.languageRevision)
-      throw new AppError(
-        "CONFLICT",
-        "Site languages changed; refresh before applying",
-        409,
-      );
-    if (
-      !isLocale(language.defaultLocale) ||
-      !m.supportedLocales.includes(language.defaultLocale) ||
-      !next.delivery?.enabledLocales.includes(language.defaultLocale)
-    )
-      throw invalid("Choose an enabled language supported by this theme");
-  }
-  activate(
-    value: {
-      id?: string;
-      version?: string;
-      defaultLocale?: string;
-      languageRevision?: number;
-    } | null,
-  ) {
+
+  activate(input: { id: string; version: string }): Promise<ThemeView> {
     return this.serial(async () => {
+      const key = this.key(input.id, input.version);
+      const record = this.getRecord(key);
+      if (record.status !== "loaded") throw invalidTheme("Incompatible theme");
+      const config = this.assertValidatedConfig(
+        record.manifest.configSchema,
+        this.state.configs[key] ?? initialConfig(record.manifest.configSchema),
+      );
       await this.store.update((next) => {
-        if (!value) {
-          next.themes.active = null;
-          return;
-        }
-        const key = this.key(value.id!, value.version!),
-          m = this.get(key);
-        if (this.incompatible.has(key)) throw invalid("Incompatible theme");
-        const language = {
-          defaultLocale:
-            value.defaultLocale ?? next.delivery?.defaultLocale ?? "en-US",
-          languageRevision: value.languageRevision ?? next.languageRevision,
-        };
-        this.checkLanguage(m, language, next);
-        next.themes.active = {
-          key,
-          config: configuration(
-            m.configSchema,
-            next.themes.drafts[key] ?? {},
-            false,
-            true,
-            m.supportedLocales,
-          ),
-        };
-        next.delivery!.defaultLocale =
-          language.defaultLocale as import("../../shared/locales").Locale;
+        next.themes.configs[key] = config;
+        next.themes.active =
+          key === BUILTIN_DEFAULT_KEY
+            ? null
+            : { id: input.id, version: input.version, config };
       });
       return this.active();
     });
   }
+
   uninstall(id: string, version: string) {
     return this.serial(async () => {
       const key = this.key(id, version);
-      this.get(key);
-      if (this.state.active?.key === key)
-        throw new AppError("CONFLICT", "Active theme cannot be removed", 409);
-      const next = structuredClone(this.state);
-      delete next.drafts[key];
-      delete next.draftLanguages?.[key];
-      await this.save(next);
-      await rm(join(this.root, key), { recursive: true, force: true });
+      const record = this.getRecord(key);
+      if (record.source === "builtin") {
+        throw new AppError("THEME_BUILTIN", "Built-in theme cannot be removed", 409);
+      }
+      if (this.activeKey() === key) {
+        throw new Conflict("Active theme cannot be removed");
+      }
+      await this.store.update((next) => {
+        delete next.themes.configs[key];
+      });
+      const removed = join(this.root, ".removed-" + crypto.randomUUID());
+      await rename(join(this.root, key), removed);
       this.installed.delete(key);
-      this.incompatible.delete(key);
+      await this.staging.removeDirectory(removed);
       return { ok: true };
     });
   }
+
   async resource(req: Request, id: string, version: string, path: string) {
     if (!["GET", "HEAD"].includes(req.method))
       throw new AppError("METHOD", "Method not allowed", 405);
     const key = this.key(id, version);
-    this.get(key);
-    if (!assetPath(path))
+    const record = this.getRecord(key);
+    if (record.source === "builtin" || !assetPath(path))
       throw new AppError("NOT_FOUND", "Resource not found", 404);
     const full = await safePath(join(this.root, key), path).catch(() => null);
     if (!full) throw new AppError("NOT_FOUND", "Resource not found", 404);

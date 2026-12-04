@@ -120,7 +120,7 @@ test("all first attempts fail once without background retries or quota consumpti
   const { f, leases, close } = await copies();
   const spies = leases.map((lease) =>
     spyOn(lease.runtime, "write").mockImplementation(async () => {
-      throw new PluginError("NETWORK", "offline", true);
+      throw new PluginError("NETWORK", "offline", { retryable: true });
     }),
   );
   try {
@@ -165,7 +165,7 @@ test("one failed target does not prevent publication and retries with the same o
   const spy = spyOn(leases[0]!.runtime, "write").mockImplementation(
     async (input, ctx) => {
       ids.push(input.operationId);
-      if (ids.length === 1) throw new PluginError("NETWORK", "offline", true);
+      if (ids.length === 1) throw new PluginError("NETWORK", "offline", { retryable: true });
       return original(input, ctx);
     },
   );

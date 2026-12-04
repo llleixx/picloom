@@ -6,8 +6,11 @@ import { t, locale } from "@/lib/i18n";
 import { Plus } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
 import PipelineSheet from "./PipelineSheet.vue";
-import { localizePlugin } from "../../../shared/plugin-localization";
-import type { PluginSummary, PipelineView } from "../../../shared/config";
+import {
+  localizePackage,
+  type PackageView,
+  type PipelineView,
+} from "../../../shared/config";
 const model = defineModel<string | null>({ required: true });
 const props = defineProps<{ kind: "upload" | "post_save" }>();
 const pipelines = useQuery({
@@ -16,11 +19,13 @@ const pipelines = useQuery({
 });
 const plugins = useQuery({
   queryKey: ["plugins"],
-  queryFn: ({ signal }) => api<PluginSummary[]>("/api/plugins", { signal }),
+  queryFn: ({ signal }) => api<PackageView[]>("/api/plugins", { signal }),
   select: computed(() => {
     const language = locale.value;
-    return (items: PluginSummary[]) =>
-      items.map((item) => localizePlugin(item, language));
+    return (items: PackageView[]) =>
+      items
+        .filter((item) => item.status === "loaded")
+        .map((item) => localizePackage(item, language));
   }),
 });
 const selected = computed(() =>

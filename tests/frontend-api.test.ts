@@ -1,4 +1,5 @@
 import { test, expect } from "bun:test";
+import { definePlugin } from "@picloom/plugin-sdk";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fixture } from "./helpers";
@@ -135,29 +136,29 @@ test("frontend endpoints expose public safe limits and protected profile options
     expect(
       unsupported.find((p: any) => p.name === "Unsupported group").reason,
     ).toContain("副本数");
-    f.app.plugins.register({
-      defaultLocale: "en-US",
-      nameKey: "package.name",
-      messages: {
-        "en-US": {
-          "package.name": "failed",
+    f.app.plugins.register(
+      definePlugin({
+        defaultLocale: "en-US",
+        messages: {
+          "en-US": {
+            "package.name": "failed",
+          },
         },
-      },
-
-      id: "test.failed-path",
-
-      kind: "path",
-      version: "1",
-      apiVersion: 1,
-      configSchemaVersion: 1,
-      configSchema: { type: "object", properties: {} },
-      async createInstance() {
-        throw new Error("secret initialization diagnostic");
-      },
-    });
+        id: "test.failed-path",
+        kind: "path",
+        version: "1.0.0",
+        apiVersion: 1,
+        configSchemaVersion: 1,
+        configSchema: { type: "object", properties: {} } as const,
+        async createInstance() {
+          throw new Error("secret initialization diagnostic");
+        },
+      }),
+      { source: "external" },
+    );
     const broken = await f.app.plugins.save({
       pluginId: "test.failed-path",
-      version: "1",
+      version: "1.0.0",
       name: "failed path",
       config: {},
     });

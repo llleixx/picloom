@@ -1,99 +1,94 @@
 # 主题快速开始
 
-使用 Vue 3 模板创建主题，在本地预览后构建 ZIP 并安装到 Picloom。
+Picloom 主题用来替换公开的**首页**和**登录页**（管理后台始终保持默认界面）。用独立模板创建项目后，本地带热更新预览，打成 ZIP 上传到后台就能启用。
 
 ## 准备环境
 
-- Bun 1.4.4+，用于创建项目、运行预览和构建。
-- 一个 Picloom 测试实例和 Owner 账号，用于安装与验证。
+- **Bun 1.4.5+**
+- **一台 Picloom 测试实例**及 Owner 账号，用于最终安装验证。
 
-## 创建项目
+## 1. 创建项目并启动预览
 
 ```sh
-bun create @picloom/theme@0.1.3 ./my-theme
+bun create @picloom/theme@0.2.0 ./my-theme
 cd my-theme
 bun install
 bun run dev
 ```
 
-目标目录必须不存在，父目录必须存在。
+打开 `http://127.0.0.1:5173/`（端口占用可用 `bun run dev --port 5174`）。右下角的模拟面板可以随时切换首页/登录页、语言、明暗模式、登录态和各种上传场景（加载中、上传中、成功、失败等），**所有上传和登录都是本地模拟，不连接真实后端**。
 
-| 路径 | 用途 |
-| --- | --- |
-| `theme.json` | 主题 ID、版本、页面、翻译与可选配置 Schema |
-| `src/entry.ts` | 导出 `mount`，返回供宿主卸载时调用的 `dispose` |
-| `src/Page.vue`、`src/style.css` | 默认首页、登录页和自包含样式 |
-| `public/assets/` | 通过 `context.asset()` 读取的包内静态资源 |
-| `dev/config.json` | 首次启动预览时自动生成的本地配置 |
-| `vite.config.ts` | 主题自己的 Vite 与框架插件配置 |
-| `package.json` | 调用 `@picloom/theme-tools` 的开发、构建和预览命令 |
+生成的项目结构非常干净，不需要手写 `theme.json` 或 `vite.config.ts`：
 
-## 修改项目
-
-在 `theme.json` 修改 ID 和 `messages` 中的显示名称。主题版本以 `theme.json.version` 为准，
-`package.json.version` 不决定安装版本。默认模板没有自定义配置字段，配置为 `{}`。
-
-### 模拟预览与热更新
-
-默认地址 `http://127.0.0.1:5173/`，端口占用时报错，可运行：
-
-```sh
-bun run dev --port 5174
+```text
+my-theme/
+├── src/index.ts        # defineTheme({...})：清单、配置 Schema 与挂载入口
+├── src/Page.vue        # 首页与登录页组件
+├── src/style.css       # 主题样式
+├── public/assets/      # 静态图片等资源，通过 ctx.asset() 引用
+├── dev/config.json     # 首次启动预览时自动生成的本地测试配置
+└── package.json        # dev / preview / build / check 脚本
 ```
 
-右下角可收起面板提供首页／登录页、语言、外观、身份及加载中、上传中、成功、失败、
-无方案、登录失败等场景。它通过公共 `ThemeContext` 挂载主题，与主题样式隔离。
-文件只生成模拟记录，不上传；模拟登录不保存密码；复制使用浏览器剪贴板。
-预览不连接 Picloom 实例。
+> 如果需要自定义 Vite 路径别名或组件打包插件，可以在根目录新增 `vite.config.ts`，`@picloom/theme-tools` 会自动把它和默认配置合并（`src/index.ts` 提取清单时运行于 Bun 并支持路径别名，自定义 Vite 插件作用于组件与样式打包）。
 
-组件与 CSS 使用热更新；入口、清单或配置变化重新挂载或刷新。
-首次启动时将 Schema 默认值写入缺失的 `dev/config.json`，之后读取实际值，不补回清空的内容。
-无效 JSON 显示开发错误，不覆盖原文件。重新挂载先销毁旧实例；自行创建的监听器和定时器必须在 `dispose` 中清理。
+## 2. 修改主题信息与配置项
 
-### 配置与资源
+打开 `src/index.ts`，在 `defineTheme({...})` 中改好 `id`、`version` 和显示名称：
 
-在清单增加多语言配置字段的例子：
+```ts
+import { createApp } from "vue";
+import { defineTheme, type ThemeContextOf } from "@picloom/theme-sdk";
+import Page from "./Page.vue";
+import "./style.css";
 
-```json
-{
-  "configSchema": {
-    "type": "object",
-    "properties": {
-      "heading": {
-        "type": "string",
+const theme = defineTheme({
+  id: "example.my-theme",
+  version: "0.1.0",
+  defaultLocale: "en-US",
+  messages: {
+    "en-US": { "package.name": "My theme", "heading.label": "Hero heading", "login.heading": "Sign in" },
+    "zh-CN": { "package.name": "我的主题", "heading.label": "首页标题", "login.heading": "登录" },
+  },
+  configSchema: {
+    type: "object",
+    properties: {
+      heading: {
+        type: "string",
         "x-localized": true,
-        "x-ui": { "labelKey": "heading.label" },
-        "default": { "en-US": "Welcome", "zh-CN": "欢迎" }
-      }
-    }
-  }
-}
+        "x-ui": { labelKey: "heading.label" },
+        default: { "en-US": "Welcome", "zh-CN": "欢迎" },
+      },
+    },
+  },
+  mount(container, context) {
+    const app = createApp(Page, { context });
+    app.mount(container);
+    return { dispose: () => app.unmount() };
+  },
+});
+
+export type AppThemeContext = ThemeContextOf<typeof theme>;
+export default theme;
 ```
 
-同时在清单 `messages` 的默认语言字典中添加 `heading.label`，其他语言按需翻译。
-如果本地配置已经存在，新默认值不会补入其中；请手动编辑 `dev/config.json`。
-组件中通过 `context.localized(context.config.heading)` 读取，不跨语言回退。
-列表配置可参考 Horizon 的 `backgrounds`：对象列表包含图片地址、双语名称与配色。
+- 在 Vue 组件里用 `defineProps<{ context: AppThemeContext }>()` 配合 `const { state, config, t, localized } = useTheme(props.context)`（来自 `@picloom/theme-sdk/vue`）即可保留完整的 `config` 与 `t()` 类型推导；读取多语言配置标题用 `localized(config.heading)`，切语言时会自动刷新。
+- 开发与打包提取清单时会在 Bun 中加载 `src/index.ts`，访问 `document`、`window` 等浏览器对象的初始化逻辑请放进 `mount()` 内部。
+- 静态图片放进 `public/assets/bg.webp`，组件里通过 `ctx.asset("assets/bg.webp")` 获取地址；若在 `public/assets/` 下的附加 CSS 文件里引用同目录图片，请用相对路径 `url("./bg.webp")`（避免写绝对根路径 `/assets/...` 导致安装到线上子路径后 404）。
+- 修改 `dev/config.json` 会立刻校验并刷新预览；新增配置项后如果 `dev/config.json` 已存在，直接编辑它填入符合 Schema 的测试值即可。
 
-静态图片放入 `public/assets/background.webp`，通过 `context.asset("assets/background.webp")`
-读取。入口导入的样式统一构建为 `style.css`，必须在清单全局 `styles` 中保留。
-其他页面专属样式放入 `public/assets/`，通过对应页面的 `styles` 引用；源码与生产预览均随切页加载和卸载。
-不要引用宿主组件、共享 Vue 实例或仓库相对路径。SDK 根入口仅提供类型，运行时由宿主注入；本地预览和 ZIP 构建由 `@picloom/theme-tools` 统一提供。
-
-## 构建 ZIP
+## 3. 构建、验证并安装
 
 ```sh
 bun run typecheck
-bun run build
-bun run preview
+bun run check      # 在临时目录执行离线校验，不破坏已构建产物
+bun run build      # 生成 dist/<id>-<version>.zip
+bun run preview    # 用构建好的真实产物再预览一次
 ```
 
-构建输出 `dist/<主题ID>-<版本>.zip`。用 `bun run preview` 在模拟宿主中检查已构建的 JavaScript 和样式。修改源码后需重新构建。清单、入口和资源约束见[主题协议](./themes.md#主题包)。
+安装到 Picloom：
+1. 以 Owner 登录后台，进入 **主题** 页面上传 ZIP 并确认安装。
+2. 点击 **配置** 填写表单并保存，点 **预览首页 / 登录页** 检查效果，确认无误后点击 **应用到网站**。
+3. 打开公开首页上传一张真实图片，再打开登录页验证登录流程。
 
-## 安装与验证
-
-1. 以 Owner 登录测试实例，在主题管理中上传 ZIP，确认信任并安装。
-2. 打开主题预览，检查已声明页面的样式、语言和配置，再应用主题。
-3. 打开已应用的页面。主题提供首页时，实际上传一张图片并打开生成的链接；提供登录页时，用测试账号验证登录。
-
-重新分发前增加 `theme.json.version`，同 ID、同版本不能覆盖安装。
+下次发布更新时提高 `defineTheme` 中的 `version`（同 ID 同版本不能覆盖安装）。完整接口见[主题开发指南](./themes.md)。

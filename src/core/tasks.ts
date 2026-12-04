@@ -1,7 +1,7 @@
 import type { FileContext, Metadata } from "@picloom/plugin-sdk";
 import type { OrganizationUpdate } from "../../shared/organization";
 import type { Organization } from "./organization";
-import { messageText } from "../../shared/package-localization";
+import { messageText } from "../../shared/config";
 import { pluginErrorCode } from "./errors";
 import type { TemporarySpace } from "../infra/temporary-space";
 import { isPluginError } from "@picloom/plugin-sdk";
@@ -20,7 +20,7 @@ import type {
   Replica,
 } from "../persistence/port";
 import { entity } from "../persistence/port";
-import type { PluginManager } from "../plugins/manager";
+import { createStructuredLogger, type PluginManager } from "../plugins/manager";
 import { type Context } from "../plugins/api";
 import type { Settings } from "../config";
 import { AppError, Conflict, requireValue } from "./errors";
@@ -123,11 +123,11 @@ export class TaskExecutor {
         item.controller.abort();
   }
   private context(signal: AbortSignal): Context {
+    const requestId = crypto.randomUUID();
     return {
       signal,
-      requestId: crypto.randomUUID(),
-      log: (event) =>
-        console.info(JSON.stringify({ event: event.slice(0, 120) })),
+      requestId,
+      log: createStructuredLogger({ requestId }),
     };
   }
   // Share admission with dispatch and recovery, including tasks admitted before DB claim.
@@ -566,7 +566,7 @@ export class TaskExecutor {
           activeStep.name = messageText(
             definition,
             definition.defaultLocale,
-            definition.nameKey,
+            "package.name",
           );
           try {
             if (path === undefined) {
@@ -603,7 +603,7 @@ export class TaskExecutor {
                     this.config.imageOrigin +
                     publicPath(file.public_prefix, file.logical_key),
                   file: scope.file,
-                  createOutput: outputs.createOutput,
+                  writeOutput: outputs.writeOutput,
                   limits: {
                     maxDimension: this.config.maxDimension,
                     maxPixels: this.config.maxPixels,
@@ -745,12 +745,27 @@ export class TaskExecutor {
                 "STORAGE_TARGET_MISSING",
                 "No managed storage target remains",
               );
-            for (const target of targets)
+            for (const target of targets) {
+              const targetInstance = requireValue(
+                await r.instance(target.storage_instance_id),
+              );
+              const maxFileBytes =
+                this.plugins.maxFileBytes(targetInstance);
+              if (
+                maxFileBytes !== undefined &&
+                (next.byte_size ?? 0) > maxFileBytes
+              )
+                throw new AppError(
+                  "TOO_LARGE",
+                  "Replacement exceeds storage plugin file size limit",
+                  413,
+                );
               await checkStorageCapacity(
                 r,
                 target.storage_instance_id,
                 next.byte_size ?? 0,
               );
+            }
             await r.insertFile(next);
             for (const target of targets) {
               const replica: Replica = {
@@ -782,6 +797,12 @@ export class TaskExecutor {
         lease = this.plugins.acquire(replica!.storage_instance_id, "storage");
         const storage = lease.runtime as import("../plugins/api").StoragePlugin;
         if (task.kind === "write") {
+          const maxFileBytes = this.plugins.maxFileBytes(lease.record);
+          if (
+            maxFileBytes !== undefined &&
+            (file.byte_size ?? Bun.file(await sourcePath()).size) > maxFileBytes
+          )
+            throw new AppError("TOO_LARGE", "File exceeds storage plugin file size limit", 413);
           const path = await sourcePath();
           replica!.status = "writing";
           await this.db.transaction(async (r) => {
@@ -917,6 +938,7 @@ export class TaskExecutor {
           !(
             error instanceof AppError &&
             [
+              "TOO_LARGE",
               "TEMP_MISSING",
               "REPAIR_SOURCE_MISSING",
               "PIPELINE_MISSING",

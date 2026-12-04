@@ -8,6 +8,7 @@ import { SystemMonitor } from "./core/system-status";
 import { DeliveryConfiguration } from "./core/delivery-settings";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { settings, type Settings } from "./config";
 import { openPersistence } from "./persistence/open";
 import { Secrets } from "./infra/secrets";
@@ -64,14 +65,32 @@ export async function bootstrap(
       new Secrets(config.encryptionKey),
       config.root,
     );
-    plugins.register(datePath);
-    plugins.register(randomPath);
-    plugins.register(localStorage);
-    plugins.register(sharpProcessor);
-    plugins.register(watermark);
-    plugins.register(s3Storage);
-    plugins.register(telegramNotification);
-    plugins.register(webdavStorage);
+    const builtinRoot = (rel: string) =>
+      fileURLToPath(new URL(rel, import.meta.url));
+    plugins.register(datePath, {
+      packageRoot: builtinRoot("./builtins/path/date-path"),
+    });
+    plugins.register(randomPath, {
+      packageRoot: builtinRoot("./builtins/path/random-path"),
+    });
+    plugins.register(localStorage, {
+      packageRoot: builtinRoot("./builtins/storage/local"),
+    });
+    plugins.register(sharpProcessor, {
+      packageRoot: builtinRoot("./builtins/processor/sharp"),
+    });
+    plugins.register(watermark, {
+      packageRoot: builtinRoot("./builtins/processor/watermark"),
+    });
+    plugins.register(s3Storage, {
+      packageRoot: builtinRoot("./builtins/storage/s3"),
+    });
+    plugins.register(telegramNotification, {
+      packageRoot: builtinRoot("./builtins/processor/telegram-notification"),
+    });
+    plugins.register(webdavStorage, {
+      packageRoot: builtinRoot("./builtins/storage/webdav"),
+    });
     const packages = new PluginPackages(
       join(config.root, "plugins"),
       plugins,
@@ -130,6 +149,7 @@ export async function bootstrap(
         await system.close();
         await delivery.close();
         await themes.close();
+        await packages.close();
         await files.tasks.close();
         await uploads.close();
         await files.close();

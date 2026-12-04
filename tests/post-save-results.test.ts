@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { readdir } from "node:fs/promises";
 import { handler } from "../src/http/app";
 import { hash } from "../src/core/auth";
-import type { PostSavePlugin } from "../src/plugins/api";
+import { definePlugin, type PostSavePlugin } from "@picloom/plugin-sdk";
 
 async function pipeline(
   f: Awaited<ReturnType<typeof fixture>>,
@@ -24,26 +24,26 @@ async function pipeline(
       },
     ],
   ] as const)
-    f.app.plugins.register({
-      defaultLocale: "en-US",
-      nameKey: "package.name",
-      messages: { "en-US": { "package.name": id } },
-
-      id,
-
-      kind: "processor",
-      version: "1",
-      apiVersion: 1,
-      stages: {
-        post_save: {
-          configSchemaVersion: 1,
-          configSchema: { type: "object", properties: {} },
-          async createInstance() {
-            return { process: fn };
+    f.app.plugins.register(
+      definePlugin({
+        defaultLocale: "en-US",
+        messages: { "en-US": { "package.name": id } },
+        id,
+        kind: "processor",
+        version: "1.0.0",
+        apiVersion: 1,
+        stages: {
+          post_save: {
+            configSchemaVersion: 1,
+            configSchema: { type: "object", properties: {} } as const,
+            async createInstance() {
+              return { process: fn };
+            },
           },
         },
-      },
-    });
+      }),
+      { source: "external" },
+    );
   const chain = await f.app.configuration.savePipeline({
     name: "Review",
     kind: "post_save",
@@ -54,7 +54,7 @@ async function pipeline(
       "test.following",
     ].map((pluginId) => ({
       pluginId,
-      version: "1",
+      version: "1.0.0",
       config: {},
     })),
   });
@@ -147,7 +147,7 @@ test("block continues the chain, denies cached public access, preserves copies a
     expect(report).toHaveLength(2);
     expect(report[0]).toMatchObject({
       pluginId: "test.decision",
-      pluginVersion: "1",
+      pluginVersion: "1.0.0",
       status: "block",
       details: { label: "test", score: 82 },
     });

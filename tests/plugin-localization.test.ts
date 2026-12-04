@@ -1,19 +1,23 @@
-import { fieldText } from "../shared/package-localization";
-import {
-  assertPluginIdentity,
-  assertPluginFieldMessages,
-} from "../src/plugins/declaration";
 import { expect, test } from "bun:test";
-import { localizePlugin } from "../shared/plugin-localization";
-import { type PluginView } from "../shared/config";
+import {
+  assertSchemaFieldMessages,
+  fieldText,
+  localizePackage,
+  messageText,
+  type PluginManifest,
+} from "@picloom/package-rules";
+import { validatePluginManifest } from "@picloom/package-rules/validate";
+import { definePlugin } from "@picloom/plugin-sdk";
+import type { AccessParameterGroup, PackageView } from "../shared/config";
 import { fixture } from "./helpers";
-import type { Definition } from "../src/plugins/api";
-import { messageText } from "../shared/package-localization";
-import type { AccessParameterGroup } from "../shared/config";
 
-const plugin: PluginView & import("../shared/config").StageView = {
+const pluginManifest: PluginManifest = {
+  id: "test.translated",
+  version: "1.0.0",
+  apiVersion: 1,
+  kind: "path",
+  entry: "index.js",
   defaultLocale: "en-US",
-  nameKey: "package.name",
   messages: {
     "en-US": {
       "package.name": "Example",
@@ -22,7 +26,6 @@ const plugin: PluginView & import("../shared/config").StageView = {
       "settings.mode.options.stream": "Stream",
       "settings.mode.options.redirect": "Redirect",
       "settings.nested.items.a~1b.label": "Value",
-
       "groups.read": "read",
     },
     zh: {
@@ -31,18 +34,12 @@ const plugin: PluginView & import("../shared/config").StageView = {
       "settings.mode.options.stream": "文件流",
       "settings.mode.options.redirect": "重定向",
       "settings.nested.items.a~1b.label": "值",
-
       "groups.read": "读取",
     },
     "zh-CN": {
       "settings.mode.label": "读取模式",
     },
   },
-
-  id: "test.translated",
-
-  kind: "path",
-  version: "1",
   configSchemaVersion: 1,
   configSchema: {
     type: "object",
@@ -59,9 +56,7 @@ const plugin: PluginView & import("../shared/config").StageView = {
           groupKey: "groups.read",
         },
         type: "string",
-
         enum: ["stream", "redirect"],
-
         default: "stream",
       },
       nested: {
@@ -89,35 +84,36 @@ const plugin: PluginView & import("../shared/config").StageView = {
 };
 
 test("plugin localization falls back per field and preserves original metadata and values", () => {
-  const original = structuredClone(plugin);
-  assertPluginFieldMessages(plugin, plugin.configSchema);
-  const display = localizePlugin(plugin, "zh-CN");
-  const mode = (display.configSchema.properties as any).mode;
+  const original = structuredClone(pluginManifest);
+  const validated = validatePluginManifest(pluginManifest);
+  if (validated.kind !== "path") throw new Error("Expected path manifest");
+  const display = localizePackage(validated, "zh-CN");
+  const mode = (validated.configSchema.properties as any).mode;
   expect(display.name).toBe("示例");
-  expect(fieldText(plugin, "zh-CN", mode["x-ui"]).label).toBe("读取模式");
-  expect(fieldText(plugin, "zh-CN", mode["x-ui"]).description).toBe(
+  expect(fieldText(validated, "zh-CN", mode["x-ui"]).label).toBe("读取模式");
+  expect(fieldText(validated, "zh-CN", mode["x-ui"]).description).toBe(
     "Read mode",
   );
-  expect(fieldText(plugin, "zh-CN", mode["x-ui"]).enumLabels).toEqual([
+  expect(fieldText(validated, "zh-CN", mode["x-ui"]).enumLabels).toEqual([
     "文件流",
     "重定向",
   ]);
   expect(mode.enum).toEqual(["stream", "redirect"]);
   expect(mode.default).toBe("stream");
   expect(mode["x-ui"]).toMatchObject({ order: 1 });
-  expect(messageText(plugin, "zh-CN", mode["x-ui"].groupKey)).toBe("读取");
+  expect(messageText(validated, "zh-CN", mode["x-ui"].groupKey)).toBe("读取");
   expect(
     fieldText(
-      plugin,
+      validated,
       "zh-CN",
-      (display.configSchema.properties as any).nested.items.properties["a/b"][
+      (validated.configSchema.properties as any).nested.items.properties["a/b"][
         "x-ui"
       ],
     ).label,
   ).toBe("值");
 
-  expect(localizePlugin(plugin, "fr-FR").name).toBe("Example");
-  expect(plugin).toEqual(original);
+  expect(localizePackage(validated, "fr-FR").name).toBe("Example");
+  expect(pluginManifest).toEqual(original);
 });
 
 test("translation validation rejects unsupported changes and invalid references", () => {
@@ -128,10 +124,10 @@ test("translation validation rejects unsupported changes and invalid references"
     { zh: { "package.name": " " } },
   ])
     expect(() =>
-      assertPluginIdentity({
-        ...plugin,
-        messages: { ...plugin.messages, ...messages },
-      } as any),
+      validatePluginManifest({
+        ...pluginManifest,
+        messages: { ...pluginManifest.messages, ...messages },
+      }),
     ).toThrow();
   for (const ui of [
     { labelKey: "missing" },
@@ -140,10 +136,15 @@ test("translation validation rejects unsupported changes and invalid references"
     { group: "inline" },
   ])
     expect(() =>
-      assertPluginFieldMessages(plugin, {
-        type: "string",
-        enum: ["a", "b"],
-        "x-ui": ui as any,
+      assertSchemaFieldMessages(pluginManifest, {
+        type: "object",
+        properties: {
+          f: {
+            type: "string",
+            enum: ["a", "b"],
+            "x-ui": ui as any,
+          },
+        },
       }),
     ).toThrow();
 });
@@ -151,107 +152,113 @@ test("translation validation rejects unsupported changes and invalid references"
 test("registration validates translations and management APIs return untranslated descriptors", async () => {
   const f = await fixture();
   try {
-    const definition: Definition<"path"> = {
-      ...plugin,
-      nameKey: plugin.nameKey!,
-      kind: "path",
-      apiVersion: 1,
-      async createInstance() {
-        throw new Error("Not called");
+    const definition = {
+      manifest: pluginManifest,
+      module: {
+        async createInstance() {
+          throw new Error("Not called");
+        },
       },
     };
     expect(() =>
       f.app.plugins.register({
-        ...definition,
-        messages: { ...definition.messages, zh: { "package.name": 1 } } as any,
+        manifest: {
+          ...pluginManifest,
+          messages: {
+            ...pluginManifest.messages,
+            zh: { "package.name": 1 as any },
+          },
+        },
+        module: definition.module,
       }),
     ).toThrow();
-    f.app.plugins.register(definition);
-    const response = await f.request("/api/plugins/test.translated/versions/1");
-    expect(response.status).toBe(200);
-    const view = await response.json();
-    expect(view.name).toBeUndefined();
+    f.app.plugins.register(definition, { source: "external" });
+    const listResponse = await f.request("/api/plugins");
+    expect(listResponse.status).toBe(200);
+    const list = (await listResponse.json()) as PackageView[];
+    const view = list.find((p) => p.id === pluginManifest.id)!;
+    expect((view as any).name).toBeUndefined();
     expect(view.defaultLocale).toBe("en-US");
-    expect(view.messages).toEqual(plugin.messages);
-    expect(view.configSchema.properties.mode.title).toBeUndefined();
-    const list = await (await f.request("/api/plugins")).json();
-    expect(list.find((p: any) => p.id === plugin.id).messages).toEqual(
-      plugin.messages,
-    );
+    expect(view.messages).toEqual(pluginManifest.messages);
+    if (view.manifest.kind !== "path") throw new Error("Expected path");
+    expect((view.manifest.configSchema.properties?.mode as any)?.title).toBeUndefined();
   } finally {
     await f.close();
   }
 });
 
 test("plugin authoring requires a default name and keeps schema text out of data rules", () => {
+  if (pluginManifest.kind !== "path") throw new Error("Expected path");
   for (const value of [
-    { ...plugin, name: "Legacy name" },
-    { ...plugin, translations: {} },
-    { ...plugin, defaultLocale: "fr-FR" },
-    { ...plugin, defaultLocale: "en-us" },
-    { ...plugin, content: { "en-US": { name: " " } } },
-    { ...plugin, configSchema: { ...plugin.configSchema, title: "Inline" } },
+    { ...pluginManifest, defaultLocale: "fr-FR" },
+    { ...pluginManifest, defaultLocale: "en-us" },
+    {
+      ...pluginManifest,
+      messages: { ...pluginManifest.messages, "en-US": { "package.name": " " } },
+    },
+    {
+      ...pluginManifest,
+      configSchema: { ...pluginManifest.configSchema, title: "Inline" },
+    },
   ])
-    expect(() => {
-      assertPluginIdentity(value);
-      assertPluginFieldMessages(value, value.configSchema);
-    }).toThrow();
+    expect(() => validatePluginManifest(value)).toThrow();
 });
 
 test("access parameter APIs use a single package catalog", async () => {
   const f = await fixture();
   try {
-    f.app.plugins.register({
-      id: "test.localized-access",
-      kind: "processor",
-      version: "1",
-      apiVersion: 1,
-      defaultLocale: "en-US",
-      nameKey: "package.name",
-      messages: {
-        "en-US": {
-          "package.name": "Example",
-          "params.mode.label": "Mode",
-          "params.hidden.label": "Hidden",
-          "params.group": "Parameters",
+    f.app.plugins.register(
+      definePlugin({
+        id: "test.localized-access",
+        kind: "processor",
+        version: "1.0.0",
+        defaultLocale: "en-US",
+        messages: {
+          "en-US": {
+            "package.name": "Example",
+            "params.mode.label": "Mode",
+            "params.hidden.label": "Hidden",
+            "params.group": "Parameters",
+          },
+          "zh-CN": {
+            "package.name": "示例",
+            "params.mode.label": "模式",
+            "params.hidden.label": "隐藏字段",
+            "params.group": "参数",
+          },
         },
-        "zh-CN": {
-          "package.name": "示例",
-          "params.mode.label": "模式",
-          "params.hidden.label": "隐藏字段",
-          "params.group": "参数",
-        },
-      },
-      stages: {
-        access: {
-          configSchemaVersion: 1,
-          configSchema: { type: "object", properties: {} },
-          paramsSchema: {
-            type: "object",
-            properties: {
-              mode: {
-                "x-ui": {
-                  labelKey: "params.mode.label",
-                  groupKey: "params.group",
+        stages: {
+          access: {
+            configSchemaVersion: 1,
+            configSchema: { type: "object", properties: {} },
+            paramsSchema: {
+              type: "object",
+              properties: {
+                mode: {
+                  "x-ui": {
+                    labelKey: "params.mode.label",
+                    groupKey: "params.group",
+                  },
+                  type: "string",
                 },
-                type: "string",
-              },
-              hidden: {
-                "x-ui": { labelKey: "params.hidden.label" },
-                type: "string",
+                hidden: {
+                  "x-ui": { labelKey: "params.hidden.label" },
+                  type: "string",
+                },
               },
             },
-          },
-          async createInstance() {
-            return {
-              async process() {
-                return { status: "pass" };
-              },
-            };
+            async createInstance() {
+              return {
+                async process() {
+                  return { status: "pass" };
+                },
+              };
+            },
           },
         },
-      },
-    });
+      }),
+      { source: "external" },
+    );
     const access = (await f.app.configuration.pipelines()).find(
       (p) => p.kind === "access",
     )!;
@@ -262,7 +269,7 @@ test("access parameter APIs use a single package catalog", async () => {
         steps: [
           {
             pluginId: "test.localized-access",
-            version: "1",
+            version: "1.0.0",
             config: {},
             enabledParams: ["mode"],
             onNotApplicable: "abort",
@@ -274,17 +281,16 @@ test("access parameter APIs use a single package catalog", async () => {
     const response = await f.request("/api/access-parameters");
     expect(response.status).toBe(200);
     const [group] = (await response.json()) as AccessParameterGroup[];
-    expect(messageText(group!, "fr-FR", group!.nameKey!)).toBe("Example");
-    expect(messageText(group!, "zh-CN", group!.nameKey!)).toBe("示例");
-    const display = localizePlugin(group!, "fr-FR");
+    expect(messageText(group!, "fr-FR", "package.name")).toBe("Example");
+    expect(messageText(group!, "zh-CN", "package.name")).toBe("示例");
     expect(
       fieldText(
         group!,
         "fr-FR",
-        (display.paramsSchema.properties as any).mode["x-ui"],
+        (group!.paramsSchema.properties as any).mode["x-ui"],
       ).label,
     ).toBe("Mode");
-    expect(display.paramsSchema.properties).not.toHaveProperty("hidden");
+    expect(group!.paramsSchema.properties).not.toHaveProperty("hidden");
     expect(group!.messages["zh-CN"]).toEqual({
       "package.name": "示例",
       "params.mode.label": "模式",
@@ -294,7 +300,7 @@ test("access parameter APIs use a single package catalog", async () => {
       messageText(
         group!,
         "fr-FR",
-        (display.paramsSchema.properties as any).mode["x-ui"].groupKey,
+        (group!.paramsSchema.properties as any).mode["x-ui"].groupKey,
       ),
     ).toBe("Parameters");
   } finally {

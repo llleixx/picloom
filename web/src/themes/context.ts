@@ -1,5 +1,11 @@
-import { assetPath, themeAssetUrl } from "../../../shared/theme-package";
-import { messageText as packageText } from "../../../shared/package-localization";
+import {
+  assetPath,
+  formatMessage,
+  resolveLocalizedValue,
+  themeAssetUrl,
+  type Json,
+  type ThemeView,
+} from "../../../shared/config";
 import { appearance, darkMode, setAppearance } from "../lib/appearance";
 import { reactive, watch, type WatchStopHandle } from "vue";
 import type {
@@ -7,7 +13,6 @@ import type {
   Page,
   Snapshot,
   ThemeContext,
-  ThemeView,
   OrganizationItem,
 } from "@picloom/theme-sdk";
 import type {
@@ -20,6 +25,7 @@ import {
   supportedLocales,
   languages,
   isLocale,
+  type Locale,
 } from "../../../shared/locales";
 import {
   api,
@@ -60,7 +66,9 @@ import {
   type CopyFormat,
 } from "../lib/link-formats";
 import { safeReturn } from "../lib/safe-return";
-export function createThemeRuntime(navigate: (path: string) => void) {
+
+export function createThemeRuntime(navigate: (path: string) => void, preview: boolean) {
+  let previewLocale: Locale | null = null;
   const state = reactive({
     page: "home" as Page,
     settings: null as ClientSettings | null,
@@ -94,9 +102,6 @@ export function createThemeRuntime(navigate: (path: string) => void) {
       : undefined;
   const site = () => ({
     name: state.settings ? siteText(state.settings, locale.value, "name") : "",
-    homeTitle: state.settings
-      ? siteText(state.settings, locale.value, "name")
-      : "",
     description: state.settings
       ? siteText(state.settings, locale.value, "description")
       : "",
@@ -166,28 +171,17 @@ export function createThemeRuntime(navigate: (path: string) => void) {
       if (generation === refreshGeneration) state.loading = false;
     }
   }
-  let currentView: ThemeView | null = null;
-  let previewView: ThemeView | null = null;
   function syncLanguages() {
     const settings = state.settings;
-    const supported = currentView?.manifest.supportedLocales;
-    const defaults =
-      previewView?.draftLanguage?.defaultLocale ??
-      settings?.defaultLocale ??
-      "en-US";
-    const allowed = supported
-      ? (settings?.enabledLocales ?? supportedLocales).filter((lang) =>
-          supported.includes(lang),
-        )
-      : state.page === "home"
+    const defaults = settings?.defaultLocale ?? "en-US";
+    const allowed =
+      state.page === "home"
         ? (settings?.enabledLocales ?? supportedLocales)
         : supportedLocales;
-    if (supported && (!isLocale(defaults) || !allowed.includes(defaults)))
-      throw new Error("Theme does not support the site default language");
     configureLanguages(
       allowed,
       isLocale(defaults) ? defaults : "en-US",
-      previewView?.draftLanguage && isLocale(defaults) ? defaults : null,
+      previewLocale,
     );
   }
   function setPage(page: Page) {
@@ -232,10 +226,7 @@ export function createThemeRuntime(navigate: (path: string) => void) {
           name: lang.name,
           direction: lang.direction,
         })),
-      defaultLocale:
-        previewView?.draftLanguage?.defaultLocale ??
-        state.settings?.defaultLocale ??
-        "en-US",
+      defaultLocale: state.settings?.defaultLocale ?? "en-US",
       mode: appearance.value,
       dark: darkMode.value,
       profiles: state.profiles.map((p) => ({
@@ -278,12 +269,10 @@ export function createThemeRuntime(navigate: (path: string) => void) {
     if (!p) notify({ key: "ui.selectAnAvailableUploadProfile" });
     return p;
   };
-  function context(view: ThemeView | null, preview: ThemeView | null = null) {
-    previewView = preview;
-    currentView = view;
+  function context(view: ThemeView) {
     syncLanguages();
     const stops = new Set<WatchStopHandle>();
-    const config: Config = structuredClone(view?.config ?? {});
+    const config: Config = structuredClone(view.config ?? {});
     const ctx: ThemeContext = {
       apiVersion: 1,
       config,
@@ -298,32 +287,27 @@ export function createThemeRuntime(navigate: (path: string) => void) {
         };
       },
       asset(path) {
-        if (!view || !assetPath(path))
+        if (!assetPath(path))
           throw new Error("Invalid theme resource path");
         return new URL(themeAssetUrl(view.baseUrl, path), location.origin).href;
       },
       t(key, params = {}) {
-        const value = view
-          ? packageText(view.manifest, locale.value, key)
-          : key;
-        return value.replace(/\{(\w+)\}/g, (match, k: string) =>
-          String(params[k] ?? match),
-        );
+        return formatMessage(view.manifest, locale.value, key, params);
       },
       localized(value) {
-        if (typeof value === "string") return value;
-        if (!value || Array.isArray(value) || typeof value !== "object")
-          return "";
-        return typeof value[locale.value] === "string"
-          ? (value[locale.value] as string)
-          : "";
+        return resolveLocalizedValue(
+          value as Json | undefined,
+          locale.value,
+          [view.manifest.defaultLocale],
+        );
       },
       setLocale(language) {
         if (!isLocale(language) || !availableLocales.value.includes(language))
           throw new Error("Language is not available on this page");
-        if (previewView?.draftLanguage)
-          configureLanguages(availableLocales.value, language, language);
-        else setLocale(language);
+        if (preview) {
+          previewLocale = language;
+          syncLanguages();
+        } else setLocale(language);
       },
       setMode: setAppearance,
       navigate(page) {

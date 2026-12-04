@@ -1,17 +1,16 @@
 import { zip } from "./package-fixtures";
+
 export function themePackage(
   version = "1.0.0",
-  entry = "export function mount(){return {dispose(){}}}",
+  entry = "export default { mount(){ return { dispose(){} }; } };",
 ) {
   return zip({
     "theme.json": JSON.stringify({
       id: "example.theme",
       defaultLocale: "en-US",
-      nameKey: "package.name",
       messages: { "en-US": { "package.name": "Example" }, "zh-CN": {} },
       version,
       apiVersion: 1,
-      supportedLocales: ["zh-CN", "en-US"],
       pages: { home: { entry: "entry.js" }, login: { entry: "entry.js" } },
       configSchema: {
         type: "object",

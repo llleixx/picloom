@@ -4,10 +4,10 @@ import { t } from "@/lib/i18n";
 import { Plus } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
 import PluginConfigurationEditor from "./PluginConfigurationEditor.vue";
-import type { ConfiguredStep, PluginSummary } from "../../../shared/config";
+import type { ConfiguredStep, PackageView } from "../../../shared/config";
 const steps = defineModel<ConfiguredStep[]>({ required: true });
 const props = defineProps<{
-  plugins: (PluginSummary & { name: string })[];
+  plugins: (PackageView & { name: string })[];
   stage: "upload" | "access" | "post_save";
   errors?: Array<{ path: string; message: string }>;
 }>();

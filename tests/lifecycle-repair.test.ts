@@ -1,7 +1,7 @@
 import { expect, test, spyOn } from "bun:test";
 import { join } from "node:path";
 import { fixture } from "./helpers";
-import { PluginError } from "@picloom/plugin-sdk";
+import { definePlugin, PluginError } from "@picloom/plugin-sdk";
 
 async function redundant() {
   const f = await fixture();
@@ -43,7 +43,7 @@ test("deletion exhausts one budget, survives restart, and resumes only on explic
   const f = await fixture({
     beforeDelete: async () => {
       calls++;
-      if (failing) throw new PluginError("NETWORK", "offline", true);
+      if (failing) throw new PluginError("NETWORK", "offline", { retryable: true });
     },
   });
   try {
@@ -92,7 +92,7 @@ test("registered repair reads another replica after temp cleanup despite a lower
   const lease = f.app.plugins.acquire(source.id, "storage");
   const write = spyOn(lease.runtime, "write");
   try {
-    write.mockRejectedValue(new PluginError("NETWORK", "offline", false));
+    write.mockRejectedValue(new PluginError("NETWORK", "offline", { retryable: false }));
     const image = await (await f.upload()).json();
     await f.app.files.sweep();
     const task = (await f.app.db.read((r) => r.tasks(image.id))).find(
@@ -138,7 +138,7 @@ test("failed write retries directly with its task ID and rejects a missing sourc
   const lease = f.app.plugins.acquire(source.id, "storage");
   const original = lease.runtime.write.bind(lease.runtime);
   const write = spyOn(lease.runtime, "write").mockRejectedValue(
-    new PluginError("NETWORK", "Response lost", false),
+    new PluginError("NETWORK", "Response lost", { retryable: false }),
   );
   try {
     const image = await (await f.upload()).json();
@@ -146,6 +146,15 @@ test("failed write retries directly with its task ID and rejects a missing sourc
     const task = (await f.app.db.read((r) => r.tasks(image.id))).find(
       (t) => t.status === "failed",
     )!;
+    const maxFileBytes = spyOn(f.app.plugins, "maxFileBytes")
+      .mockReturnValue(f.png.length - 1);
+    await f.app.files.tasks.retry(task.id);
+    await f.app.files.sweep();
+    expect(await f.app.db.read((r) => r.task(task.id))).toMatchObject({
+      status: "failed", last_error: "TOO_LARGE", next_run_at: null,
+    });
+    expect(write).toHaveBeenCalledTimes(1);
+    maxFileBytes.mockRestore();
     write.mockImplementation(async (input, context) => {
       expect(input.operationId).toBe(task.id);
       return original(input, context);
@@ -182,10 +191,10 @@ test("failed-write cleanup has a bounded delete budget and termination clears fi
   const { f, source } = await redundant();
   const lease = f.app.plugins.acquire(source.id, "storage");
   const write = spyOn(lease.runtime, "write").mockRejectedValue(
-    new PluginError("NETWORK", "Response lost", false),
+    new PluginError("NETWORK", "Response lost", { retryable: false }),
   );
   const remove = spyOn(lease.runtime, "delete").mockRejectedValue(
-    new PluginError("ACCESS_DENIED", "Denied", false),
+    new PluginError("ACCESS_DENIED", "Denied", { retryable: false }),
   );
   try {
     const image = await (await f.upload()).json();
@@ -270,7 +279,9 @@ test("a lost write response is retried directly and remains counted once", async
     async (input, context) => {
       const result = await original(input, context);
       if (fail)
-        throw new PluginError("NETWORK", "Response lost after commit", false);
+        throw new PluginError("NETWORK", "Response lost after commit", {
+          retryable: false,
+        });
       return result;
     },
   );
@@ -360,27 +371,29 @@ for (const existing of ["managed", "unregistered"] as const) {
     const f = await fixture();
     const storageKey = "shared.png";
     try {
-      f.app.plugins.register({
-        id: "test.shared-storage-key",
-        kind: "path",
-        version: "1",
-        apiVersion: 1,
-        configSchemaVersion: 1,
-        configSchema: { type: "object" },
-        defaultLocale: "en-US",
-        nameKey: "package.name",
-        messages: { "en-US": { "package.name": "Shared storage key" } },
-        async createInstance() {
-          return {
-            async generate({ record }) {
-              return { logicalKey: `${record.id}.png`, storageKey };
-            },
-          };
-        },
-      });
+      f.app.plugins.register(
+        definePlugin({
+          id: "test.shared-storage-key",
+          kind: "path",
+          version: "1.0.0",
+          apiVersion: 1,
+          configSchemaVersion: 1,
+          configSchema: { type: "object" } as const,
+          defaultLocale: "en-US",
+          messages: { "en-US": { "package.name": "Shared storage key" } },
+          async createInstance() {
+            return {
+              async generate({ record }) {
+                return { logicalKey: `${record.id}.png`, storageKey };
+              },
+            };
+          },
+        }),
+        { source: "external" },
+      );
       const path = await f.app.plugins.save({
         pluginId: "test.shared-storage-key",
-        version: "1",
+        version: "1.0.0",
         name: "Shared storage key",
         config: {},
       });

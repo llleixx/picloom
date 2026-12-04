@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { t, locale } from "@/lib/i18n";
-import { localizePlugin } from "../../../shared/plugin-localization";
 import { computed, ref } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { Plus } from "lucide-vue-next";
@@ -32,10 +31,11 @@ import {
 import { createPluginDraft } from "@/lib/plugin-draft";
 import PluginConfigurationEditor from "@/components/PluginConfigurationEditor.vue";
 import PipelinePicker from "@/components/PipelinePicker.vue";
-import type {
-  PluginSummary,
-  GroupView,
-  ProfileEditor as ProfileView,
+import {
+  localizePackage,
+  type GroupView,
+  type PackageView,
+  type ProfileEditor as ProfileView,
 } from "../../../shared/config";
 import type { UploadProfileView, UploadDefaults } from "../../../shared/api";
 const formats = [
@@ -79,11 +79,13 @@ const groups = useQuery({
 });
 const plugins = useQuery({
   queryKey: ["plugins"],
-  queryFn: ({ signal }) => api<PluginSummary[]>("/api/plugins", { signal }),
+  queryFn: ({ signal }) => api<PackageView[]>("/api/plugins", { signal }),
   select: computed(() => {
     const language = locale.value;
-    return (items: PluginSummary[]) =>
-      items.map((item) => localizePlugin(item, language));
+    return (items: PackageView[]) =>
+      items
+        .filter((item) => item.status === "loaded")
+        .map((item) => localizePackage(item, language));
   }),
 });
 const conflict = ref(false),
@@ -128,22 +130,33 @@ async function edit(id?: string) {
   open.value = true;
   busy.value = true;
   try {
-    profile.value = id
-      ? await api<ProfileView>("/api/upload-profiles/" + id)
-      : {
-          id: "",
-          name: "",
-          publicPrefix: "/i/",
-          path: await createPluginDraft("builtin.random-path", "1.0.0"),
-          storageGroupId: "",
-          enabled: true,
-          allowGuestUpload: false,
-          configVersion: 0,
-          maxUploadBytes: null,
-          allowedMimeTypes: [...formats],
-          uploadPipelineId: null,
-          postSavePipelineId: null,
-        };
+    if (id) {
+      profile.value = await api<ProfileView>("/api/upload-profiles/" + id);
+    } else {
+      const available =
+        plugins.data.value ?? (await plugins.refetch()).data ?? [];
+      const randomPkg = available.find((p) => p.id === "builtin.random-path");
+      profile.value = {
+        id: "",
+        name: "",
+        publicPrefix: "/i/",
+        path: randomPkg
+          ? createPluginDraft(randomPkg)
+          : {
+              pluginId: "builtin.random-path",
+              version: "1.0.0",
+              config: { directoryDepth: 2 },
+            },
+        storageGroupId: "",
+        enabled: true,
+        allowGuestUpload: false,
+        configVersion: 0,
+        maxUploadBytes: null,
+        allowedMimeTypes: [...formats],
+        uploadPipelineId: null,
+        postSavePipelineId: null,
+      };
+    }
   } catch (e) {
     error.value = errorText(e);
   } finally {

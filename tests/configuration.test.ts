@@ -1,4 +1,5 @@
 import { test, expect } from "bun:test";
+import { definePlugin } from "@picloom/plugin-sdk";
 import { fixture } from "./action-fixture";
 import { join } from "node:path";
 import { entity } from "../src/persistence/port";
@@ -533,44 +534,44 @@ test("deleting during an action stops the chain and cleans temporary data after 
   let entered!: () => void;
   const running = new Promise<void>((r) => (entered = r));
   try {
-    f.app.plugins.register({
-      defaultLocale: "en-US",
-      nameKey: "package.name",
-      messages: { "en-US": { "package.name": "cancel" } },
-
-      id: "test.cancel-action",
-
-      kind: "processor",
-      version: "1",
-      apiVersion: 1,
-      stages: {
-        post_save: {
-          configSchemaVersion: 1,
-          configSchema: { type: "object", properties: {} },
-          async createInstance() {
-            return {
-              async process(_, ctx) {
-                entered();
-                await new Promise<void>((_, reject) => {
-                  if (ctx.signal.aborted) reject(ctx.signal.reason);
-                  else
-                    ctx.signal.addEventListener(
-                      "abort",
-                      () => reject(ctx.signal.reason),
-                      { once: true },
-                    );
-                });
-                return { status: "pass" };
-              },
-            };
+    f.app.plugins.register(
+      definePlugin({
+        defaultLocale: "en-US",
+        messages: { "en-US": { "package.name": "cancel" } },
+        id: "test.cancel-action",
+        kind: "processor",
+        version: "1.0.0",
+        apiVersion: 1,
+        stages: {
+          post_save: {
+            configSchemaVersion: 1,
+            configSchema: { type: "object", properties: {} } as const,
+            async createInstance() {
+              return {
+                async process(_, ctx) {
+                  entered();
+                  await new Promise<void>((_, reject) => {
+                    if (ctx.signal.aborted) reject(ctx.signal.reason);
+                    else
+                      ctx.signal.addEventListener(
+                        "abort",
+                        () => reject(ctx.signal.reason),
+                        { once: true },
+                      );
+                  });
+                  return { status: "pass" };
+                },
+              };
+            },
           },
         },
-      },
-    });
+      }),
+      { source: "external" },
+    );
     const instance = await f.app.plugins.save({
         pluginId: "test.cancel-action",
         stage: "post_save",
-        version: "1",
+        version: "1.0.0",
         name: "cancel",
         config: {},
       }),

@@ -1,17 +1,21 @@
-{
-  "id": "example.default",
-  "version": "0.1.0",
-  "apiVersion": 1,
-  "defaultLocale": "en-US",
-  "supportedLocales": [
-    "zh-CN",
-    "en-US"
-  ],
-  "nameKey": "package.name",
-  "messages": {
+import type { ThemeManifest } from "@picloom/package-rules";
+
+export const defaultTheme = {
+  id: "builtin.default",
+  version: "1.0.0",
+  apiVersion: 1,
+  defaultLocale: "en-US" as const,
+  configSchema: {
+    type: "object",
+    properties: {},
+  },
+  styles: ["style.css"],
+  messages: {
     "en-US": {
       "package.name": "Default theme",
-      "profiles.required": "No usable default upload profile. Please select a profile.",
+      "package.description": "Built-in upload and sign-in pages.",
+      "profiles.required":
+        "No usable default upload profile. Please select a profile.",
       "themes.auto": "System",
       "themes.language": "Language",
       "themes.mode": "Appearance",
@@ -48,8 +52,10 @@
       "uploads.limit": "Up to {size} per file",
       "uploads.progress": "Uploading {progress}%",
       "uploads.result": "Upload result",
-      "users.guestUnavailable": "Guest uploads are unavailable. Sign in to upload.",
-      "users.noProfiles": "No upload profiles available. Contact an administrator.",
+      "users.guestUnavailable":
+        "Guest uploads are unavailable. Sign in to upload.",
+      "users.noProfiles":
+        "No upload profiles available. Contact an administrator.",
       "organization.title": "Tags & collections",
       "organization.tags": "Tags",
       "organization.collections": "Collections",
@@ -57,10 +63,11 @@
       "organization.create": "Create",
       "organization.addTags": "Add tags",
       "organization.addCollections": "Add collections",
-      "organization.removeItem": "Remove {name}"
+      "organization.removeItem": "Remove {name}",
     },
     "zh-CN": {
       "package.name": "默认主题",
+      "package.description": "内置的简洁上传与登录页面。",
       "profiles.required": "没有可用的默认上传配置，请选择上传配置。",
       "themes.auto": "跟随系统",
       "themes.language": "语言",
@@ -107,18 +114,15 @@
       "organization.create": "创建",
       "organization.addTags": "添加标签",
       "organization.addCollections": "添加集合",
-      "organization.removeItem": "移除{name}"
-    }
-  },
-  "pages": {
-    "home": {
-      "entry": "entry.js"
+      "organization.removeItem": "移除{name}",
     },
-    "login": {
-      "entry": "entry.js"
-    }
   },
-  "styles": [
-    "style.css"
-  ]
-}
+} satisfies Omit<ThemeManifest, "pages">;
+
+export const defaultThemeManifest = {
+  ...defaultTheme,
+  pages: {
+    home: { entry: "entry.js" },
+    login: { entry: "entry.js" },
+  },
+} satisfies ThemeManifest;

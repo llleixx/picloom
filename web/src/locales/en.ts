@@ -496,7 +496,7 @@ export const en = {
   "settings.trustedProxiesHint":
     "One IP address or CIDR range per line. Only these peers may supply X-Real-IP; the proxy must overwrite this header. Leave blank to trust no proxies. Changes apply immediately.",
   "settings.siteHint":
-    "Leave blank to use the request address without origin checks; setting a value enables strict origin checks. Set the external origin for background URL delivery or HTTPS proxies.",
+    "Leave blank to use the request address without origin checks; setting a value enables strict origin checks. Set the external origin for background URL delivery.",
   "settings.openSite": "Open the updated site",
   "settings.cacheAge": "Browser & CDN cache lifetime (seconds)",
   "settings.cacheHint":
@@ -967,6 +967,10 @@ export const en = {
   "errors.plugin_stage_limit":
     "Too many pending packages. Cancel one or try later.",
   "errors.plugin_version": "Incompatible plugin version.",
+  "errors.theme_builtin": "Built-in themes cannot be uninstalled.",
+  "errors.theme_confirmation_required": "Confirm that you trust this theme.",
+  "errors.theme_invalid": "Invalid theme or configuration.",
+  "errors.theme_package_invalid": "Invalid theme package.",
   "errors.profile_changed": "Profile changed. Try uploading again.",
   "errors.profile_closing": "Profile is being deleted.",
   "errors.rejected": "Image rejected by the upload pipeline.",

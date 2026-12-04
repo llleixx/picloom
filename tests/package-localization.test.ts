@@ -1,16 +1,17 @@
 import { expect, test } from "bun:test";
 import {
-  assertMessageCatalog,
-  assertFieldText,
+  assertPackageLocalization,
+  assertSchemaFieldMessages,
   fieldText,
   messageText,
-  type MessageCatalog,
-} from "../shared/package-localization";
+  type PackageLocalization,
+} from "@picloom/package-rules";
 
-const catalog: MessageCatalog = {
+const catalog: PackageLocalization = {
   defaultLocale: "en-US",
   messages: {
     "en-US": {
+      "package.name": "Example",
       label: "Layout",
       help: "Choose layout",
       wide: "Wide",
@@ -23,7 +24,7 @@ const catalog: MessageCatalog = {
 
 test("shared field copy resolves each key without changing the catalog or configuration", () => {
   const node = {
-    type: "string",
+    type: "string" as const,
     enum: ["wide", "compact"],
     default: "",
     "x-ui": {
@@ -32,9 +33,10 @@ test("shared field copy resolves each key without changing the catalog or config
       enumKeys: ["wide", "compact"],
     },
   };
+  const schema = { type: "object" as const, properties: { mode: node } };
   const original = structuredClone({ catalog, node });
-  assertMessageCatalog(catalog);
-  assertFieldText(catalog, node);
+  assertPackageLocalization(catalog as unknown as Record<string, unknown>);
+  assertSchemaFieldMessages(catalog, schema);
   expect(fieldText(catalog, "zh-CN", node["x-ui"])).toEqual({
     label: "布局",
     description: "Choose layout",
@@ -53,25 +55,38 @@ test("shared field copy resolves each key without changing the catalog or config
 test("shared catalog and reference validation have no plugin or theme policy", () => {
   for (const messages of [
     {},
-    { "en-US": { label: " " } },
-    { "en-US": {}, zh: { label: "布局" } },
-    { "en-US": {}, zh_CN: {} },
-  ] as MessageCatalog["messages"][]) {
+    { "en-US": { label: "Layout" } },
+    { "en-US": { "package.name": " " } },
+    { "en-US": { "package.name": "Example" }, zh: { label: "布局" } },
+    { "en-US": { "package.name": "Example" }, zh_CN: {} },
+  ] as PackageLocalization["messages"][]) {
     expect(() =>
-      assertMessageCatalog({ defaultLocale: "en-US", messages }),
+      assertPackageLocalization({
+        defaultLocale: "en-US",
+        messages,
+      }),
     ).toThrow();
   }
   for (const node of [
-    { "x-ui": { labelKey: "missing" } },
-    { enum: ["one"], "x-ui": { enumKeys: ["wide", "compact"] } },
-    { title: "Inline" },
+    { type: "string", "x-ui": { labelKey: "missing" } },
+    { type: "string", enum: ["one"], "x-ui": { enumKeys: ["wide", "compact"] } },
+    { type: "string", title: "Inline" },
   ])
-    expect(() => assertFieldText(catalog, node)).toThrow();
-  // Allowed controls are decided by the calling business module.
+    expect(() =>
+      assertSchemaFieldMessages(catalog, {
+        type: "object",
+        properties: { f: node as any },
+      }),
+    ).toThrow();
   expect(() =>
-    assertFieldText(catalog, {
-      type: "string",
-      "x-ui": { labelKey: "label", widget: "password" },
+    assertSchemaFieldMessages(catalog, {
+      type: "object",
+      properties: {
+        f: {
+          type: "string",
+          "x-ui": { labelKey: "label", widget: "password" },
+        },
+      },
     }),
   ).not.toThrow();
 });

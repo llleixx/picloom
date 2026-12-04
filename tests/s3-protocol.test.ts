@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { fixture } from "./helpers";
-import { PluginError } from "../src/plugins/api";
+import { PluginError } from "@picloom/plugin-sdk";
 test("S3 SDK protocol enforces conditional creation, repeated writes, streams and signed redirect", async () => {
   const objects = new Map<string, { bytes: Uint8Array; headers: Headers }>();
   let requests = 0,
@@ -111,6 +111,9 @@ test("S3 SDK protocol enforces conditional creation, repeated writes, streams an
         },
         async openRead() {
           return new Blob([new Uint8Array(f.png)]).stream();
+        },
+        async readBytes() {
+          return new Uint8Array(f.png);
         },
       },
       fileId = crypto.randomUUID();

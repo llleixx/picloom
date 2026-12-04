@@ -1,4 +1,5 @@
 import { test, expect } from "bun:test";
+import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
 import { fixture } from "./helpers";
@@ -26,9 +27,12 @@ async function installExamples(
       build.exited,
     ]);
     if (code) throw Error(out + err);
-    const manifest = await Bun.file(join(directory, "plugin.json")).json();
+    const archives = (await readdir(join(directory, "dist"))).filter((item) =>
+      item.endsWith(".zip"),
+    );
+    expect(archives).toHaveLength(1);
     const bytes = await Bun.file(
-      join(directory, "dist", `${manifest.id}-${manifest.version}.zip`),
+      join(directory, "dist", archives[0]!),
     ).bytes();
     const form = new FormData();
     form.set("file", new File([bytes], `${name}.zip`));
@@ -91,7 +95,6 @@ test("three example packages install and upload, resize, read, restart and delet
     expect(
       (await sharp(Buffer.from(await response.arrayBuffer())).metadata()).width,
     ).toBe(8);
-    // A request value only overrides fixed configuration after the step enables it.
     for (const enabled of [false, true]) {
       if (enabled)
         await f.app.configuration.savePipeline(

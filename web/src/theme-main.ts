@@ -1,9 +1,23 @@
-import { themeAssetUrl } from "../../shared/theme-package";
+import {
+  initialConfig,
+  themeAssetUrl,
+  type ThemeView,
+} from "../../shared/config";
+import { defaultThemeManifest } from "../../shared/default-theme";
+import defaultTheme from "../../themes/default/src/index";
+import defaultStyles from "../../themes/default/src/style.css?url";
 import { createThemeRuntime } from "./themes/context";
-import type { Page, ThemeModule, ThemeView } from "@picloom/theme-sdk";
+import type { Page, ThemeModule } from "@picloom/theme-sdk";
 import { api, ApiError, errorText } from "./lib/api";
 import { t } from "./lib/i18n";
-import defaultStyles from "../../themes/default/src/style.css?url";
+
+const builtinDefaultView: ThemeView = {
+  manifest: defaultThemeManifest,
+  config: initialConfig(defaultThemeManifest.configSchema),
+  baseUrl: "/assets/themes/builtin.default/1.0.0/",
+  source: "builtin",
+};
+
 const root = document.getElementById("app")!;
 let generation = 0;
 let dispose: (() => void) | undefined;
@@ -11,6 +25,7 @@ const initialQuery = new URLSearchParams(location.search);
 let forceDefault = initialQuery.get("theme") === "default";
 const previewId = initialQuery.get("previewId"),
   previewVersion = initialQuery.get("previewVersion");
+
 function navigate(path: string) {
   const url = new URL(path, location.origin);
   if (url.origin !== location.origin) return;
@@ -26,10 +41,12 @@ function navigate(path: string) {
   history.pushState(null, "", url);
   void render();
 }
-const runtime = createThemeRuntime(navigate);
+
+const runtime = createThemeRuntime(navigate, Boolean(previewId && previewVersion));
 window.addEventListener("popstate", () => {
   void render();
 });
+
 function banner(text: string) {
   const bar = document.createElement("div");
   bar.role = "status";
@@ -38,6 +55,20 @@ function banner(text: string) {
   bar.textContent = text;
   root.prepend(bar);
 }
+
+function resolveThemeModule(loaded: unknown): ThemeModule {
+  if (
+    loaded &&
+    typeof loaded === "object" &&
+    "default" in loaded &&
+    loaded.default &&
+    typeof (loaded.default as ThemeModule).mount === "function"
+  ) {
+    return loaded.default as ThemeModule;
+  }
+  return loaded as ThemeModule;
+}
+
 async function render() {
   const current = ++generation;
   dispose?.();
@@ -47,13 +78,13 @@ async function render() {
   runtime.setPage(page);
   forceDefault ||=
     new URLSearchParams(location.search).get("theme") === "default";
-  let view: ThemeView | null = null;
+  let view: ThemeView = builtinDefaultView;
   let warning = "";
   if (!forceDefault) {
     try {
-      view = await api<ThemeView | null>(
+      view = await api<ThemeView>(
         previewId && previewVersion
-          ? `/api/themes/${encodeURIComponent(previewId)}/${encodeURIComponent(previewVersion)}/preview`
+          ? `/api/themes/${encodeURIComponent(previewId)}/versions/${encodeURIComponent(previewVersion)}/preview`
           : "/api/theme",
         {},
         false,
@@ -74,22 +105,26 @@ async function render() {
   }
   root.removeAttribute("role");
   if (previewId && previewVersion) banner(t("themes.previewWarning"));
-  async function mount(selected: ThemeView | null) {
-    const entry = selected?.manifest.pages[page];
-    if (selected && selected.manifest.apiVersion !== 1)
+
+  async function mount(selected: ThemeView) {
+    if (selected.manifest.apiVersion !== 1)
       throw new Error(t("themes.incompatible"));
-    const styles = entry
-      ? [...(selected!.manifest.styles ?? []), ...(entry.styles ?? [])].map(
-          (p) => themeAssetUrl(selected!.baseUrl, p),
-        )
-      : [defaultStyles];
+    const isBuiltin =
+      selected.source === "builtin" &&
+      selected.manifest.id === "builtin.default";
+    const entry = selected.manifest.pages[page];
+    const effective = entry ? selected : builtinDefaultView;
+    const useBuiltin =
+      isBuiltin || !entry;
+    const styles = useBuiltin
+      ? [defaultStyles]
+      : [...(effective.manifest.styles ?? []), ...(entry!.styles ?? [])].map(
+          (p) => themeAssetUrl(effective.baseUrl, p),
+        );
     const links: HTMLLinkElement[] = [];
     const container = document.createElement("div");
     root.append(container);
-    const scope = runtime.context(
-      entry ? selected : null,
-      previewId && previewVersion ? view : null,
-    );
+    const scope = runtime.context(effective);
     let instance: { dispose(): void } | undefined,
       cleaned = false;
     const cleanup = () => {
@@ -134,11 +169,13 @@ async function render() {
         cleanup();
         return;
       }
-      const module: ThemeModule = entry
-        ? await import(
-            /* @vite-ignore */ themeAssetUrl(selected!.baseUrl, entry.entry)
-          )
-        : await import("./themes/default");
+      const module: ThemeModule = useBuiltin
+        ? defaultTheme
+        : resolveThemeModule(
+            await import(
+              /* @vite-ignore */ themeAssetUrl(effective.baseUrl, entry!.entry)
+            ),
+          );
       if (current !== generation) {
         cleanup();
         return;
@@ -158,13 +195,14 @@ async function render() {
       throw e;
     }
   }
+
   try {
     await mount(view);
   } catch {
     if (current !== generation) return;
     warning = t("themes.loadFailed");
     try {
-      await mount(null);
+      await mount(builtinDefaultView);
     } catch {
       root.textContent = t("themes.loadFailed");
     }
@@ -172,4 +210,5 @@ async function render() {
   if (current === generation && warning)
     banner(t("themes.fallback") + " " + warning);
 }
+
 void runtime.refresh().then(() => render());

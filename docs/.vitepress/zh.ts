@@ -12,7 +12,7 @@ const guide = [
     items: [
       { text: "存储源与存储组", link: "/guide/storage" },
       { text: "上传配置与公开路径", link: "/guide/profiles" },
-      { text: "流水线", link: "/guide/pipelines" },
+      { text: "处理链", link: "/guide/pipelines" },
       { text: "图片管理", link: "/guide/files" },
       { text: "用户、游客与令牌", link: "/guide/access" },
       { text: "安装与使用插件", link: "/guide/plugins" },
@@ -40,7 +40,6 @@ const development = [
     text: "插件开发",
     items: [
       { text: "快速开始", link: "/development/plugin-tooling" },
-      { text: "插件基础", link: "/development/plugin-start" },
       { text: "路径插件", link: "/development/plugin-path" },
       { text: "存储插件", link: "/development/plugin-storage" },
       {
@@ -53,32 +52,28 @@ const development = [
           { text: "保存后处理", link: "/development/processors/post-save" },
         ],
       },
-      { text: "配置与请求参数", link: "/development/plugin-config" },
-      { text: "宿主服务与运行上下文", link: "/development/plugin-services" },
-      { text: "错误、取消与并发", link: "/development/plugin-errors" },
-      { text: "打包与升级", link: "/development/plugin-release" },
+      { text: "配置、密钥与宿主能力", link: "/development/plugin-config" },
+      { text: "错误、测试与打包升级", link: "/development/plugin-errors" },
     ],
   },
   {
     text: "主题开发",
     items: [
       { text: "快速开始", link: "/development/theme-tooling" },
-      { text: "主题协议", link: "/development/themes" },
+      { text: "主题开发指南", link: "/development/themes" },
     ],
   },
   {
     text: "参考",
     items: [
-      { text: "Schema 参考", link: "/development/schema" },
-      { text: "包文案与表单提示", link: "/development/package-localization" },
+      { text: "配置表单与多语言", link: "/development/schema" },
     ],
   },
   {
     text: "核心开发",
     items: [
       { text: "本地开发", link: "/development/contributing" },
-      { text: "插件工具维护", link: "/development/plugin-tooling-maintenance" },
-      { text: "主题工具维护", link: "/development/theme-tooling-maintenance" },
+      { text: "扩展工具链维护", link: "/development/tooling-maintenance" },
       { text: "架构与代码导航", link: "/development/architecture" },
       { text: "文件、副本与任务状态机", link: "/development/states" },
       { text: "数据访问与初始化", link: "/development/persistence" },
@@ -168,8 +163,5 @@ export const zh: LocaleSpecificConfig<DefaultTheme.Config> = {
     darkModeSwitchLabel: "切换主题",
     langMenuLabel: "语言",
     skipToContentLabel: "跳至正文",
-    footer: {
-      message: "文档随 main 分支维护；部署与升级请核对产物版本及兼容说明。",
-    },
   },
 };

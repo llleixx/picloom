@@ -4,24 +4,18 @@
 
 ## Purpose
 
-Build paths from the UTC upload date and the file ID with hyphens removed.
+Build image paths from the UTC upload date and the hyphenless file ID.
 
 `builtin.date-path` · `path`
 
 ## Configuration
 
-No configuration fields; use `{}`.
-
-No request parameters.
+No configuration fields (`{}`).
 
 ## Usage example
 
-Create a path instance and select it in an upload profile. A JPEG uploaded on 2026-10-18 with file ID `12345678-1234-1234-1234-123456789abc` produces `2026/10/18/12345678123412341234123456789abc.jpg`; with public prefix `/i/`, its URL path is `/i/2026/10/18/12345678123412341234123456789abc.jpg`.
-
-```json
-{}
-```
+Select **Date Path** in **Configuration → Upload profiles**. A JPEG uploaded on `2026-10-18` with file ID `12345678-1234-1234-1234-123456789abc` produces `2026/10/18/12345678123412341234123456789abc.jpg`; with public prefix `/i/`, its URL path is `/i/2026/10/18/12345678123412341234123456789abc.jpg`.
 
 ## Behavior and limitations
 
-The final image MIME type determines the extension; the original filename is ignored. Only `logicalKey` is returned, so the storage key matches the path inside the public prefix. Dates use UTC and may differ from local dates.
+The extension is derived from the final image MIME type after upload processing, ignoring the original filename. Only `logicalKey` is returned, so `storageKey` matches the path inside the public prefix. Dates use UTC.

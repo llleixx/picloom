@@ -349,7 +349,9 @@ onUnmounted(() => window.removeEventListener("paste", paste));
             <ImagePreview :src="item.result.url" />
           </div>
           <div class="min-w-0 flex-1">
-            <p class="truncate text-sm">{{ item.file.name }}</p>
+            <p class="truncate text-sm" :title="item.file.name">
+              {{ item.file.name }}
+            </p>
             <p class="mt-1 text-xs text-muted-foreground">
               {{ item.sourceUrl ? t("uploads.fromUrl") : size(item.file.size) }}
               · {{ item.profileName }}
@@ -357,12 +359,12 @@ onUnmounted(() => window.removeEventListener("paste", paste));
           </div>
           <Check
             v-if="item.status === 'success'"
-            class="text-emerald-600"
+            class="shrink-0 text-emerald-600"
             :size="18"
           /><LoaderCircle
             v-else-if="['uploading', 'processing'].includes(item.status)"
             :size="18"
-            class="animate-spin text-primary"
+            class="shrink-0 animate-spin text-primary"
           />
         </div>
         <p class="mt-2 text-xs" aria-live="polite">
