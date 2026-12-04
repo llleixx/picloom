@@ -4,7 +4,7 @@ import { api, ApiError, errorText, notify } from "../lib/api";
 import PackageUploadStatus from "../components/PackageUploadStatus.vue";
 import { usePackageUpload } from "../lib/package-upload";
 import { t, locale } from "../lib/i18n";
-import { Plus } from "lucide-vue-next";
+import { Plus, Upload } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
 import ActionMenu from "@/components/ActionMenu.vue";
 import ActionMenuItem from "@/components/ActionMenuItem.vue";
@@ -26,6 +26,7 @@ function themeMeta(manifest: ThemeManifest) {
 
 const packageInput = ref<HTMLInputElement>();
 const themes = shallowRef<InstalledTheme[]>([]),
+  failedPreviews = ref<Record<string, boolean>>({}),
   selected = shallowRef<InstalledTheme | null>(null),
   config = shallowRef<Config>({});
 const inspected = shallowRef<PackageInspection<ThemeManifest> | null>(null),
@@ -51,7 +52,12 @@ const hasLocalizedFields = computed(() =>
     : false,
 );
 
+function themeKey(theme: InstalledTheme) {
+  return `${theme.manifest.id}@${theme.manifest.version}`;
+}
+
 async function load() {
+  failedPreviews.value = {};
   themes.value = await api<InstalledTheme[]>("/api/themes");
 }
 
@@ -219,15 +225,44 @@ onMounted(() => run(load));
       <div class="grid gap-4 md:grid-cols-2">
         <div
           v-for="theme in themes"
-          :key="theme.manifest.id + '@' + theme.manifest.version"
-          class="panel space-y-3 p-4"
+          :key="themeKey(theme)"
+          class="panel flex flex-col gap-3 p-4"
         >
           <img
-            v-if="theme.manifest.preview && theme.source === 'external'"
+            v-if="
+              theme.manifest.preview &&
+              theme.source === 'external' &&
+              !failedPreviews[themeKey(theme)]
+            "
             :src="themeAssetUrl(theme.baseUrl, theme.manifest.preview)"
             alt=""
-            class="h-36 w-full rounded object-cover"
+            class="h-36 w-full shrink-0 rounded-lg border border-border/50 object-cover"
+            @error="failedPreviews[themeKey(theme)] = true"
           />
+          <div
+            v-else
+            aria-hidden="true"
+            class="flex h-36 w-full shrink-0 flex-col justify-between overflow-hidden rounded-lg border border-border/60 bg-muted/35 px-4 py-3 select-none"
+          >
+            <div class="flex items-center justify-between">
+              <span class="flex items-center gap-1.5">
+                <span class="size-2 rounded-full bg-primary/70" />
+                <span class="h-1.5 w-12 rounded-full bg-foreground/15" />
+              </span>
+              <span class="flex items-center gap-1.5">
+                <span class="h-1.5 w-7 rounded-full bg-foreground/10" />
+                <span class="h-1.5 w-9 rounded-full bg-foreground/15" />
+              </span>
+            </div>
+            <div
+              class="mx-auto flex w-full max-w-52 flex-col items-center gap-1.5 rounded-lg border border-dashed border-border bg-background/60 px-4 py-3"
+            >
+              <Upload class="size-4 text-primary/70" />
+              <span class="h-1.5 w-20 rounded-full bg-foreground/15" />
+              <span class="h-1 w-14 rounded-full bg-muted-foreground/25" />
+            </div>
+            <span class="h-1" />
+          </div>
           <div class="space-y-1">
             <h2 class="flex flex-wrap items-center gap-2 font-medium">
               <span
@@ -261,7 +296,7 @@ onMounted(() => run(load));
           <p v-if="!theme.compatible" class="error-box">
             {{ t("themes.incompatible") }}
           </p>
-          <div class="flex items-center gap-2">
+          <div class="mt-auto flex items-center gap-2 pt-1">
             <Button
               size="sm"
               variant="outline"
