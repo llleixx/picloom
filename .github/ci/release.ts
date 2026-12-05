@@ -223,7 +223,7 @@ export function formatReleaseNotes(input: {
     const line = `- ${prefix}${summary!.trim()}${note} (\`${commit.sha.slice(0, 7)}\`)`;
     if (isBreaking) breaking.push(line);
     else if (type === "feat") features.push(line);
-    else if (type === "fix" || type === "perf") fixes.push(line);
+    else if (type === "fix" || type === "perf" || type === "style") fixes.push(line);
   }
 
   const sections: string[] = [];
@@ -237,7 +237,7 @@ export function formatReleaseNotes(input: {
     sections.push(`### Features\n\n${features.join("\n")}`);
   }
   if (fixes.length) {
-    sections.push(`### Fixes\n\n${fixes.join("\n")}`);
+    sections.push(`### Fixes & Improvements\n\n${fixes.join("\n")}`);
   }
   sections.push(
     [

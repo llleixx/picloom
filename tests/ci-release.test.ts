@@ -112,6 +112,7 @@ describe("release notes generation", () => {
   test("groups breaking, feat, and fix commits while omitting non-runtime noise", () => {
     const raw = [
       "3333333333333333\x1fdocs: update guide\x1f",
+      "2525252525252525\x1fstyle(themes): add placeholder cover\x1f",
       "2222222222222222\x1ffix(storage): retry multipart abort\x1f",
       "1111111111111111\x1ffeat(themes)!: add home locale selector\x1fBREAKING CHANGE: theme API 1 required",
       "0000000000000000\x1fchore(release): prepare 1.1.0\x1f",
@@ -130,7 +131,7 @@ describe("release notes generation", () => {
       "### Breaking Changes\n\n- **themes:** add home locale selector — theme API 1 required (`1111111`)",
     );
     expect(notes).toContain(
-      "### Fixes\n\n- **storage:** retry multipart abort (`2222222`)",
+      "### Fixes & Improvements\n\n- **storage:** retry multipart abort (`2222222`)\n- **themes:** add placeholder cover (`2525252`)",
     );
     expect(notes).not.toContain("update guide");
     expect(notes).not.toContain("prepare 1.1.0");
