@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   assertRegistryDependencies,
+  collectReleaseNotes,
   extractTagAnnotation,
   formatReleaseNotes,
   inspectVersion,
@@ -137,6 +138,19 @@ describe("release notes generation", () => {
     expect(notes).not.toContain("prepare 1.1.0");
     expect(notes).toContain(`llleixx/picloom@sha256:${"f".repeat(64)}`);
     expect(notes).toContain("compare/v1.0.0...v1.1.0");
+  });
+
+  test("executes git commands cleanly without null-byte spawn errors", async () => {
+    const sha = (await Bun.$`git rev-parse v1.0.1`.text()).trim();
+    const notes = await collectReleaseNotes(
+      "v1.0.1",
+      "1.0.1",
+      sha,
+      `sha256:${"a".repeat(64)}`,
+      [{ tag_name: "v1.0.0", draft: false, prerelease: false }],
+    );
+    expect(notes).toContain("add placeholder cover and align theme cards");
+    expect(notes).toContain("compare/v1.0.0...v1.0.1");
   });
 });
 

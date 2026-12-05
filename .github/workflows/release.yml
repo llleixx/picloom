@@ -2,6 +2,12 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (e.g. v1.0.1) to publish or resume
+        required: true
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -24,6 +30,8 @@ jobs:
           bun-version: 1.4.5
       - id: release
         run: bun .github/ci/release.ts prepare
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
   verify:
     needs: prepare
     if: needs.prepare.outputs.existing != 'true'
@@ -42,6 +50,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -110,3 +120,4 @@ jobs:
         run: bun .github/ci/release.ts finalize
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}

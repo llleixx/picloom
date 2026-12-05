@@ -375,18 +375,38 @@ async function metadata() {
     repository,
     "Release repository mismatch",
   );
-  assert.equal(
-    process.env.GITHUB_REF_TYPE,
-    "tag",
-    "Releases require a pushed tag",
-  );
-  const pkg = await Bun.file("package.json").json();
-  const version = releaseVersion(
-    process.env.GITHUB_REF_NAME ?? "",
-    pkg.version,
-  );
-  assertRegistryDependencies(pkg, await readFile("bun.lock", "utf8"));
-  const sha = await command(["git", "rev-parse", "HEAD"]);
+  let tagName: string;
+  let sha: string;
+  let pkg: Record<string, any>;
+  let lock: string;
+  if (process.env.GITHUB_REF_TYPE === "tag") {
+    tagName = process.env.GITHUB_REF_NAME ?? "";
+    sha = await command(["git", "rev-parse", "HEAD"]);
+    pkg = await Bun.file("package.json").json();
+    lock = await readFile("bun.lock", "utf8");
+  } else if (
+    process.env.GITHUB_EVENT_NAME === "workflow_dispatch" &&
+    process.env.RELEASE_TAG
+  ) {
+    assert.equal(
+      process.env.GITHUB_REF,
+      "refs/heads/main",
+      "Manual release dispatch must run from main",
+    );
+    tagName = process.env.RELEASE_TAG.trim();
+    sha = await command([
+      "git",
+      "rev-parse",
+      "--verify",
+      `refs/tags/${tagName}^{commit}`,
+    ]);
+    pkg = JSON.parse(await command(["git", "show", `${sha}:package.json`]));
+    lock = await command(["git", "show", `${sha}:bun.lock`]);
+  } else {
+    assert.fail("Releases require a pushed tag or workflow_dispatch tag");
+  }
+  const version = releaseVersion(tagName, pkg.version);
+  assertRegistryDependencies(pkg, lock);
   await command(["git", "merge-base", "--is-ancestor", sha, "origin/main"]);
   return { ...version, sha, tag: `v${version.version}` };
 }
@@ -401,7 +421,7 @@ async function output(values: Record<string, string | boolean>) {
   );
 }
 
-async function collectReleaseNotes(
+export async function collectReleaseNotes(
   tag: string,
   version: string,
   sha: string,
@@ -412,12 +432,18 @@ async function collectReleaseNotes(
   const tagInfo = await tryCommand([
     "git",
     "for-each-ref",
-    "--format=%(objecttype)\x00%(contents:subject)\n\n%(contents:body)",
+    "--format=%(objecttype)%0a%(contents:subject)%0a%0a%(contents:body)",
     `refs/tags/${tag}`,
   ]);
   if (tagInfo) {
-    const [refType = "", rawMessage = ""] = tagInfo.split("\x00");
-    annotation = extractTagAnnotation(tag, refType, rawMessage);
+    const newline = tagInfo.indexOf("\n");
+    if (newline !== -1) {
+      annotation = extractTagAnnotation(
+        tag,
+        tagInfo.slice(0, newline),
+        tagInfo.slice(newline + 1),
+      );
+    }
   }
 
   let previousTag = previousReleaseTag(version, releases);
