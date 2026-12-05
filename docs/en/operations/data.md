@@ -51,7 +51,7 @@ Never copy a running PostgreSQL data directory as a backup. Manual restores do n
 
 ## Upgrades
 
-Back up your data first, then pull the new image and recreate the container in your deployment directory:
+Review the [GitHub Releases](https://github.com/llleixx/picloom/releases) notes and back up your data first, then pull the new image and recreate the container in your deployment directory:
 
 ```sh
 docker compose pull

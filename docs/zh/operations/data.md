@@ -51,7 +51,7 @@ PostgreSQL 不支持内置备份与恢复。手动备份与还原步骤：
 
 ## 升级
 
-先完成备份，再在部署目录拉取新镜像并重建容器：
+查看 [GitHub Releases](https://github.com/llleixx/picloom/releases) 的版本变更说明并完成备份后，在部署目录拉取新镜像并重建容器：
 
 ```sh
 docker compose pull

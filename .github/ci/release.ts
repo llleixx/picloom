@@ -9,12 +9,36 @@ const stablePattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const versionPattern =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.(0|[1-9]\d*))?$/;
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
+const commitHeaderPattern = /^([a-z]+)(?:\(([^)]+)\))?(!)?:\s*(.+)$/;
+
+export interface ReleaseEntry {
+  tag_name: string;
+  draft: boolean;
+  prerelease: boolean;
+}
+
+export interface CommitRecord {
+  sha: string;
+  subject: string;
+  body?: string;
+}
+
+function parseVersion(version: string) {
+  const match = versionPattern.exec(version);
+  if (!match) return null;
+  return {
+    base: `${match[1]}.${match[2]}.${match[3]}`,
+    rc: match[4] === undefined ? null : BigInt(match[4]),
+  };
+}
+
 export function releaseVersion(tag: string, packageVersion: string) {
   const version = tag.startsWith("v") ? tag.slice(1) : "";
   assert.ok(versionPattern.test(version), "Expected vX.Y.Z or vX.Y.Z-rc.N");
   assert.equal(version, packageVersion, "Tag and package.json version differ");
   return { version, prerelease: version.includes("-rc.") };
 }
+
 export function assertRegistryDependencies(
   pkg: Record<string, any>,
   lock: string,
@@ -54,6 +78,7 @@ export function assertRegistryDependencies(
     assertRegistryDependencies(workspace, "{}");
   }
 }
+
 export function compareStable(a: string, b: string) {
   assert.ok(stablePattern.test(a) && stablePattern.test(b));
   const left = a.split(".").map(BigInt),
@@ -62,10 +87,20 @@ export function compareStable(a: string, b: string) {
     if (left[i] !== right[i]) return left[i]! > right[i]! ? 1 : -1;
   return 0;
 }
-export function shouldUpdateLatest(
-  version: string,
-  releases: Array<{ tag_name: string; draft: boolean; prerelease: boolean }>,
-) {
+
+function compareVersions(a: string, b: string) {
+  const left = parseVersion(a),
+    right = parseVersion(b);
+  assert.ok(left && right);
+  const baseDiff = compareStable(left.base, right.base);
+  if (baseDiff !== 0) return baseDiff;
+  if (left.rc === right.rc) return 0;
+  if (left.rc === null) return 1;
+  if (right.rc === null) return -1;
+  return left.rc > right.rc ? 1 : -1;
+}
+
+export function shouldUpdateLatest(version: string, releases: ReleaseEntry[]) {
   if (!stablePattern.test(version)) return false;
   return !releases.some(
     (r) =>
@@ -76,6 +111,152 @@ export function shouldUpdateLatest(
       compareStable(r.tag_name.slice(1), version) > 0,
   );
 }
+
+export function previousReleaseTag(
+  version: string,
+  releases: ReleaseEntry[],
+): string | null {
+  const current = parseVersion(version);
+  assert.ok(current, "Invalid release version");
+  let best: string | null = null;
+  for (const release of releases) {
+    if (release.draft || !release.tag_name.startsWith("v")) continue;
+    const candidateVersion = release.tag_name.slice(1);
+    const parsed = parseVersion(candidateVersion);
+    if (!parsed) continue;
+    if (current.rc === null) {
+      if (release.prerelease || parsed.rc !== null) continue;
+      if (compareStable(parsed.base, current.base) >= 0) continue;
+    } else {
+      const earlierStable =
+        !release.prerelease &&
+        parsed.rc === null &&
+        compareStable(parsed.base, current.base) < 0;
+      const earlierSameBaseRc =
+        parsed.base === current.base &&
+        parsed.rc !== null &&
+        parsed.rc < current.rc;
+      if (!earlierStable && !earlierSameBaseRc) continue;
+    }
+    if (!best || compareVersions(candidateVersion, best.slice(1)) > 0) {
+      best = release.tag_name;
+    }
+  }
+  return best;
+}
+
+export function extractTagAnnotation(
+  tag: string,
+  refType: string,
+  rawMessage: string,
+): string | null {
+  if (refType.trim() !== "tag") return null;
+  const cleaned = rawMessage
+    .replace(/-----BEGIN (?:PGP|SSH) SIGNATURE-----[\s\S]*$/, "")
+    .trim();
+  if (!cleaned) return null;
+  const version = tag.startsWith("v") ? tag.slice(1) : tag;
+  const trivial = new Set([
+    tag,
+    version,
+    `Release ${tag}`,
+    `Release ${version}`,
+    `chore(release): prepare ${version}`,
+    `chore(release): ${tag}`,
+  ]);
+  if (trivial.has(cleaned)) return null;
+  return cleaned;
+}
+
+export function parseGitLog(raw: string): CommitRecord[] {
+  if (!raw) return [];
+  const commits: CommitRecord[] = [];
+  for (const entry of raw.split("\0")) {
+    const trimmed = entry.replace(/^\n+/, "");
+    if (!trimmed) continue;
+    const [sha, subject, body = ""] = trimmed.split("\x1f");
+    if (sha?.trim() && subject?.trim()) {
+      commits.push({
+        sha: sha.trim(),
+        subject: subject.trim(),
+        body: body.trim(),
+      });
+    }
+  }
+  return commits;
+}
+
+export function formatReleaseNotes(input: {
+  tag: string;
+  version: string;
+  sha: string;
+  digest: string;
+  previousTag?: string | null;
+  annotation?: string | null;
+  commits?: CommitRecord[];
+}) {
+  const breaking: string[] = [];
+  const features: string[] = [];
+  const fixes: string[] = [];
+
+  for (const commit of [...(input.commits ?? [])].reverse()) {
+    const match = commitHeaderPattern.exec(commit.subject);
+    const bodyBreaking = /^BREAKING[ -]CHANGE:\s*(.+)$/m.exec(
+      commit.body ?? "",
+    )?.[1];
+    if (!match) {
+      if (bodyBreaking) {
+        breaking.push(
+          `- ${commit.subject} — ${bodyBreaking.trim()} (\`${commit.sha.slice(0, 7)}\`)`,
+        );
+      }
+      continue;
+    }
+    const [, type, scope, bang, summary] = match;
+    const isBreaking = Boolean(bang || bodyBreaking);
+    if (!isBreaking && type === "chore" && scope === "release") continue;
+    const prefix = scope ? `**${scope}:** ` : "";
+    const note =
+      bodyBreaking && bodyBreaking.trim() !== summary!.trim()
+        ? ` — ${bodyBreaking.trim()}`
+        : "";
+    const line = `- ${prefix}${summary!.trim()}${note} (\`${commit.sha.slice(0, 7)}\`)`;
+    if (isBreaking) breaking.push(line);
+    else if (type === "feat") features.push(line);
+    else if (type === "fix" || type === "perf") fixes.push(line);
+  }
+
+  const sections: string[] = [];
+  if (input.annotation?.trim()) {
+    sections.push(input.annotation.trim());
+  }
+  if (breaking.length) {
+    sections.push(`### Breaking Changes\n\n${breaking.join("\n")}`);
+  }
+  if (features.length) {
+    sections.push(`### Features\n\n${features.join("\n")}`);
+  }
+  if (fixes.length) {
+    sections.push(`### Fixes\n\n${fixes.join("\n")}`);
+  }
+  sections.push(
+    [
+      "### Container Image",
+      "",
+      `- Image: \`${image}:${input.version}\``,
+      `- Digest: \`${image}@${input.digest}\``,
+      "- Platforms: `linux/amd64`, `linux/arm64`",
+      `- Source: ${source}/commit/${input.sha}`,
+    ].join("\n"),
+  );
+  if (input.previousTag) {
+    sections.push(
+      `**Full Changelog**: ${source}/compare/${input.previousTag}...${input.tag}`,
+    );
+  }
+  return `${sections.join("\n\n")}\n`;
+}
+
 async function command(args: string[]) {
   const child = Bun.spawn(args, { stdout: "pipe", stderr: "pipe" });
   const [out, err, code] = await Promise.all([
@@ -86,9 +267,20 @@ async function command(args: string[]) {
   assert.equal(code, 0, `${args[0]} ${args[1]} failed: ${err}`);
   return out.trim();
 }
+
+async function tryCommand(args: string[]) {
+  const child = Bun.spawn(args, { stdout: "pipe", stderr: "pipe" });
+  const [out, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    child.exited,
+  ]);
+  return code === 0 ? out : null;
+}
+
 export interface Registry {
   get(path: string): Promise<{ value: any; digest: string | null } | null>;
 }
+
 function registryClient(): Registry {
   let token: string | undefined;
   return {
@@ -125,6 +317,7 @@ function registryClient(): Registry {
     },
   };
 }
+
 async function inspectPlatform(
   registry: Registry,
   digest: string,
@@ -135,30 +328,19 @@ async function inspectPlatform(
   assert.ok(digestPattern.test(digest), "Invalid image digest");
   const manifest = await registry.get(`manifests/${digest}`);
   assert.ok(
-    manifest && digestPattern.test(manifest.value.config?.digest),
-    "Missing image config",
+    manifest && digestPattern.test(manifest.value?.config?.digest ?? ""),
+    `Missing ${arch} manifest`,
   );
   const config = await registry.get(`blobs/${manifest.value.config.digest}`);
-  assert.ok(config, "Missing image configuration");
-  assert.equal(config.value.os, "linux");
-  assert.equal(config.value.architecture, arch);
-  const labels = config.value.config?.Labels;
-  assert.equal(
-    labels?.["org.opencontainers.image.revision"],
-    sha,
-    "Existing image belongs to another commit",
-  );
-  assert.equal(
-    labels?.["org.opencontainers.image.version"],
-    version,
-    "Existing image version differs",
-  );
-  assert.equal(
-    labels?.["org.opencontainers.image.source"],
-    source,
-    "Existing image source differs",
-  );
+  assert.ok(config, `Missing ${arch} image configuration`);
+  assert.equal(config.value?.os, "linux");
+  assert.equal(config.value?.architecture, arch);
+  const labels = config.value?.config?.Labels ?? {};
+  assert.equal(labels["org.opencontainers.image.revision"], sha);
+  assert.equal(labels["org.opencontainers.image.version"], version);
+  assert.equal(labels["org.opencontainers.image.source"], source);
 }
+
 export async function inspectVersion(
   registry: Registry,
   version: string,
@@ -186,6 +368,7 @@ export async function inspectVersion(
   }
   return index.digest;
 }
+
 async function metadata() {
   assert.equal(
     process.env.GITHUB_REPOSITORY,
@@ -207,6 +390,7 @@ async function metadata() {
   await command(["git", "merge-base", "--is-ancestor", sha, "origin/main"]);
   return { ...version, sha, tag: `v${version.version}` };
 }
+
 async function output(values: Record<string, string | boolean>) {
   assert.ok(process.env.GITHUB_OUTPUT, "GITHUB_OUTPUT required");
   await appendFile(
@@ -216,6 +400,61 @@ async function output(values: Record<string, string | boolean>) {
       .join(""),
   );
 }
+
+async function collectReleaseNotes(
+  tag: string,
+  version: string,
+  sha: string,
+  digest: string,
+  releases: ReleaseEntry[],
+) {
+  let annotation: string | null = null;
+  const tagInfo = await tryCommand([
+    "git",
+    "for-each-ref",
+    "--format=%(objecttype)\x00%(contents:subject)\n\n%(contents:body)",
+    `refs/tags/${tag}`,
+  ]);
+  if (tagInfo) {
+    const [refType = "", rawMessage = ""] = tagInfo.split("\x00");
+    annotation = extractTagAnnotation(tag, refType, rawMessage);
+  }
+
+  let previousTag = previousReleaseTag(version, releases);
+  let commits: CommitRecord[] = [];
+  if (previousTag) {
+    const verified = await tryCommand([
+      "git",
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      `refs/tags/${previousTag}^{commit}`,
+    ]);
+    if (verified) {
+      const rawLog = await tryCommand([
+        "git",
+        "log",
+        "-z",
+        "--no-merges",
+        "--format=%H%x1f%s%x1f%b",
+        `${previousTag}..${sha}`,
+      ]);
+      if (rawLog !== null) commits = parseGitLog(rawLog);
+    } else {
+      previousTag = null;
+    }
+  }
+  return formatReleaseNotes({
+    tag,
+    version,
+    sha,
+    digest,
+    previousTag,
+    annotation,
+    commits,
+  });
+}
+
 async function finalize() {
   const { version, prerelease, sha, tag } = await metadata();
   const registry = registryClient();
@@ -255,7 +494,7 @@ async function finalize() {
     digest = await inspectVersion(registry, version, sha);
     assert.ok(digest, "Published version is unavailable");
   }
-  const notes = `Image: \`${image}:${version}\`\n\nDigest: \`${image}@${digest}\`\n\nSource: ${source}/commit/${sha}\n\nPlatforms: linux/amd64, linux/arm64\n`;
+  const notes = await collectReleaseNotes(tag, version, sha, digest, releases);
   if (existing) {
     assert.equal(existing.prerelease, prerelease, "Release channel differs");
     assert.ok(
@@ -282,7 +521,6 @@ async function finalize() {
       tag,
       "--notes",
       notes,
-      "--generate-notes",
       "--latest=false",
       ...(prerelease ? ["--prerelease"] : []),
     ]);
@@ -301,6 +539,7 @@ async function finalize() {
   }
   console.log(`Published ${image}:${version} at ${digest}`);
 }
+
 if (import.meta.main) {
   switch (process.argv[2]) {
     case "prepare": {

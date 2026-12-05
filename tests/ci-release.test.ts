@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
   assertRegistryDependencies,
+  extractTagAnnotation,
+  formatReleaseNotes,
   inspectVersion,
+  parseGitLog,
+  previousReleaseTag,
   releaseVersion,
   shouldUpdateLatest,
   type Registry,
@@ -74,6 +78,64 @@ describe("release guards", () => {
     expect(shouldUpdateLatest("1.8.0", releases)).toBe(false);
     expect(shouldUpdateLatest("1.9.0", releases)).toBe(true); // Retry can finish the alias.
     expect(shouldUpdateLatest("2.0.0-rc.1", releases)).toBe(false);
+  });
+});
+
+describe("release notes generation", () => {
+  test("selects previous stable tag for stable releases and prior RC/stable for RCs", () => {
+    const releases = [
+      { tag_name: "v1.0.0", draft: false, prerelease: false },
+      { tag_name: "v1.1.0", draft: false, prerelease: false },
+      { tag_name: "v1.2.0-rc.1", draft: false, prerelease: true },
+      { tag_name: "v1.2.0-rc.2", draft: true, prerelease: true },
+      { tag_name: "v2.0.0", draft: false, prerelease: false },
+    ];
+    expect(previousReleaseTag("1.2.0", releases)).toBe("v1.1.0");
+    expect(previousReleaseTag("1.1.1", releases)).toBe("v1.1.0");
+    expect(previousReleaseTag("1.2.0-rc.1", releases)).toBe("v1.1.0");
+    expect(previousReleaseTag("1.2.0-rc.2", releases)).toBe("v1.2.0-rc.1");
+    expect(previousReleaseTag("1.0.0", releases)).toBeNull();
+  });
+
+  test("extracts custom annotated tag notes while ignoring lightweight or default messages", () => {
+    expect(extractTagAnnotation("v1.1.0", "commit", "feat: something")).toBeNull();
+    expect(extractTagAnnotation("v1.1.0", "tag", "v1.1.0\n")).toBeNull();
+    expect(
+      extractTagAnnotation(
+        "v1.1.0",
+        "tag",
+        "Upgrade note: restart workers\n\n-----BEGIN SSH SIGNATURE-----\nabc\n",
+      ),
+    ).toBe("Upgrade note: restart workers");
+  });
+
+  test("groups breaking, feat, and fix commits while omitting non-runtime noise", () => {
+    const raw = [
+      "3333333333333333\x1fdocs: update guide\x1f",
+      "2222222222222222\x1ffix(storage): retry multipart abort\x1f",
+      "1111111111111111\x1ffeat(themes)!: add home locale selector\x1fBREAKING CHANGE: theme API 1 required",
+      "0000000000000000\x1fchore(release): prepare 1.1.0\x1f",
+    ].join("\0");
+    const notes = formatReleaseNotes({
+      tag: "v1.1.0",
+      version: "1.1.0",
+      sha: "abcdef1234567890",
+      digest: `sha256:${"f".repeat(64)}`,
+      previousTag: "v1.0.0",
+      annotation: " Highlights for 1.1.0 ",
+      commits: parseGitLog(raw),
+    });
+    expect(notes).toContain("Highlights for 1.1.0");
+    expect(notes).toContain(
+      "### Breaking Changes\n\n- **themes:** add home locale selector — theme API 1 required (`1111111`)",
+    );
+    expect(notes).toContain(
+      "### Fixes\n\n- **storage:** retry multipart abort (`2222222`)",
+    );
+    expect(notes).not.toContain("update guide");
+    expect(notes).not.toContain("prepare 1.1.0");
+    expect(notes).toContain(`llleixx/picloom@sha256:${"f".repeat(64)}`);
+    expect(notes).toContain("compare/v1.0.0...v1.1.0");
   });
 });
 

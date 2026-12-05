@@ -58,7 +58,7 @@ bun run build:examples && bun test tests/examples.test.ts
 
 ## npm 发布顺序
 
-发布前可在各包目录执行 `bun pm pack --dry-run` 核对文件清单，按依赖层级依次发布：
+发布前可在各包目录执行 `bun pm pack --dry-run` 核对文件清单，再通过 GitHub Actions `Publish npm package` 按依赖层级依次发布（自动创建 `<包名>-v<版本>` 标签与 GitHub Release）：
 
 1. 发布 `@picloom/package-rules`。
 2. 更新依赖版本并构建测试后，发布 `@picloom/plugin-sdk`、`@picloom/theme-sdk`、`@picloom/plugin-tools`、`@picloom/theme-tools`。

@@ -58,7 +58,7 @@ bun run build:examples && bun test tests/examples.test.ts
 
 ## npm Publishing Order
 
-Before publishing, inspect each package's file list with `bun pm pack --dry-run` and publish in dependency order:
+Before publishing, inspect each package's file list with `bun pm pack --dry-run`, then run the `Publish npm package` GitHub Actions workflow in dependency order (which automatically creates the `<pkg>-v<version>` tag and GitHub Release):
 
 1. Publish `@picloom/package-rules`.
 2. Update dependency versions, build and test, then publish `@picloom/plugin-sdk`, `@picloom/theme-sdk`, `@picloom/plugin-tools`, and `@picloom/theme-tools`.
