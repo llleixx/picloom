@@ -24,7 +24,7 @@ features:
     link: /guide/pipelines
     linkText: Configure pipelines
   - title: Common Recipes
-    details: Step-by-step setups for local + S3 replication, on-demand thumbnails, blog watermarks, and automated moderation.
+    details: Step-by-step setups for upload compression, local + S3 replication, on-demand thumbnails, watermarks, and moderation.
     link: /guide/recipes
     linkText: View recipes
   - title: Custom Themes

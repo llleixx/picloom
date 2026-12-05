@@ -17,6 +17,24 @@ Keep local storage while writing a second copy to S3 on every upload:
 
 Subsequent uploads to `Default` write to both sources concurrently and return the public URL as soon as the first copy succeeds; inspect both replicas in the **Storage** section of **Image details**.
 
+## Compress Images on Upload {#compress-images-on-upload}
+
+Compress static uploads into WebP before saving to reduce storage and bandwidth usage while letting animated images and SVGs pass through unchanged:
+
+1. In **Configuration → Pipelines**, click **New**, choose **Upload Pipeline**, and name it `WebP Compression`.
+2. Add an **Image Processing** step with the settings below (leave **Width** and **Height** blank to preserve original dimensions and avoid enlarging smaller images):
+
+| Setting | Value |
+| --- | --- |
+| Output format | `webp` (leave blank to compress in the original JPEG, PNG, or WebP format) |
+| Quality | `80` |
+| Unsupported behavior | Skip if unsupported |
+
+3. To enforce fixed server-side compression without client overrides, uncheck the `w`, `h`, `fit`, `q`, and `format` **Request parameters** on the step, then save the pipeline.
+4. In **Configuration → Upload Profiles**, edit `Default`, set **Upload Pipeline** to `WebP Compression`, and save.
+
+Static JPEG, PNG, and WebP uploads are automatically EXIF-oriented and stored as `.webp` (with `.webp` public URLs), while GIFs, animated WebPs, and SVGs are kept as-is under **Skip if unsupported**. When combining compression and watermarks in one upload pipeline, order steps **Image Processing → Watermark**.
+
 ## Generate Multiple Sizes from One Original {#generate-multiple-sizes}
 
 Resize, crop, or convert formats dynamically via query parameters without modifying the stored original:

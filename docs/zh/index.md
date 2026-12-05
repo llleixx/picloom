@@ -24,7 +24,7 @@ features:
     link: /zh/guide/pipelines
     linkText: 配置处理链
   - title: 常见场景配置
-    details: 按步骤配好本地与 S3 双副本、动态缩略图、博客水印、自动内容审核与告警通知。
+    details: 按步骤配好上传压缩、本地与 S3 双副本、动态缩略图、博客水印与自动审核。
     link: /zh/guide/recipes
     linkText: 查看常见场景
   - title: 首页与登录页主题

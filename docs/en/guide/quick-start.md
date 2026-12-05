@@ -35,7 +35,7 @@ On the homepage, the upload profile defaults to `Default` (with all default form
 
 Copy the returned public link to view the image directly without signing in. Uploaded images can be viewed and managed in the admin workspace under **Library → Images**.
 
-See [Understanding Picloom](./concepts.md) for how configuration pieces fit together. To enable on-the-fly resizing such as `?w=320&format=webp`, configure the access pipeline by following [Generate Multiple Sizes from One Original](./recipes.md#generate-multiple-sizes).
+See [Understanding Picloom](./concepts.md) for how configuration pieces fit together. To compress stored uploads automatically or enable on-the-fly resizing such as `?w=320&format=webp`, see [Compress Images on Upload](./recipes.md#compress-images-on-upload) and [Generate Multiple Sizes from One Original](./recipes.md#generate-multiple-sizes).
 
 ## Default Configuration {#default-configuration}
 
