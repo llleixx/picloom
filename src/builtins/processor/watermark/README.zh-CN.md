@@ -76,4 +76,4 @@
 
 图片模式下，`imagePath` 须指向服务端可读的静态 PNG、JPEG 或 WebP 文件，且总像素不超过 1600 万（`16,000,000`）。相对尺寸模式下，`fontSizePercent` 与 `marginPercent` 按原图短边计算，`widthPercent` 按原图宽度计算。
 
-保存后处理链仅使用步骤固定配置，不接受请求参数；替换成功会发布新图片记录并保留原公开链接，不支持的输入会使后台任务失败并保留当前原图。发布与失败规则见[处理链](https://llleixx.github.io/picloom/guide/pipelines.html)。
+保存后处理链仅使用步骤固定配置，不接受请求参数；替换成功会发布新图片记录并保留原公开链接，不支持的输入会使后台任务失败并保留当前原图。发布与失败规则见[处理链](https://llleixx.github.io/picloom/zh/guide/pipelines.html)。

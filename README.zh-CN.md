@@ -8,7 +8,7 @@
 
 [English](README.md) · **简体中文**
 
-[文档](https://llleixx.github.io/picloom/) · [快速开始](https://llleixx.github.io/picloom/guide/quick-start.html) · [MIT 许可证](LICENSE)
+[文档](https://llleixx.github.io/picloom/zh/) · [快速开始](https://llleixx.github.io/picloom/zh/guide/quick-start.html) · [MIT 许可证](LICENSE)
 
 ## 项目特点
 
@@ -32,22 +32,22 @@
 
 ## 开始使用
 
-按[Docker 快速开始](https://llleixx.github.io/picloom/guide/quick-start.html)部署并登录。首次启动会创建 `Default` 本地存储源、存储组和上传配置，可以直接上传图片。
+按[Docker 快速开始](https://llleixx.github.io/picloom/zh/guide/quick-start.html)部署并登录。首次启动会创建 `Default` 本地存储源、存储组和上传配置，可以直接上传图片。
 
-- [常见场景](https://llleixx.github.io/picloom/guide/recipes.html)：配置多副本、缩略图、水印与审核。
-- [图片管理](https://llleixx.github.io/picloom/guide/files.html)：替换图片并保留链接、导入已有图库。
-- [备份与升级](https://llleixx.github.io/picloom/operations/data.html)：保存和恢复数据。
-- [外部集成](https://llleixx.github.io/picloom/guide/integrations.html)：通过 ShareX 或 PicGo 上传图片。
-- [HTTP API](https://llleixx.github.io/picloom/reference/http-api.html)：接入上传工具。
+- [常见场景](https://llleixx.github.io/picloom/zh/guide/recipes.html)：配置多副本、缩略图、水印与审核。
+- [图片管理](https://llleixx.github.io/picloom/zh/guide/files.html)：替换图片并保留链接、导入已有图库。
+- [备份与升级](https://llleixx.github.io/picloom/zh/operations/data.html)：保存和恢复数据。
+- [外部集成](https://llleixx.github.io/picloom/zh/guide/integrations.html)：通过 ShareX 或 PicGo 上传图片。
+- [HTTP API](https://llleixx.github.io/picloom/zh/reference/http-api.html)：接入上传工具。
 
-通过插件扩展存储与图片处理能力，通过主题自定义网站界面。查看[插件列表](https://llleixx.github.io/picloom/reference/plugins.html)、[插件安装说明](https://llleixx.github.io/picloom/guide/plugins.html)和[主题安装说明](https://llleixx.github.io/picloom/guide/themes.html)。
+通过插件扩展存储与图片处理能力，通过主题自定义网站界面。查看[插件列表](https://llleixx.github.io/picloom/zh/reference/plugins.html)、[插件安装说明](https://llleixx.github.io/picloom/zh/guide/plugins.html)和[主题安装说明](https://llleixx.github.io/picloom/zh/guide/themes.html)。
 
 ## 开发
 
 使用 Bun、TypeScript 和 Vue，支持 SQLite 与 PostgreSQL。
 
-- [本地开发](https://llleixx.github.io/picloom/development/contributing.html)：启动应用、修改核心代码。
-- [插件开发](https://llleixx.github.io/picloom/development/plugin-tooling.html)与[主题开发](https://llleixx.github.io/picloom/development/theme-tooling.html)：创建独立扩展项目。
+- [本地开发](https://llleixx.github.io/picloom/zh/development/contributing.html)：启动应用、修改核心代码。
+- [插件开发](https://llleixx.github.io/picloom/zh/development/plugin-tooling.html)与[主题开发](https://llleixx.github.io/picloom/zh/development/theme-tooling.html)：创建独立扩展项目。
 - [picloom-tooling](https://github.com/llleixx/picloom-tooling)：SDK、开发工具和脚手架。
 - [picloom-extensions](https://github.com/llleixx/picloom-extensions)：可选官方插件与主题。
 

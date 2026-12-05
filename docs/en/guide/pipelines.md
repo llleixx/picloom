@@ -1,0 +1,60 @@
+# Pipelines
+
+Pipelines run processor plugins in sequence. See [Understanding Picloom](./concepts.md) for how plugins and pipelines relate.
+
+## Choose a Pipeline Stage {#choose-a-pipeline-stage}
+
+| Pipeline Type | When It Runs | Effect on Image | Scope |
+| --- | --- | --- | --- |
+| Upload Pipeline | Before writing storage replicas | Saved output becomes the stored original | Upload profiles bound to this pipeline |
+| Access Pipeline | When reading a public image | Transforms the response on demand and writes to derived cache; stored original stays unchanged | All public images site-wide (including existing images) |
+| Post-Save Pipeline | In the background after publishing | Can replace image content, block access, or delete the image | Upload profiles bound to this pipeline |
+
+Because post-save pipelines run asynchronously, an image may be publicly accessible before moderation completes.
+
+## Create and Enable
+
+No processing steps are configured on initial deployment.
+
+- **Upload Pipeline / Post-Save Pipeline**: In **Configuration → Pipelines**, click **New**, select the **Pipeline type** and enter a **Pipeline name**, add steps and save, then edit the target profile in **Configuration → Upload Profiles** to bind it.
+- **Access Pipeline**: In **Configuration → Pipelines**, edit the global `Access pipeline` directly, add steps, and save—no upload profile binding is needed.
+
+## Add and Order Steps
+
+Steps execute from top to bottom, passing each step's output image to the next. For example, an upload pipeline ordered **Image Processing → Watermark** resizes the image first and then applies the watermark at the resized dimensions; reversing the order scales the watermark down along with the image.
+
+In a post-save pipeline, differing step decisions accumulate by strictest outcome: **Delete > Block > Pass**. If an earlier step decides to block or delete, subsequent steps (such as notifications) still run, and the final action takes effect when the pipeline finishes. If a post-save step succeeds in replacing the image, its original public URL, ownership, tags, and collections are preserved; if the final decision is **Delete**, the replacement is discarded.
+
+## Fixed Config and Request Parameters {#fixed-config-and-request-parameters}
+
+Upload and access steps combine admin-saved **fixed configuration** with per-request **request parameters** (post-save steps do not accept request parameters):
+
+- When adding an upload or access step, all **Request parameters** supported by that plugin are **enabled by default**.
+- If a caller supplies an enabled parameter, it overrides the corresponding fixed setting for that request only. **Uncheck any parameters you do not want clients to override before saving.**
+
+For example, suppose an **Image Processing** step in an upload pipeline sets a fixed width of `1600`:
+
+| `w` Checkbox in Step | `w` Passed on Upload | Effective Width |
+| --- | --- | --- |
+| Checked (default) | Omitted | `1600` (fixed config used) |
+| Checked (default) | `800` passed | `800` (overridden for this upload) |
+| Unchecked | Omitted or any value passed | `1600` (`w` from request is ignored) |
+
+On upload, pass parameters via `params` in the [HTTP API](../reference/http-api.md#upload-an-image) (such as `{"w":800}`). On access, append query parameters to the public URL (such as `?w=320`, or build them in the **Access link** section of **Image details**). Upload pipelines and `Access pipeline` manage parameter checkboxes independently; if multiple steps in the same pipeline enable the same parameter name, each receives that value. See [Image Processing](../reference/plugins/sharp.md) and [Watermark](../reference/plugins/watermark.md) for parameter details.
+
+## Unsupported Behavior and Failures
+
+When an image's format or attributes are unsupported by a plugin (for instance, resizing or watermarking an animated GIF or SVG), upload and access steps follow **Unsupported behavior**:
+
+| Option | Behavior | When to Use |
+| --- | --- | --- |
+| Skip if unsupported | Keeps the current image and continues to the next step | Allow unsupported images to pass through as-is |
+| Stop if unsupported | Aborts the upload or access request with an error | Require the step to succeed (e.g., never skip watermarking) |
+
+Runtime errors such as network failures or out-of-range parameters are execution failures and are not governed by this setting:
+
+- **Upload Pipeline**: The upload fails and no image is published.
+- **Access Pipeline**: The access request fails; the stored original is unaffected.
+- **Post-Save Pipeline**: Intermediate replacements are not published; any existing block or delete decision still takes effect without automatic retries, while other retryable errors retry up to the maximum task attempts. Check step status and results in the **Processing** section of **Image details**.
+
+When an upload or post-save pipeline is shared by multiple upload profiles, edits apply to future uploads across all linked profiles (queued or retrying post-save tasks read the latest steps when they run). Editing `Access pipeline` takes effect immediately for subsequent public requests (until existing client or CDN caches expire). For common setups, see [Add Watermarks to Blog Images](./recipes.md#add-watermarks), [Generate Multiple Sizes from One Original](./recipes.md#generate-multiple-sizes), and [Moderate Images After Upload](./recipes.md#moderate-images).

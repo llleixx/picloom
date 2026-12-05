@@ -8,7 +8,7 @@ A self-hosted image hosting service, woven your way with plugins.
 
 **English** · [简体中文](README.zh-CN.md)
 
-[Documentation (中文)](https://llleixx.github.io/picloom/) · [Quick start (中文)](https://llleixx.github.io/picloom/guide/quick-start.html) · [MIT License](LICENSE)
+[Documentation](https://llleixx.github.io/picloom/) · [Quick start](https://llleixx.github.io/picloom/guide/quick-start.html) · [MIT License](LICENSE)
 
 ## Features
 
@@ -32,22 +32,22 @@ A self-hosted image hosting service, woven your way with plugins.
 
 ## Getting started
 
-Follow the [Docker quick start (中文)](https://llleixx.github.io/picloom/guide/quick-start.html) to deploy and sign in. A fresh installation creates a local storage source, storage group and upload profile named `Default`, ready for uploads.
+Follow the [Docker quick start](https://llleixx.github.io/picloom/guide/quick-start.html) to deploy and sign in. A fresh installation creates a local storage source, storage group and upload profile named `Default`, ready for uploads.
 
-- [Common recipes (中文)](https://llleixx.github.io/picloom/guide/recipes.html): replicas, thumbnails, watermarks and moderation.
-- [Image management (中文)](https://llleixx.github.io/picloom/guide/files.html): replace images while keeping links, or import an existing library.
-- [Backups and upgrades (中文)](https://llleixx.github.io/picloom/operations/data.html): save and restore data.
-- [External integrations (中文)](https://llleixx.github.io/picloom/guide/integrations.html): upload images with ShareX or PicGo.
-- [HTTP API (中文)](https://llleixx.github.io/picloom/reference/http-api.html): integrate upload tools.
+- [Common recipes](https://llleixx.github.io/picloom/guide/recipes.html): replicas, thumbnails, watermarks and moderation.
+- [Image management](https://llleixx.github.io/picloom/guide/files.html): replace images while keeping links, or import an existing library.
+- [Backups and upgrades](https://llleixx.github.io/picloom/operations/data.html): save and restore data.
+- [External integrations](https://llleixx.github.io/picloom/guide/integrations.html): upload images with ShareX or PicGo.
+- [HTTP API](https://llleixx.github.io/picloom/reference/http-api.html): integrate upload tools.
 
-Extend storage and image processing with plugins, and customize the website with themes. See the [plugin list (中文)](https://llleixx.github.io/picloom/reference/plugins.html), [plugin installation (中文)](https://llleixx.github.io/picloom/guide/plugins.html) and [theme installation (中文)](https://llleixx.github.io/picloom/guide/themes.html).
+Extend storage and image processing with plugins, and customize the website with themes. See the [plugin list](https://llleixx.github.io/picloom/reference/plugins.html), [plugin installation](https://llleixx.github.io/picloom/guide/plugins.html) and [theme installation](https://llleixx.github.io/picloom/guide/themes.html).
 
 ## Development
 
 Built with Bun, TypeScript and Vue; supports SQLite and PostgreSQL.
 
-- [Local development (中文)](https://llleixx.github.io/picloom/development/contributing.html): run the application and change core code.
-- [Plugin development (中文)](https://llleixx.github.io/picloom/development/plugin-tooling.html) and [theme development (中文)](https://llleixx.github.io/picloom/development/theme-tooling.html): create standalone extensions.
+- [Local development](https://llleixx.github.io/picloom/development/contributing.html): run the application and change core code.
+- [Plugin development](https://llleixx.github.io/picloom/development/plugin-tooling.html) and [theme development](https://llleixx.github.io/picloom/development/theme-tooling.html): create standalone extensions.
 - [picloom-tooling](https://github.com/llleixx/picloom-tooling): SDKs, development tools and project generators.
 - [picloom-extensions](https://github.com/llleixx/picloom-extensions): optional official plugins and themes.
 

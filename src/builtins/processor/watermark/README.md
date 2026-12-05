@@ -76,4 +76,4 @@ Supports static JPEG, PNG and WebP inputs; processed outputs preserve the input 
 
 In image mode, `imagePath` must point to a readable static PNG, JPEG or WebP on the server up to 16 megapixels (`16,000,000` pixels). Relative `fontSizePercent` and `marginPercent` scale against the base image's shorter side; `widthPercent` scales against the base image's width.
 
-Post-save steps use fixed configuration only (no request parameters). A `replace` result publishes a new image record under the existing public URL; unsupported input fails the background task and keeps the current image. See the [pipeline guide (中文)](https://llleixx.github.io/picloom/guide/pipelines.html) for publication and failure rules.
+Post-save steps use fixed configuration only (no request parameters). A `replace` result publishes a new image record under the existing public URL; unsupported input fails the background task and keeps the current image. See the [pipeline guide](https://llleixx.github.io/picloom/guide/pipelines.html) for publication and failure rules.

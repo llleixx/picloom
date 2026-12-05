@@ -51,4 +51,4 @@ For a 1600 × 900 source image with `w=640&h=480`:
 
 Pass only `w` or `h` for single-axis proportional resizing, for example `<imageURL>?w=640&format=webp`.
 
-Post-save steps use fixed configuration only (no request parameters). A `replace` result publishes a new image record under the existing public URL; unsupported input fails the background task and keeps the current image. See the [pipeline guide (中文)](https://llleixx.github.io/picloom/guide/pipelines.html) for publication and failure rules.
+Post-save steps use fixed configuration only (no request parameters). A `replace` result publishes a new image record under the existing public URL; unsupported input fails the background task and keeps the current image. See the [pipeline guide](https://llleixx.github.io/picloom/guide/pipelines.html) for publication and failure rules.

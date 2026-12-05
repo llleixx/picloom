@@ -51,4 +51,4 @@
 
 仅按单边等比缩放时只传 `w` 或 `h` 即可，例如 `<图片URL>?w=640&format=webp`。
 
-保存后处理链仅使用步骤固定配置，不接受请求参数；替换成功会发布新图片记录并保留原公开链接，不支持的输入会使后台任务失败并保留当前原图。发布与失败规则见[处理链](https://llleixx.github.io/picloom/guide/pipelines.html)。
+保存后处理链仅使用步骤固定配置，不接受请求参数；替换成功会发布新图片记录并保留原公开链接，不支持的输入会使后台任务失败并保留当前原图。发布与失败规则见[处理链](https://llleixx.github.io/picloom/zh/guide/pipelines.html)。

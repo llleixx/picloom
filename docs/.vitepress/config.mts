@@ -1,12 +1,13 @@
 import { withMermaid } from "vitepress-plugin-mermaid";
+import { en } from "./en";
 import { zh } from "./zh";
 
 const base = (process.env.DOCS_BASE || "/").replace(/\/?$/, "/");
 
-// Add a locale (e.g. en: { lang: 'en-US', link: '/en/', ... }) only when translated pages exist.
 export default withMermaid({
   title: "Picloom",
-  description: "自托管图片管理服务，支持多存储、水印、图片处理和插件扩展。",
+  description:
+    "Self-hosted image hosting service with multi-storage, watermarks, image processing, and plugin extensions.",
   base,
   head: [
     ["link", { rel: "icon", type: "image/svg+xml", href: `${base}picloom.svg` }],
@@ -14,7 +15,13 @@ export default withMermaid({
   lastUpdated: true,
   // Local development notes are not public documentation.
   srcExclude: ["dev/**"],
-  locales: { root: { label: "简体中文", lang: "zh-CN", ...zh } },
+  rewrites: {
+    "en/:rest*": ":rest*",
+  },
+  locales: {
+    root: { label: "English", lang: "en-US", ...en },
+    zh: { label: "简体中文", lang: "zh-CN", link: "/zh/", ...zh },
+  },
   themeConfig: {
     logo: "/picloom.svg",
     socialLinks: [
@@ -24,7 +31,7 @@ export default withMermaid({
       provider: "local",
       options: {
         locales: {
-          root: {
+          zh: {
             translations: {
               button: { buttonText: "搜索文档", buttonAriaLabel: "搜索文档" },
               modal: {
