@@ -207,7 +207,10 @@ test("access and post-save example packages preserve originals and apply review 
         details: { width, maxWidth: 20 },
       });
       const read = await f.request(new URL(result.url).pathname);
-      expect(read.status).toBe(width > 20 ? 404 : 200);
+      expect(read.status).toBe(200);
+      expect(read.headers.get("content-type")).toBe(
+        width > 20 ? "image/webp" : "image/png",
+      );
       await read.arrayBuffer();
     }
   } finally {

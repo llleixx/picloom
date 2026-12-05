@@ -38,6 +38,7 @@ function validate(input: unknown): DeliverySettings {
         "publicOrigin",
         "trustedProxies",
         "imageOrigin",
+        "blockedImageUrl",
         "imageCacheMaxAge",
         "hotlinkEnabled",
         "hotlinkAllowedHosts",
@@ -73,10 +74,10 @@ function validate(input: unknown): DeliverySettings {
     }
     return v[key].trim();
   }
-  function imageUrl(key: string): string {
+  function imageUrl(key: string, builtin?: string): string {
     const value = text(key, 2048);
     if (!value) return "";
-    if (value === builtinSiteIcon) return value;
+    if (value === builtin) return value;
     try {
       const url = new URL(value);
       if (
@@ -154,9 +155,10 @@ function validate(input: unknown): DeliverySettings {
     }
   const branding = {
     ...localization,
-    siteLogoUrl: imageUrl("siteLogoUrl"),
-    siteFaviconUrl: imageUrl("siteFaviconUrl"),
+    siteLogoUrl: imageUrl("siteLogoUrl", builtinSiteIcon),
+    siteFaviconUrl: imageUrl("siteFaviconUrl", builtinSiteIcon),
   };
+  const blockedImageUrl = imageUrl("blockedImageUrl");
   const publicOrigin = origin("publicOrigin", true) ?? "";
   const imageOrigin = origin("imageOrigin", true);
   for (const key of ["hotlinkEnabled", "hotlinkAllowEmpty"])
@@ -241,6 +243,7 @@ function validate(input: unknown): DeliverySettings {
     trustedProxies: [...new Set(proxies)],
     imageCacheMaxAge: v.imageCacheMaxAge as number,
     imageOrigin,
+    blockedImageUrl,
     hotlinkEnabled: v.hotlinkEnabled as boolean,
     hotlinkAllowedHosts: [...new Set(hosts)],
     hotlinkAllowEmpty: v.hotlinkAllowEmpty as boolean,
@@ -272,6 +275,7 @@ export class DeliveryConfiguration {
       publicOrigin: config.origin,
       trustedProxies: [...config.trustedProxies],
       imageCacheMaxAge: config.imageCacheMaxAge,
+      blockedImageUrl: config.blockedImageUrl,
       imageOrigin:
         config.imageOrigin === config.origin ? null : config.imageOrigin,
       hotlinkEnabled: config.hotlinkEnabled,
@@ -290,7 +294,7 @@ export class DeliveryConfiguration {
           ? this.config.trustedProxies
           : saved.trustedProxies,
       });
-      if (missingProxies)
+      if (missingProxies || saved.blockedImageUrl === undefined)
         await this.store.update((next) => {
           next.delivery = value;
         });

@@ -112,6 +112,7 @@ export interface DeliverySettings extends RuntimeSettings, SiteSettings {
   trustedProxies: string[];
   imageCacheMaxAge: number;
   imageOrigin: string | null;
+  blockedImageUrl: string;
   hotlinkEnabled: boolean;
   hotlinkAllowedHosts: string[];
   hotlinkAllowEmpty: boolean;

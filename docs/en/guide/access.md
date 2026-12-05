@@ -31,3 +31,5 @@ The daily upload limit is tracked per client IP and resets at `00:00 UTC`. When 
 ## Public Image Access
 
 Public links for ready images are accessible without signing in. **Hotlink protection** in **Administration → Settings** only checks the request `Referer` header and is not private access control—see [Domains & Reverse Proxy](../operations/proxy.md).
+
+When an image is blocked, its public link shows the built-in placeholder, including when resize parameters are present. To use your own image, enter a publicly accessible image URL in **Administration → Settings → Public image access → Blocked image placeholder URL** and save. Clear the field to restore the built-in image.

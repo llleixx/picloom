@@ -502,7 +502,10 @@ export const en = {
   "settings.cacheHint":
     "Controls browser and CDN caching through response headers, not server cache capacity. Default: 300 seconds; 0 revalidates before reuse. Cached images may remain visible until expiry after deletion or rule changes.",
   "settings.title": "Settings",
-  "settings.imageDomain": "Image domain",
+  "settings.publicImageAccess": "Public image access",
+  "settings.blockedImageUrl": "Blocked image placeholder URL",
+  "settings.blockedImageHint":
+    "Blocked image links redirect to this URL. Leave blank to show the built-in placeholder.",
   "settings.domain": "Public image origin",
   "settings.domainHint":
     "Leave blank to use the site origin. DNS and reverse proxy setup are required.",

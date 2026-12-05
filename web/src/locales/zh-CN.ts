@@ -451,7 +451,10 @@ export const zhCN = {
   "settings.cacheHint":
     "通过响应头控制浏览器与 CDN 缓存，不占用服务器缓存配额。默认 300 秒；设为 0 时每次使用缓存前重新验证。图片删除或规则修改后，客户端仍可能使用未过期的旧缓存。",
   "settings.title": "设置",
-  "settings.imageDomain": "图片域名",
+  "settings.publicImageAccess": "公开图片访问",
+  "settings.blockedImageUrl": "封禁占位图 URL",
+  "settings.blockedImageHint":
+    "已封禁图片的直链会跳转到此地址。留空时显示内置占位图。",
   "settings.domain": "图片公开地址",
   "settings.domainHint": "留空则使用站点地址。需自行配置 DNS 和反向代理。",
   "settings.domainEffect": "更新生成的链接，已存储的图片路径保持不变。",

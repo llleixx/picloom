@@ -156,9 +156,21 @@ test("block continues the chain, denies cached public access, preserves copies a
         .processingResults,
     ).toBeUndefined();
 
+    const placeholder = await Bun.file(
+      new URL("../src/http/assets/blocked.webp", import.meta.url),
+    ).bytes();
     for (const url of [path, path + "?w=20"]) {
-      expect((await f.request(url)).status).toBe(404);
-      expect((await f.request(url, "HEAD")).status).toBe(404);
+      const image = await f.request(url);
+      expect(image.status).toBe(200);
+      expect(image.headers.get("content-type")).toBe("image/webp");
+      expect(image.headers.get("cache-control")).toBe("no-store");
+      expect(await image.bytes()).toEqual(placeholder);
+      const head = await f.request(url, "HEAD");
+      expect(head.status).toBe(200);
+      expect(Number(head.headers.get("content-length"))).toBe(
+        placeholder.length,
+      );
+      expect(head.body).toBeNull();
     }
     expect(
       (await f.request("/api/files?status=blocked")).headers.get(
@@ -231,7 +243,7 @@ test("block continues the chain, denies cached public access, preserves copies a
         .processingResults,
     ).toEqual(report);
 
-    expect((await f.request(path)).status).toBe(404);
+    expect(await (await f.request(path)).bytes()).toEqual(placeholder);
     const repeated = await f.request(
       "/api/uploads/" + chunk.id + "/complete",
       "POST",
@@ -244,7 +256,7 @@ test("block continues the chain, denies cached public access, preserves copies a
     ).toBe(200);
     const restored = await f.request(path);
     expect(restored.status).toBe(200);
-    await restored.arrayBuffer();
+    expect(await restored.bytes()).toEqual(new Uint8Array(f.png));
     expect(
       (await (await f.request("/api/files/" + uploaded.id)).json())
         .processingResults,

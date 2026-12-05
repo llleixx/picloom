@@ -14,6 +14,7 @@ export interface Settings extends RuntimeSettings {
   root: string;
   origin: string;
   imageOrigin: string;
+  blockedImageUrl: string;
   hotlinkEnabled: boolean;
   hotlinkAllowedHosts: string[];
   hotlinkAllowEmpty: boolean;
@@ -63,6 +64,7 @@ export function settings(overrides: Partial<Settings> = {}): Settings {
     root: resolve(process.env.DATA_DIR ?? "data"),
     origin,
     imageOrigin: overrides.imageOrigin ?? process.env.IMAGE_ORIGIN ?? origin,
+    blockedImageUrl: "",
     hotlinkEnabled: process.env.HOTLINK_ENABLED === "true",
     hotlinkAllowedHosts: (process.env.HOTLINK_ALLOWED_HOSTS ?? "")
       .split(",")

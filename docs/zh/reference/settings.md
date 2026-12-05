@@ -35,6 +35,7 @@
 | `siteFaviconUrl` | 无环境变量，初始化 `"/assets/picloom.svg"` | ≤ 2048 字符，规则同 `siteLogoUrl`；留空移除标签页图标 |
 | `publicOrigin` | `PUBLIC_ORIGIN`，空 | 站点地址（如 `https://pic.example.com`），仅含 HTTP(S) 协议与主机端口；用于 API `Origin` 校验、HTTPS Cookie `Secure` 标记与默认链接生成 |
 | `imageOrigin` | `IMAGE_ORIGIN`，`null`（跟随站点地址） | 独立图片公开地址，格式同 `publicOrigin`；留空时依次使用 `publicOrigin`、当前请求来源 |
+| `blockedImageUrl` | 无环境变量，默认为空 | 封禁图片的公开直链默认返回内置 WebP（`200`）；填写 HTTP(S) 图片 URL 后跳转至该地址（`302`）。最多 2048 字符，不含账号密码。两种响应均使用 `Cache-Control: no-store`。 |
 
 后台保存后通知等任务没有浏览器请求来源，需生成完整图片 URL 时应配置 `publicOrigin` 或 `imageOrigin`。
 

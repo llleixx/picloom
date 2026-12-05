@@ -24,7 +24,9 @@ test("public lookup preserves path, query and unavailable-file error precedence"
     const blockedQuery = await f.request(path + query);
     expect(blockedQuery.status).toBe(400);
     expect((await blockedQuery.json()).error.code).toBe("INVALID_PARAMS");
-    expect((await f.request(path)).status).toBe(404);
+    expect((await f.request(path)).headers.get("content-type")).toBe(
+      "image/webp",
+    );
   } finally {
     await f.close();
   }

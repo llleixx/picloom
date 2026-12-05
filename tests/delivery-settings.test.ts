@@ -34,6 +34,7 @@ test("delivery settings require admin/CSRF, validate, apply live and survive res
       publicOrigin: "http://localhost",
       trustedProxies: [],
       imageOrigin: "https://images.example.com/",
+      blockedImageUrl: "https://cdn.example.com/blocked.png",
       imageCacheMaxAge: 600,
       hotlinkEnabled: true,
       hotlinkAllowedHosts: ["EXAMPLE.COM", "*.example.com", "example.com"],
@@ -57,6 +58,9 @@ test("delivery settings require admin/CSRF, validate, apply live and survive res
       { publicOrigin: "https://example.com/path" },
       { imageOrigin: "https://example.com/path" },
       { imageOrigin: "https://user:secret@example.com" },
+      { blockedImageUrl: "/assets/picloom.svg" },
+      { blockedImageUrl: "https://user:secret@example.com/image.png" },
+      { blockedImageUrl: "data:image/png;base64,AA" },
       { hotlinkEnabled: "true" },
       { hotlinkAllowedHosts: ["https://example.com"] },
       { hotlinkAllowedHosts: ["-bad.com"] },
@@ -98,12 +102,48 @@ test("delivery settings require admin/CSRF, validate, apply live and survive res
     await f.restart();
     expect(await (await f.request("/api/settings")).json()).toEqual(normalized);
     expect((await f.request(path)).status).toBe(403);
-    const reset = { ...normalized, imageOrigin: null, hotlinkEnabled: false };
+    await f.app.db.transaction(async (r) => {
+      const file = (await r.file(uploaded.id))!;
+      await r.saveFile({ ...file, status: "blocked" }, "ready");
+    });
+    expect((await f.request(path)).status).toBe(403);
+    for (const method of ["GET", "HEAD"]) {
+      const redirect = await handler(f.app)(
+        new Request("http://localhost" + path + "?w=8", {
+          method,
+          headers: { referer: "https://example.com/article" },
+        }),
+      );
+      expect(redirect.status).toBe(302);
+      expect(redirect.headers.get("location")).toBe(value.blockedImageUrl);
+      expect(redirect.headers.get("cache-control")).toBe("no-store");
+      expect(redirect.body).toBeNull();
+    }
+    expect(
+      (
+        await f.request("/api/settings", "PUT", {
+          ...normalized,
+          hotlinkEnabled: false,
+          blockedImageUrl: uploaded.url,
+        })
+      ).status,
+    ).toBe(200);
+    const selfBlocked = await f.request(path);
+    expect(selfBlocked.status).toBe(200);
+    expect(selfBlocked.headers.get("content-type")).toBe("image/webp");
+    await selfBlocked.arrayBuffer();
+    const reset = {
+      ...normalized,
+      imageOrigin: null,
+      hotlinkEnabled: false,
+      blockedImageUrl: "",
+    };
     expect((await f.request("/api/settings", "PUT", reset)).status).toBe(200);
     expect(f.app.config.imageOrigin).toBe(f.app.config.origin);
     expect(f.app.config.imageCacheMaxAge).toBe(600);
     const image = await f.request(path);
     expect(image.status).toBe(200);
+    expect(image.headers.get("content-type")).toBe("image/webp");
     await image.arrayBuffer();
     await f.restart();
     expect(f.app.config.imageOrigin).toBe(f.app.config.origin);

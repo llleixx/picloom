@@ -32,6 +32,7 @@ const draft = ref<DeliverySettings>({
   siteLogoUrl: "",
   siteFaviconUrl: "",
   imageOrigin: null,
+  blockedImageUrl: "",
   cacheBytes: 1024 ** 3,
   cacheTtlMs: 86400000,
   publicOrigin: "",
@@ -599,7 +600,7 @@ async function save() {
           </p>
         </section>
         <section class="form-section">
-          <h2 class="section-heading">{{ t("settings.imageDomain") }}</h2>
+          <h2 class="section-heading">{{ t("settings.publicImageAccess") }}</h2>
           <label class="field"
             >{{ t("settings.domain") }}
             <Input
@@ -620,6 +621,26 @@ async function save() {
           </p>
           <p id="domain-hint" class="subtle">{{ t("settings.domainHint") }}</p>
           <p class="subtle">{{ t("settings.domainEffect") }}</p>
+          <label class="field"
+            >{{ t("settings.blockedImageUrl") }}
+            <Input
+              v-model="draft.blockedImageUrl"
+              type="url"
+              :maxlength="2048"
+              :aria-invalid="!!fields['/blockedImageUrl']"
+              aria-describedby="blocked-image-hint blocked-image-error"
+            />
+          </label>
+          <p
+            v-if="fields['/blockedImageUrl']"
+            id="blocked-image-error"
+            class="text-sm text-destructive"
+          >
+            {{ fields["/blockedImageUrl"] }}
+          </p>
+          <p id="blocked-image-hint" class="subtle">
+            {{ t("settings.blockedImageHint") }}
+          </p>
         </section>
         <section class="form-section">
           <h2 class="section-heading">{{ t("settings.hotlink") }}</h2>

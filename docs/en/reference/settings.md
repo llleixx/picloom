@@ -35,6 +35,7 @@ For volume mounts, see [Docker Deployment](../operations/deploy.md). For reverse
 | `siteFaviconUrl` | No env var, initialized to `"/assets/picloom.svg"` | ≤ 2048 chars, same rules as `siteLogoUrl`; leave empty to omit the tab icon |
 | `publicOrigin` | `PUBLIC_ORIGIN`, empty | Site origin (e.g. `https://pic.example.com`), HTTP(S) scheme + host/port only; used for API `Origin` checks, HTTPS cookie `Secure` flag, and default link generation |
 | `imageOrigin` | `IMAGE_ORIGIN`, `null` (follows site origin) | Separate public image origin, same format as `publicOrigin`; when empty, falls back to `publicOrigin` then the current request origin |
+| `blockedImageUrl` | No env var, empty by default | Public links to blocked images return the built-in WebP (`200`), or redirect (`302`) to this HTTP(S) image URL. Up to 2048 characters, without credentials. Both responses use `Cache-Control: no-store`. |
 
 Background tasks such as post-save notifications have no browser request context, so configure `publicOrigin` or `imageOrigin` if they need full image URLs.
 

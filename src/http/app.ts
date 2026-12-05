@@ -7,6 +7,7 @@ import { isPluginError } from "@picloom/plugin-sdk";
 import { downloadImage } from "../infra/remote-image";
 import { isWebRequest } from "../../shared/web-routes";
 import { isSiteAdmin } from "../../shared/roles";
+import { imageHeaders } from "../core/image-response";
 import { checkHotlink } from "./hotlink";
 import { resolveRequestOrigin } from "./origin";
 import type { Application } from "../bootstrap";
@@ -20,6 +21,10 @@ import { webPage } from "./static";
 import { configurationRequest } from "./configuration";
 import { readMultipartPackage } from "./package-upload";
 import { createStructuredLogger } from "../plugins/manager";
+const blockedImage = Bun.file(
+  new URL("./assets/blocked.webp", import.meta.url),
+);
+
 const jsonResponse = (
   value: unknown,
   status = 200,
@@ -925,12 +930,35 @@ export function handler(app: Application) {
         throw new AppError("METHOD", "Method not allowed", 405);
       checkHotlink(req, app.config, requestOrigin);
       const file = await app.files.find(path);
-      return await app.files.access(
-        file,
-        parseQuery(url.searchParams),
-        req.signal,
-        { method, ifNoneMatch: req.headers.get("if-none-match") },
-      );
+      const params = parseQuery(url.searchParams);
+      if (file.status === "blocked") {
+        const target = app.config.blockedImageUrl;
+        if (target) {
+          const placeholder = new URL(target);
+          // A same-site placeholder can itself become blocked.
+          const sameOrigin =
+            placeholder.origin === requestOrigin ||
+            placeholder.origin === app.config.origin ||
+            placeholder.origin === app.config.imageOrigin;
+          if (!sameOrigin || placeholder.pathname !== path)
+            return new Response(null, {
+              status: 302,
+              headers: { location: target, "cache-control": "no-store" },
+            });
+        }
+        return new Response(method === "HEAD" ? null : blockedImage, {
+          headers: imageHeaders(
+            app.config,
+            "image/webp",
+            undefined,
+            blockedImage.size,
+          ),
+        });
+      }
+      return await app.files.access(file, params, req.signal, {
+        method,
+        ifNoneMatch: req.headers.get("if-none-match"),
+      });
     } catch (error) {
       const known = error instanceof AppError;
       const code = known

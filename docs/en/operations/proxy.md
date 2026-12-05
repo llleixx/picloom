@@ -78,7 +78,7 @@ To separate the admin portal from public image URLs, configure both fields:
 | Setting | Example | Purpose |
 | --- | --- | --- |
 | **Settings → Website → Site origin** | `https://pic.example.com` | Admin and upload portal; request origin validation |
-| **Settings → Image domain → Public image origin** | `https://img.example.com` | Base origin for generated public image URLs; leave blank to follow Site origin |
+| **Settings → Public image access → Public image origin** | `https://img.example.com` | Base origin for generated public image URLs; leave blank to follow Site origin |
 
 Configure DNS, HTTPS certificates, and reverse proxy forwarding to Picloom for the image domain as well. This setting only changes the domain used in generated links; it does not restrict that domain to image-only traffic. Background tasks such as post-save notifications run without a browser request context, so configure either Site origin or Public image origin if they need full image URLs.
 

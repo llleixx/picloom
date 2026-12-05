@@ -36,7 +36,10 @@ test("blocked images can be privately previewed and restored by an administrator
         ).status,
     )
     .toBe("blocked");
-  expect((await page.request.get(result.url)).status()).toBe(404);
+  const blockedResponse = await page.request.get(result.url);
+  expect(blockedResponse.status()).toBe(200);
+  expect(blockedResponse.headers()["content-type"]).toBe("image/webp");
+  expect(blockedResponse.headers()["cache-control"]).toBe("no-store");
   await page.getByLabel("File status", { exact: true }).selectOption("blocked");
   const card = page.getByTestId("file-card");
   await expect(card).toHaveCount(1);
@@ -85,7 +88,9 @@ test("blocked images can be privately previewed and restored by an administrator
     .getByRole("button", { name: "Restore access", exact: true })
     .click();
   await expect(dialog.getByLabel("Access link", { exact: true })).toBeVisible();
-  expect((await page.request.get(result.url)).status()).toBe(200);
+  const restoredResponse = await page.request.get(result.url);
+  expect(restoredResponse.status()).toBe(200);
+  expect(restoredResponse.headers()["content-type"]).toBe("image/png");
   await expect(dialog.getByText("Test content", { exact: true })).toBeVisible();
   const settledRequests = detailRequests;
   await page.waitForTimeout(3500);
