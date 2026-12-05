@@ -139,7 +139,7 @@ bun run check      # Offline manifest and bundle structure validation
 bun run build      # Bundle and output dist/<id>-<version>.zip
 ```
 
-Generated ZIP contents (20 MiB max):
+Generated ZIP contents (200 MiB max, 400 MiB unpacked):
 
 ```text
 plugin.json       # Extracted automatically from definePlugin during build

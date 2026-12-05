@@ -2,22 +2,44 @@ import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { assetPath } from "@picloom/package-rules";
 import { AppError, Conflict, requireValue } from "../core/errors";
-import { archiveFiles as readZip, PACKAGE_LIMIT, crc32 } from "./archive";
+import {
+  archiveFiles as readZip,
+  PACKAGE_LIMIT,
+  PLUGIN_PACKAGE_LIMIT,
+  PLUGIN_EXPANDED_LIMIT,
+  THEME_PACKAGE_LIMIT,
+  THEME_EXPANDED_LIMIT,
+  crc32,
+} from "./archive";
 import type { PackageInspection } from "../../shared/config";
 
-export { PACKAGE_LIMIT, crc32 };
+export {
+  PACKAGE_LIMIT,
+  PLUGIN_PACKAGE_LIMIT,
+  PLUGIN_EXPANDED_LIMIT,
+  THEME_PACKAGE_LIMIT,
+  THEME_EXPANDED_LIMIT,
+  crc32,
+};
 
 export function extractPackageArchive(
   bytes: Uint8Array,
   invalidCode = "PACKAGE_INVALID",
+  limits: { maxZipBytes?: number; maxExpandedBytes?: number } = {},
 ): Map<string, Uint8Array> {
+  const maxZipMiB = Math.round(
+    (limits.maxZipBytes ?? PLUGIN_PACKAGE_LIMIT) / 1024 ** 2,
+  );
+  const maxExpandedMiB = Math.round(
+    (limits.maxExpandedBytes ?? PLUGIN_EXPANDED_LIMIT) / 1024 ** 2,
+  );
   let files: Map<string, Uint8Array>;
   try {
-    files = readZip(bytes);
+    files = readZip(bytes, limits);
   } catch {
     throw new AppError(
       invalidCode,
-      "Invalid package ZIP (maximum 20 MiB compressed, 50 MiB expanded, 512 entries)",
+      `Invalid package ZIP (maximum ${maxZipMiB} MiB compressed, ${maxExpandedMiB} MiB expanded, 512 entries)`,
     );
   }
   for (const path of files.keys()) {

@@ -10,7 +10,7 @@ A Picloom plugin is essentially a single TypeScript file: you declare metadata, 
 ## 1. Create a Project
 
 ```sh
-bun create @picloom/plugin@0.2.0 ./my-plugin
+bun create @picloom/plugin@0.2.1 ./my-plugin
 cd my-plugin
 bun install
 ```

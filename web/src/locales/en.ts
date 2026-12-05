@@ -754,6 +754,7 @@ export const en = {
   "ui.imageProcessing": "Image Processing",
   "ui.postSaveAction": "Post-Save Pipeline",
   "ui.packageExceeds20Mb": "Package exceeds 20 MB.",
+  "ui.pluginPackageExceeds200Mb": "Plugin package exceeds 200 MB.",
   "ui.installedButFailedToLoadRetryOr":
     "Installed, but failed to load. Retry or uninstall.",
   "ui.pluginInstalled": "Plugin installed",
@@ -764,7 +765,7 @@ export const en = {
     "Only the Owner can install, reload, or uninstall plugin packages.",
   "ui.uploadPackage": "Upload package",
   "ui.zipOnlyUpTo20Mb512":
-    "ZIP only. Up to 20 MB, 512 entries, and 50 MB unpacked. Bundle all dependencies.",
+    "ZIP only. Up to 200 MB, 512 entries, and 400 MB unpacked. Bundle all dependencies.",
   "ui.noPluginsInstalled": "No plugins installed.",
   "ui.builtIn": "Built-in",
   "ui.loaded": "Loaded",

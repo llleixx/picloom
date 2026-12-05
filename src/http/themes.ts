@@ -1,4 +1,5 @@
 import type { Themes } from "../themes/manager";
+import { THEME_PACKAGE_LIMIT } from "../infra/package-staging";
 import { AppError } from "../core/errors";
 import { readMultipartPackage } from "./package-upload";
 
@@ -41,7 +42,11 @@ export async function themeRequest(
   if (path === "/api/themes/inspect" && method === "POST") {
     return json(
       await themes.inspect(
-        await readMultipartPackage(req, "THEME_PACKAGE_INVALID"),
+        await readMultipartPackage(
+          req,
+          "THEME_PACKAGE_INVALID",
+          THEME_PACKAGE_LIMIT,
+        ),
       ),
     );
   }

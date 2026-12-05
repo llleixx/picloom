@@ -4,7 +4,7 @@ Built-in plugins require no installation. External plugins must be installed as 
 
 ## Install a Plugin
 
-1. Prepare the plugin's release ZIP package (up to 20 MB, bundling all runtime dependencies).
+1. Prepare the plugin's release ZIP package (up to 200 MB, bundling all runtime dependencies).
 2. Sign in as `Owner`, go to **Configuration → Plugins**, and click **Upload package** in the top-right corner to choose the ZIP file.
 3. Review the package details, check the trust confirmation, and click **Install**. Once loaded, create instances or add pipeline steps on the corresponding configuration page.
 

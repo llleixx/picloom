@@ -35,4 +35,5 @@ Maintained in the separate [picloom-extensions](https://github.com/llleixx/piclo
 | [NodeImage Storage](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nodeimage/README.md) | `picloom.nodeimage` | Host images through NodeImage |
 | [Telegram Storage](https://github.com/llleixx/picloom-extensions/blob/main/plugins/telegram-storage/README.md) | `picloom.telegram-storage` | Store original images as Telegram documents |
 | [Tencent Cloud Moderation](https://github.com/llleixx/picloom-extensions/blob/main/plugins/tencent-moderation/README.md) | `picloom.tencent-moderation` | Moderate images using Tencent Cloud |
-| [Local NSFW Moderation](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation/README.md) | `picloom.nsfw-moderation` | Run offline NSFW moderation locally |
+| [Local NSFW Moderation](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation/README.md) | `picloom.nsfw-moderation` | Fast offline NSFW moderation on your host |
+| [Local NSFW Moderation Pro](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation-pro/README.md) | `picloom.nsfw-moderation-pro` | Graded offline NSFW moderation across risk levels |

@@ -80,7 +80,8 @@
 
 | 插件 | 适用方式 |
 | --- | --- |
-| [本地 NSFW 审核](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation/README.zh-CN.md) | 在本机离线识别色情、色情动漫及可选的性感内容，无需外部凭据 |
+| [本地 NSFW 审核](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation/README.zh-CN.md) | 轻量离线二分类审核，无需外部凭据（包约 24 MB；现代 x86_64 热态约 0.25 秒／帧，实例内存约 +150–180 MB） |
+| [本地 NSFW 审核（增强版）](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation-pro/README.zh-CN.md) | 高精度离线四级风险审核（`low`、`medium`、`high`；包约 70 MB，热态约 2.8 秒／帧，实例内存约 +280–370 MB） |
 | [腾讯云图片审核](https://github.com/llleixx/picloom-extensions/blob/main/plugins/tencent-moderation/README.zh-CN.md) | 调用腾讯云图片内容安全服务与审核策略 |
 
 1. 由 Owner 在 **配置 → 插件** [安装](./plugins.md)所选插件包。

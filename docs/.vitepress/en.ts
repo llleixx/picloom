@@ -154,6 +154,10 @@ const reference = [
             link: "https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation/README.md",
           },
           {
+            text: "Local NSFW Moderation Pro",
+            link: "https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation-pro/README.md",
+          },
+          {
             text: "Telegram Notification",
             link: "/reference/plugins/telegram-notification",
           },

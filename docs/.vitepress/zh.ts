@@ -124,6 +124,10 @@ const reference = [
             link: "https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation/README.zh-CN.md",
           },
           {
+            text: "本地 NSFW 审核（增强版）",
+            link: "https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation-pro/README.zh-CN.md",
+          },
+          {
             text: "Telegram 通知",
             link: "/zh/reference/plugins/telegram-notification",
           },

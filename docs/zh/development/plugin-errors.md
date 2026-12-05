@@ -139,7 +139,7 @@ bun run check      # 离线校验清单与构建结构
 bun run build      # 打包并输出 dist/<id>-<version>.zip
 ```
 
-生成的 ZIP 结构如下（上限 20 MiB）：
+生成的 ZIP 结构如下（上限 200 MiB，解压后不超过 400 MiB）：
 
 ```text
 plugin.json       # 构建时从 definePlugin 自动提取

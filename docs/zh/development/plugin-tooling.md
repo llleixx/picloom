@@ -10,7 +10,7 @@ Picloom 插件本质上就是一个 TypeScript 文件：用 `definePlugin({...})
 ## 1. 创建项目
 
 ```sh
-bun create @picloom/plugin@0.2.0 ./my-plugin
+bun create @picloom/plugin@0.2.1 ./my-plugin
 cd my-plugin
 bun install
 ```

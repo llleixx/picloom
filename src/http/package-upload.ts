@@ -1,9 +1,10 @@
 import { AppError } from "../core/errors";
-import { PACKAGE_LIMIT } from "../infra/package-staging";
+import { PLUGIN_PACKAGE_LIMIT } from "../infra/package-staging";
 
 export async function readMultipartPackage(
   req: Request,
   invalidCode = "PACKAGE_INVALID",
+  maxBytes = PLUGIN_PACKAGE_LIMIT,
 ): Promise<Uint8Array> {
   const reader = req.body?.getReader();
   if (!reader) {
@@ -16,8 +17,12 @@ export async function readMultipartPackage(
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > PACKAGE_LIMIT + 65536) {
-        throw new AppError("TOO_LARGE", "Package must not exceed 20 MiB", 413);
+      if (size > maxBytes + 65536) {
+        throw new AppError(
+          "TOO_LARGE",
+          `Package must not exceed ${Math.round(maxBytes / 1024 ** 2)} MiB`,
+          413,
+        );
       }
       parts.push(value);
     }

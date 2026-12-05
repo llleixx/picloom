@@ -2,7 +2,11 @@ import { hash } from "../src/core/auth";
 import { test, expect, spyOn } from "bun:test";
 import { fixture } from "./helpers";
 import { demoPackage, zip, demoCode } from "./package-fixtures";
-import { extractPackageArchive } from "../src/infra/package-staging";
+import {
+  extractPackageArchive,
+  THEME_EXPANDED_LIMIT,
+  THEME_PACKAGE_LIMIT,
+} from "../src/infra/package-staging";
 import { handler } from "../src/http/app";
 
 async function inspect(
@@ -189,9 +193,25 @@ test("ZIP extraction rejects traversal, symlinks, duplicates, corrupt data and e
   const corrupt = zip({ "index.js": "abc" });
   corrupt[38] = corrupt[38]! ^ 1;
   expect(() => extractPackageArchive(corrupt)).toThrow();
+  const chunk = new Uint8Array(51 * 1024 * 1024);
+  const mediumArchive = zip({ large: chunk }, { deflate: true });
+  expect(() =>
+    extractPackageArchive(mediumArchive, "THEME_PACKAGE_INVALID", {
+      maxZipBytes: THEME_PACKAGE_LIMIT,
+      maxExpandedBytes: THEME_EXPANDED_LIMIT,
+    }),
+  ).toThrow();
+  expect(extractPackageArchive(mediumArchive).get("large")?.byteLength).toBe(
+    chunk.byteLength,
+  );
   expect(() =>
     extractPackageArchive(
-      zip({ large: "x".repeat(51 * 1024 * 1024) }, { deflate: true }),
+      zip(
+        Object.fromEntries(
+          Array.from({ length: 8 }, (_, i) => [`part-${i}.bin`, chunk]),
+        ),
+        { deflate: true },
+      ),
     ),
   ).toThrow();
   expect(extractPackageArchive(demoPackage()).has("plugin.json")).toBe(true);

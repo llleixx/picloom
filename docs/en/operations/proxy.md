@@ -53,7 +53,7 @@ server {
 }
 ```
 
-`client_max_body_size 64m` caps the HTTP request body size, covering the default `50 MiB` single-file limit and `4 MiB` chunk size. Increase this value if you raise the file or chunk limits, or upload backup archives up to `5 GiB` through the web UI.
+`client_max_body_size 64m` caps the HTTP request body size, covering the default `50 MiB` single-file limit and `4 MiB` chunk size. Increase this value if you raise the file or chunk limits, upload larger plugin packages (up to `200 MiB`), or upload backup archives up to `5 GiB` through the web UI.
 
 Test and reload Nginx:
 

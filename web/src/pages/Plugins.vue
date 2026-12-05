@@ -122,8 +122,8 @@ async function inspect(event: Event) {
   busy.value = true;
   error.value = "";
   try {
-    if (file.size > 20 * 1024 * 1024)
-      throw new Error(t("ui.packageExceeds20Mb"));
+    if (file.size > 200 * 1024 * 1024)
+      throw new Error(t("ui.pluginPackageExceeds200Mb"));
     inspection.value = await upload<PackageInspection>(
       "/api/plugins/inspect",
       file,

@@ -80,7 +80,8 @@ Run moderation asynchronously after publishing, blocking public access or deleti
 
 | Plugin | How It Works |
 | --- | --- |
-| [Local NSFW Moderation](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation/README.md) | Detects porn, hentai, and optionally sexy content offline on your host with no external credentials |
+| [Local NSFW Moderation](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation/README.md) | Fast offline binary NSFW detection with no external credentials (~24 MB ZIP; ~0.25 s/frame warm on modern x86_64, +150–180 MB RAM per instance) |
+| [Local NSFW Moderation Pro](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation-pro/README.md) | High-accuracy offline graded moderation (`low`, `medium`, `high`; ~70 MB ZIP, ~2.8 s/frame warm, +280–370 MB RAM per instance) |
 | [Tencent Cloud Moderation](https://github.com/llleixx/picloom-extensions/blob/main/plugins/tencent-moderation/README.md) | Calls Tencent Cloud Image Moderation with your configured moderation strategy |
 
 1. Sign in as `Owner` and [install](./plugins.md) your chosen plugin package under **Configuration → Plugins**.

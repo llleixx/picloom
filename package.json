@@ -62,6 +62,6 @@
     "vue-router": "5.6.1",
     "vue-tsc": "3.3.14",
     "@picloom/theme-sdk": "0.3.0",
-    "@picloom/plugin-tools": "0.2.0"
+    "@picloom/plugin-tools": "0.2.1"
   }
 }

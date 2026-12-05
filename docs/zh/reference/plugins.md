@@ -35,4 +35,5 @@
 | [NodeImage 存储](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nodeimage/README.zh-CN.md) | `picloom.nodeimage` | 通过 NodeImage 托管图片 |
 | [Telegram 存储](https://github.com/llleixx/picloom-extensions/blob/main/plugins/telegram-storage/README.zh-CN.md) | `picloom.telegram-storage` | 将原图保存为 Telegram 文档 |
 | [腾讯云图片审核](https://github.com/llleixx/picloom-extensions/blob/main/plugins/tencent-moderation/README.zh-CN.md) | `picloom.tencent-moderation` | 调用腾讯云审核图片 |
-| [本地 NSFW 审核](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation/README.zh-CN.md) | `picloom.nsfw-moderation` | 在本机离线审核 NSFW 内容 |
+| [本地 NSFW 审核](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation/README.zh-CN.md) | `picloom.nsfw-moderation` | 使用轻量模型在本机离线审核 NSFW 内容 |
+| [本地 NSFW 审核（增强版）](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation-pro/README.zh-CN.md) | `picloom.nsfw-moderation-pro` | 使用分级模型在本机离线按尺度审核 NSFW 内容 |

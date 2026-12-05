@@ -1,20 +1,29 @@
 import { inflateRawSync } from "node:zlib";
 import { AppError } from "../core/errors";
-export const PACKAGE_LIMIT = 20 * 1024 * 1024;
-const EXPANDED_LIMIT = 50 * 1024 * 1024;
+export const PLUGIN_PACKAGE_LIMIT = 200 * 1024 * 1024;
+export const PLUGIN_EXPANDED_LIMIT = 400 * 1024 * 1024;
+export const THEME_PACKAGE_LIMIT = 20 * 1024 * 1024;
+export const THEME_EXPANDED_LIMIT = 50 * 1024 * 1024;
+export const PACKAGE_LIMIT = PLUGIN_PACKAGE_LIMIT;
 const invalidSegment = (p: string) =>
   !p ||
   p === "." ||
   p === ".." ||
   /[. ]$/.test(p) ||
   /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(p);
-const invalid = () =>
+const invalidArchive = (expandedMiB: number) =>
   new AppError(
     "ARCHIVE_INVALID",
-    "插件包无效：仅支持普通 ZIP 文件，最多 512 个条目、解压后 50 MB，路径不得越界",
+    `插件包无效：仅支持普通 ZIP 文件，最多 512 个条目、解压后 ${expandedMiB} MB，路径不得越界`,
   );
-export function archiveFiles(bytes: Uint8Array): Map<string, Uint8Array> {
-  if (!bytes.length || bytes.length > PACKAGE_LIMIT) throw invalid();
+export function archiveFiles(
+  bytes: Uint8Array,
+  limits: { maxZipBytes?: number; maxExpandedBytes?: number } = {},
+): Map<string, Uint8Array> {
+  const maxZipBytes = limits.maxZipBytes ?? PLUGIN_PACKAGE_LIMIT;
+  const maxExpandedBytes = limits.maxExpandedBytes ?? PLUGIN_EXPANDED_LIMIT;
+  const invalid = () => invalidArchive(Math.round(maxExpandedBytes / 1024 ** 2));
+  if (!bytes.length || bytes.length > maxZipBytes) throw invalid();
   const b = Buffer.from(bytes);
   let end = b.length - 22;
   while (
@@ -85,7 +94,7 @@ export function archiveFiles(bytes: Uint8Array): Map<string, Uint8Array> {
       names.add(name.toLowerCase());
       total += expanded;
       if (
-        total > EXPANDED_LIMIT ||
+        total > maxExpandedBytes ||
         local + 30 > start ||
         b.readUInt32LE(local) !== 0x04034b50 ||
         b.readUInt16LE(local + 8) !== method ||

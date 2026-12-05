@@ -688,7 +688,8 @@ export const zhCN = {
   "ui.storage": "存储",
   "ui.imageProcessing": "图片处理",
   "ui.postSaveAction": "保存后处理链",
-  "ui.packageExceeds20Mb": "插件包超过 20 MB。",
+  "ui.packageExceeds20Mb": "安装包超过 20 MB。",
+  "ui.pluginPackageExceeds200Mb": "插件包超过 200 MB。",
   "ui.installedButFailedToLoadRetryOr": "已安装但加载失败，请重试或卸载。",
   "ui.pluginInstalled": "插件已安装",
   "ui.pluginLoaded": "插件已加载",
@@ -698,7 +699,7 @@ export const zhCN = {
     "仅 Owner 可安装、重新加载或卸载插件包。",
   "ui.uploadPackage": "上传插件包",
   "ui.zipOnlyUpTo20Mb512":
-    "仅支持 ZIP，最大 20 MB、512 个条目，解压后不超过 50 MB。请包含全部依赖。",
+    "仅支持 ZIP，最大 200 MB、512 个条目，解压后不超过 400 MB。请包含全部依赖。",
   "ui.noPluginsInstalled": "暂无已安装插件。",
   "ui.builtIn": "内置",
   "ui.loaded": "已加载",

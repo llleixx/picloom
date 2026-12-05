@@ -17,7 +17,8 @@ import { SiteSettings, type ThemeState as State } from "../infra/site-settings";
 import {
   extractPackageArchive,
   PackageStageManager,
-  PACKAGE_LIMIT,
+  THEME_EXPANDED_LIMIT,
+  THEME_PACKAGE_LIMIT,
 } from "../infra/package-staging";
 import { safePath } from "../infra/files";
 import { AppError, Conflict, requireValue } from "../core/errors";
@@ -28,7 +29,7 @@ import type {
   ThemeView,
 } from "../../shared/config";
 
-export { PACKAGE_LIMIT };
+export const PACKAGE_LIMIT = THEME_PACKAGE_LIMIT;
 
 const BUILTIN_DEFAULT_KEY = `${defaultThemeManifest.id}@${defaultThemeManifest.version}`;
 
@@ -254,7 +255,10 @@ export class Themes {
 
   inspect(bytes: Uint8Array): Promise<PackageInspection<ThemeManifest>> {
     return this.serial(async () => {
-      const files = extractPackageArchive(bytes, "THEME_PACKAGE_INVALID");
+      const files = extractPackageArchive(bytes, "THEME_PACKAGE_INVALID", {
+        maxZipBytes: THEME_PACKAGE_LIMIT,
+        maxExpandedBytes: THEME_EXPANDED_LIMIT,
+      });
       const raw = files.get("theme.json");
       if (!raw || raw.byteLength > 256 * 1024) {
         throw new AppError(
