@@ -20,8 +20,8 @@ jobs:
   core:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
@@ -47,8 +47,8 @@ jobs:
     env:
       TEST_POSTGRES_URL: postgresql://picloom:test-password@127.0.0.1:5432/picloom_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
@@ -63,8 +63,8 @@ jobs:
   browser:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
@@ -74,7 +74,7 @@ jobs:
       - run: bunx playwright install --with-deps chromium
       - run: bun run build:web
       - run: bun run test:web
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: browser-results
@@ -88,15 +88,15 @@ jobs:
     env:
       PICLOOM_TOOLING_DIR: ${{ github.workspace }}/picloom-tooling
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: picloom
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: llleixx/picloom-tooling
           ref: adc732719afde74ee0365747c1e473cc1af65b36
           path: picloom-tooling
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
