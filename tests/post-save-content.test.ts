@@ -422,8 +422,13 @@ for (const decision of ["block", "delete"] as const) {
             .get(current.id)
             ?.map((tag) => tag.id),
         ).toEqual([tagId]);
-        expect((await f.request(new URL(uploaded.url).pathname)).status).toBe(
-          404,
+        const blocked = await f.request(new URL(uploaded.url).pathname);
+        expect(blocked.status).toBe(200);
+        expect(blocked.headers.get("cache-control")).toBe("no-store");
+        expect(await blocked.bytes()).toEqual(
+          await Bun.file(
+            new URL("../src/http/assets/blocked.webp", import.meta.url),
+          ).bytes(),
         );
       }
       expect(f.app.files.temporary.bytes).toBe(0);

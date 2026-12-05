@@ -268,8 +268,8 @@ async function command(args: string[]) {
   return out.trim();
 }
 
-async function tryCommand(args: string[]) {
-  const child = Bun.spawn(args, { stdout: "pipe", stderr: "pipe" });
+async function tryCommand(args: string[], cwd?: string) {
+  const child = Bun.spawn(args, { cwd, stdout: "pipe", stderr: "pipe" });
   const [out, code] = await Promise.all([
     new Response(child.stdout).text(),
     child.exited,
@@ -427,14 +427,18 @@ export async function collectReleaseNotes(
   sha: string,
   digest: string,
   releases: ReleaseEntry[],
+  cwd?: string,
 ) {
   let annotation: string | null = null;
-  const tagInfo = await tryCommand([
-    "git",
-    "for-each-ref",
-    "--format=%(objecttype)%0a%(contents:subject)%0a%0a%(contents:body)",
-    `refs/tags/${tag}`,
-  ]);
+  const tagInfo = await tryCommand(
+    [
+      "git",
+      "for-each-ref",
+      "--format=%(objecttype)%0a%(contents:subject)%0a%0a%(contents:body)",
+      `refs/tags/${tag}`,
+    ],
+    cwd,
+  );
   if (tagInfo) {
     const newline = tagInfo.indexOf("\n");
     if (newline !== -1) {
@@ -449,22 +453,28 @@ export async function collectReleaseNotes(
   let previousTag = previousReleaseTag(version, releases);
   let commits: CommitRecord[] = [];
   if (previousTag) {
-    const verified = await tryCommand([
-      "git",
-      "rev-parse",
-      "--verify",
-      "--quiet",
-      `refs/tags/${previousTag}^{commit}`,
-    ]);
-    if (verified) {
-      const rawLog = await tryCommand([
+    const verified = await tryCommand(
+      [
         "git",
-        "log",
-        "-z",
-        "--no-merges",
-        "--format=%H%x1f%s%x1f%b",
-        `${previousTag}..${sha}`,
-      ]);
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        `refs/tags/${previousTag}^{commit}`,
+      ],
+      cwd,
+    );
+    if (verified) {
+      const rawLog = await tryCommand(
+        [
+          "git",
+          "log",
+          "-z",
+          "--no-merges",
+          "--format=%H%x1f%s%x1f%b",
+          `${previousTag}..${sha}`,
+        ],
+        cwd,
+      );
       if (rawLog !== null) commits = parseGitLog(rawLog);
     } else {
       previousTag = null;

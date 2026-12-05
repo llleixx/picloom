@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   assertRegistryDependencies,
   collectReleaseNotes,
@@ -141,16 +144,42 @@ describe("release notes generation", () => {
   });
 
   test("executes git commands cleanly without null-byte spawn errors", async () => {
-    const sha = (await Bun.$`git rev-parse v1.0.1`.text()).trim();
-    const notes = await collectReleaseNotes(
-      "v1.0.1",
-      "1.0.1",
-      sha,
-      `sha256:${"a".repeat(64)}`,
-      [{ tag_name: "v1.0.0", draft: false, prerelease: false }],
-    );
-    expect(notes).toContain("add placeholder cover and align theme cards");
-    expect(notes).toContain("compare/v1.0.0...v1.0.1");
+    const repo = await mkdtemp(join(tmpdir(), "picloom-release-notes-"));
+    try {
+      const git = (...args: string[]) =>
+        Bun.spawnSync(
+          ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", ...args],
+          { cwd: repo },
+        );
+      expect(git("init", "-q").exitCode).toBe(0);
+      expect(git("commit", "--allow-empty", "-m", "chore: initial").exitCode).toBe(0);
+      expect(git("tag", "v1.0.0").exitCode).toBe(0);
+      expect(
+        git(
+          "commit",
+          "--allow-empty",
+          "-m",
+          "style(themes): add placeholder cover and align theme cards",
+        ).exitCode,
+      ).toBe(0);
+      expect(git("tag", "-a", "v1.0.1", "-m", "Highlight note").exitCode).toBe(0);
+      const sha = new TextDecoder()
+        .decode(git("rev-parse", "v1.0.1^{commit}").stdout)
+        .trim();
+      const notes = await collectReleaseNotes(
+        "v1.0.1",
+        "1.0.1",
+        sha,
+        `sha256:${"a".repeat(64)}`,
+        [{ tag_name: "v1.0.0", draft: false, prerelease: false }],
+        repo,
+      );
+      expect(notes).toContain("Highlight note");
+      expect(notes).toContain("add placeholder cover and align theme cards");
+      expect(notes).toContain("compare/v1.0.0...v1.0.1");
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
   });
 });
 

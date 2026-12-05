@@ -94,7 +94,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: llleixx/picloom-tooling
-          ref: b3466c6e70e4ef09b703d25e67401bf97d418af3
+          ref: adc732719afde74ee0365747c1e473cc1af65b36
           path: picloom-tooling
       - uses: actions/setup-node@v4
         with:
