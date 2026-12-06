@@ -41,7 +41,7 @@ server {
     ssl_certificate_key /etc/nginx/certs/pic.example.com/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
 
-    client_max_body_size 64m;
+    client_max_body_size 256m;
 
     location / {
         proxy_pass http://127.0.0.1:7425;
@@ -53,7 +53,7 @@ server {
 }
 ```
 
-`client_max_body_size 64m` caps the HTTP request body size, covering the default `50 MiB` single-file limit and `4 MiB` chunk size. Increase this value if you raise the file or chunk limits, upload larger plugin packages (up to `200 MiB`), or upload backup archives up to `5 GiB` through the web UI.
+`client_max_body_size 256m` caps the HTTP request body size, covering the default `50 MiB` single-file limit, `4 MiB` chunk size, and plugin packages up to `200 MiB` (Picloom still enforces per-endpoint body limits). Increase this value if you raise the file or chunk limits above it, or upload backup archives up to `5 GiB` through the web UI.
 
 Test and reload Nginx:
 

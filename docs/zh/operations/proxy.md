@@ -41,7 +41,7 @@ server {
     ssl_certificate_key /etc/nginx/certs/pic.example.com/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
 
-    client_max_body_size 64m;
+    client_max_body_size 256m;
 
     location / {
         proxy_pass http://127.0.0.1:7425;
@@ -53,7 +53,7 @@ server {
 }
 ```
 
-`client_max_body_size 64m` 限制单次 HTTP 请求体大小，覆盖默认的 `50 MiB` 单文件上限与 `4 MiB` 分片大小。调高单文件或分片上限、上传体积较大的插件包（最大 `200 MiB`），或通过后台直传最大 `5 GiB` 的备份包时，需同步调大该值。
+`client_max_body_size 256m` 限制单次 HTTP 请求体大小，覆盖默认的 `50 MiB` 单文件上限、`4 MiB` 分片大小以及最大 `200 MiB` 的插件包上传（应用自身仍按接口分别限制请求体大小）。调高单文件或分片上限，或通过后台直传最大 `5 GiB` 的备份包时，需同步调大该值。
 
 检查配置并重载：
 
