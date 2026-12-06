@@ -13,7 +13,7 @@ import { themePackage } from "./theme-fixtures";
 import { zip } from "./package-fixtures";
 import { handler } from "../src/http/app";
 
-test("theme drafts, activation snapshots, concurrency, versions and default theme recovery", async () => {
+test("theme configuration, enabled URLs, default theme, concurrency and recovery", async () => {
   const f = await fixture();
   try {
     const manager = f.app.themes;
@@ -22,19 +22,26 @@ test("theme drafts, activation snapshots, concurrency, versions and default them
     await expect(manager.install(stage.ticket, false)).rejects.toThrow();
     await manager.install(stage.ticket, true);
     expect(manager.active().manifest.id).toBe("builtin.default");
+    expect(() => manager.resolve("example.theme@1.0.0")).toThrow();
     await manager.configure("example.theme", "1.0.0", {
       heading: "Published",
       count: 2,
     });
     await manager.activate({ id: "example.theme", version: "1.0.0" });
     await manager.configure("example.theme", "1.0.0", {
-      heading: "Draft",
+      heading: "Updated",
       count: 3,
     });
-    expect(manager.active().config.heading).toBe("Published");
-    expect(manager.preview("example.theme", "1.0.0").config.heading).toBe(
-      "Draft",
+    expect(manager.active().config.heading).toBe("Updated");
+    expect(manager.resolve("example.theme@1.0.0").config.heading).toBe(
+      "Updated",
     );
+    expect(manager.preview("example.theme", "1.0.0").config.heading).toBe(
+      "Updated",
+    );
+    await expect(
+      manager.setEnabled("example.theme", "1.0.0", false),
+    ).rejects.toThrow();
     await expect(manager.uninstall("example.theme", "1.0.0")).rejects.toThrow();
     await expect(manager.inspect(themePackage())).rejects.toThrow();
     await expect(
@@ -52,6 +59,15 @@ test("theme drafts, activation snapshots, concurrency, versions and default them
     expect(operations.map((v) => v.status)).toEqual(["fulfilled", "rejected"]);
     await f.restart();
     expect(f.app.themes.active().manifest.version).toBe("2.0.0");
+    // example.theme@1.0.0 remains enabled and publicly resolvable alongside 2.0.0
+    expect(f.app.themes.resolve("example.theme@1.0.0").config.heading).toBe(
+      "Updated",
+    );
+    await expect(
+      f.app.themes.uninstall("example.theme", "1.0.0"),
+    ).rejects.toThrow();
+    await f.app.themes.setEnabled("example.theme", "1.0.0", false);
+    expect(() => f.app.themes.resolve("example.theme@1.0.0")).toThrow();
     await f.app.themes.activate({ id: "builtin.default", version: "1.0.0" });
     await f.app.themes.uninstall("example.theme", "1.0.0");
     expect(
@@ -464,6 +480,9 @@ test("theme with unpopulated required fields installs cleanly and validates sing
     ).toBe(400);
     expect((await f.request(url + "/preview")).status).toBe(400);
     expect(
+      (await f.request(url + "/enabled", "PUT", { enabled: true })).status,
+    ).toBe(400);
+    expect(
       (
         await f.request("/api/theme", "PUT", {
           id: manifest.id,
@@ -495,14 +514,47 @@ test("theme with unpopulated required fields installs cleanly and validates sing
       localized: { "en-US": "Hello", "zh-CN": "你好" },
       optional: "",
     });
-    expect(f.app.themes.active().config.title).toBe("OK");
+    expect(f.app.themes.active().config.title).toBe("Changed");
     await f.restart();
     expect(
       f.app.themes.list().find((t) => t.manifest.id === manifest.id)!.config
         .title,
     ).toBe("Changed");
-    expect(f.app.themes.active().config.title).toBe("OK");
+    expect(f.app.themes.active().config.title).toBe("Changed");
   } finally {
     await f.close();
+  }
+});
+
+test("legacy object active theme in site-settings.json upgrades seamlessly", async () => {
+  const { SiteSettings } = await import("../src/infra/site-settings");
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const root = await mkdtemp(join(tmpdir(), "theme-legacy-settings-"));
+  try {
+    await writeFile(
+      join(root, "site-settings.json"),
+      JSON.stringify({
+        format: 1,
+        delivery: { publicOrigin: "" },
+        themes: {
+          configs: { "example.theme@1.0.0": { heading: "Draft" } },
+          active: {
+            id: "example.theme",
+            version: "1.0.0",
+            config: { heading: "Live" },
+          },
+        },
+      }),
+    );
+    const store = new SiteSettings(root);
+    await store.load();
+    expect(store.get().themes).toEqual({
+      configs: { "example.theme@1.0.0": { heading: "Live" } },
+      active: "example.theme@1.0.0",
+      enabled: ["example.theme@1.0.0"],
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });

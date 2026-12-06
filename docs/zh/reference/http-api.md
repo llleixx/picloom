@@ -349,17 +349,18 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
 
 ### 主题包
 
-`GET /api/theme`（返回当前启用主题，默认 `builtin.default@1.0.0`）与静态资源 `/assets/themes/:id/:version/...` 公开可读；其余接口限 Owner：
+`GET /api/theme`（返回当前默认主题，默认 `builtin.default@1.0.0`；携带 `?theme=<id>@<version>` 时返回对应已启用主题）与静态资源 `/assets/themes/:id/:version/...` 公开可读；其余接口限 Owner：
 
 | 方法与路径 | 说明 |
 | --- | --- |
-| `GET /api/themes` | 列出全部已安装主题版本、兼容状态、启用标记与候选草稿配置 |
+| `GET /api/themes` | 列出全部已安装主题版本、兼容状态、启用与默认标记及已保存配置 |
 | `POST /api/themes/inspect` | `multipart/form-data`（`file` 为 ZIP），暂存 15 分钟，返回 `{ ticket, manifest, fileCount, expandedBytes }` |
 | `POST /api/themes/install` | JSON `{ "ticket": "…", "confirmTrusted": true }`，`201` 返回已安装主题信息 |
 | `DELETE /api/themes/staged/:ticket` | 取消暂存主题包，返回 `{ "ok": true }` |
-| `PUT /api/themes/:id/versions/:version/config` | JSON `{ "config": { ... } }`，完整校验并保存该版本的候选草稿配置 |
-| `GET /api/themes/:id/versions/:version/preview` | 读取该版本的候选配置与预览入口信息 |
-| `PUT /api/theme` | JSON `{ "id": "…", "version": "…" }` 启用对应版本及其已保存配置；`{ "id": null }` 恢复内置默认主题 |
+| `PUT /api/themes/:id/versions/:version/config` | JSON `{ "config": { ... } }`，完整校验并保存该版本配置 |
+| `PUT /api/themes/:id/versions/:version/enabled` | JSON `{ "enabled": true \| false }`，切换该版本是否允许公开链接访问 |
+| `GET /api/themes/:id/versions/:version/preview` | 读取该版本的已保存配置与预览入口信息 |
+| `PUT /api/theme` | JSON `{ "id": "…", "version": "…" }` 设为默认主题并自动启用；`{ "id": null }` 恢复内置默认主题 |
 | `DELETE /api/themes/:id/versions/:version` | 卸载未启用的外部主题版本 |
 
 ## 错误响应

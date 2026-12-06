@@ -6,7 +6,8 @@ import type { Config } from "@picloom/package-rules";
 
 export interface ThemeState {
   configs: Record<string, Config>;
-  active: { id: string; version: string; config: Config } | null;
+  active: string | null;
+  enabled: string[];
 }
 
 export interface SiteSnapshot {
@@ -19,7 +20,7 @@ export interface SiteSnapshot {
 export class SiteSettings {
   private value: SiteSnapshot = {
     format: 1,
-    themes: { configs: {}, active: null },
+    themes: { configs: {}, active: null, enabled: [] },
   };
   private loaded = false;
   private pending: Promise<unknown> = Promise.resolve();
@@ -44,6 +45,26 @@ export class SiteSettings {
     };
     const saved = await read("site-settings.json");
     if (saved !== undefined) {
+      const legacyActive =
+        saved?.themes?.active !== null &&
+        typeof saved?.themes?.active === "object" &&
+        !Array.isArray(saved.themes.active) &&
+        typeof saved.themes.active.id === "string" &&
+        saved.themes.active.id.length > 0 &&
+        typeof saved.themes.active.version === "string" &&
+        saved.themes.active.version.length > 0 &&
+        saved.themes.active.config &&
+        typeof saved.themes.active.config === "object" &&
+        !Array.isArray(saved.themes.active.config);
+      const stringActive =
+        typeof saved?.themes?.active === "string" &&
+        saved.themes.active.length > 0;
+      const validEnabled =
+        saved?.themes?.enabled === undefined ||
+        (Array.isArray(saved.themes.enabled) &&
+          saved.themes.enabled.every(
+            (v: unknown) => typeof v === "string" && v.length > 0,
+          ));
       if (
         !saved ||
         saved.format !== 1 ||
@@ -54,21 +75,33 @@ export class SiteSettings {
         !saved.themes.configs ||
         typeof saved.themes.configs !== "object" ||
         Array.isArray(saved.themes.configs) ||
-        (saved.themes.active !== null &&
-          (!saved.themes.active ||
-            typeof saved.themes.active.id !== "string" ||
-            typeof saved.themes.active.version !== "string" ||
-            !saved.themes.active.config ||
-            typeof saved.themes.active.config !== "object" ||
-            Array.isArray(saved.themes.active.config)))
+        !validEnabled ||
+        (saved.themes.active !== null && !stringActive && !legacyActive)
       )
         throw new AppError("INVALID_INPUT", "Invalid site settings snapshot");
+      const configs: Record<string, Config> = { ...saved.themes.configs };
+      const enabledSet = new Set<string>(saved.themes.enabled ?? []);
+      let active: string | null = null;
+      if (stringActive) {
+        active =
+          saved.themes.active === "builtin.default@1.0.0"
+            ? null
+            : saved.themes.active;
+        if (active) enabledSet.add(active);
+      } else if (legacyActive) {
+        const key = `${saved.themes.active.id}@${saved.themes.active.version}`;
+        configs[key] = saved.themes.active.config;
+        active = key === "builtin.default@1.0.0" ? null : key;
+        if (active) enabledSet.add(active);
+      }
+      enabledSet.delete("builtin.default@1.0.0");
       this.value = {
         format: 1,
         delivery: saved.delivery,
         themes: {
-          configs: saved.themes.configs,
-          active: saved.themes.active,
+          configs,
+          active,
+          enabled: [...enabledSet],
         },
       };
     }

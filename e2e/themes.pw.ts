@@ -30,13 +30,13 @@ test("theme installation, drafts, preview, full replacement, upload, isolation a
   await page.getByRole("button", { name: "Install", exact: true }).click();
   await expect(page.getByText("example.theme", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Configure", exact: true }).last().click();
-  await page.getByLabel("heading", { exact: true }).fill("Published");
-  await page
-    .getByRole("button", { name: "Apply to site", exact: true })
-    .click();
-  await expect(page.getByText("Theme applied", { exact: true })).toBeVisible();
   await page.getByLabel("heading", { exact: true }).fill("Candidate");
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Save configuration", exact: true })
+    .click();
+  await expect(
+    page.getByText("Configuration saved", { exact: true }),
+  ).toBeVisible();
   const previewPromise = context.waitForEvent("page");
   await page.getByRole("button", { name: "Preview home", exact: true }).click();
   const preview = await previewPromise;
@@ -44,6 +44,38 @@ test("theme installation, drafts, preview, full replacement, upload, isolation a
     preview.getByRole("heading", { name: "Candidate home" }),
   ).toBeVisible();
   await preview.close();
+  await page.getByLabel("Enable theme", { exact: true }).check();
+  await page
+    .getByRole("button", { name: "Save configuration", exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByRole("link", { name: "/?theme=example.theme@1.0.0", exact: true }),
+  ).toBeVisible();
+  // Default site `/` still uses built-in default while enabled theme works via ?theme=
+  await page.goto(service.url + "/");
+  await expect(
+    page.getByRole("button", { name: "Choose files", exact: true }),
+  ).toBeVisible();
+  await page.goto(service.url + "/?theme=example.theme@1.0.0");
+  await expect(
+    page.getByRole("heading", { name: "Candidate home" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Theme login" }).click();
+  await expect(page).toHaveURL(/\/login\?.*theme=example\.theme(%40|@)1\.0\.0/);
+  await expect(
+    page.getByRole("heading", { name: "Candidate login" }),
+  ).toBeVisible();
+  await page.goto(service.url + "/app/themes");
+  await page.getByRole("button", { name: "Configure", exact: true }).last().click();
+  await page.getByLabel("heading", { exact: true }).fill("Published");
+  await page
+    .getByRole("button", { name: "Set as default", exact: true })
+    .click();
+  await expect(
+    page.getByText("Default theme updated", { exact: true }),
+  ).toBeVisible();
   await page.goto(service.url + "/");
   await expect(
     page.getByRole("heading", { name: "Published home" }),
@@ -256,7 +288,7 @@ test("localized arrays have one structure and persist edits without language fal
   await page
     .getByRole("button", { name: "Edit translations · title", exact: true })
     .click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog", { name: /^Edit translations/ });
   await expect(dialog.getByLabel("简体中文", { exact: true })).toHaveValue("");
   await dialog.getByLabel("简体中文", { exact: true }).fill("中文");
   await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
@@ -272,8 +304,12 @@ test("localized arrays have one structure and persist edits without language fal
   await dialog.getByLabel("简体中文", { exact: true }).fill("第二项");
   await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
   await page.getByRole("button", { name: "Move item up", exact: true }).click();
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
-  await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Save configuration", exact: true })
+    .click();
+  await expect(
+    page.getByText("Configuration saved", { exact: true }),
+  ).toBeVisible();
   const themes = await (
     await page.request.get(service.url + "/api/themes")
   ).json();

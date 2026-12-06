@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { ref, shallowRef, onMounted, computed } from "vue";
-import { api, ApiError, errorText, notify } from "../lib/api";
+import { api, ApiError, copy, errorText, notify } from "../lib/api";
 import PackageUploadStatus from "../components/PackageUploadStatus.vue";
 import { usePackageUpload } from "../lib/package-upload";
 import { t, locale } from "../lib/i18n";
-import { Plus, Upload } from "lucide-vue-next";
+import { Copy, ExternalLink, Plus, Upload } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet";
 import ActionMenu from "@/components/ActionMenu.vue";
 import ActionMenuItem from "@/components/ActionMenuItem.vue";
 import { languages } from "../../../shared/locales";
@@ -28,6 +34,8 @@ const packageInput = ref<HTMLInputElement>();
 const themes = shallowRef<InstalledTheme[]>([]),
   failedPreviews = ref<Record<string, boolean>>({}),
   selected = shallowRef<InstalledTheme | null>(null),
+  open = ref(false),
+  draftEnabled = ref(false),
   config = shallowRef<Config>({});
 const inspected = shallowRef<PackageInspection<ThemeManifest> | null>(null),
   confirmed = ref(false),
@@ -56,6 +64,19 @@ function themeKey(theme: InstalledTheme) {
   return `${theme.manifest.id}@${theme.manifest.version}`;
 }
 
+function themePath(theme: InstalledTheme, page: "home" | "login" = "home") {
+  const base = page === "home" ? "/" : "/login";
+  const param =
+    theme.source === "builtin"
+      ? "default"
+      : themeKey(theme).replaceAll("+", "%2B");
+  return `${base}?theme=${param}`;
+}
+
+function copyThemeUrl(theme: InstalledTheme, page: "home" | "login" = "home") {
+  return copy(new URL(themePath(theme, page), location.origin).href);
+}
+
 async function load() {
   failedPreviews.value = {};
   themes.value = await api<InstalledTheme[]>("/api/themes");
@@ -78,13 +99,32 @@ async function run(fn: () => Promise<unknown>) {
   }
 }
 
-function edit(theme: InstalledTheme) {
+function applyDraft(theme: InstalledTheme) {
   editSession.value++;
   selected.value = theme;
   config.value = structuredClone(theme.config);
+  draftEnabled.value = theme.enabled;
+}
+
+function syncSelected(manifest: Pick<ThemeManifest, "id" | "version">) {
+  if (
+    selected.value?.manifest.id === manifest.id &&
+    selected.value?.manifest.version === manifest.version
+  ) {
+    const updated = themes.value.find(
+      (v) => v.manifest.id === manifest.id && v.manifest.version === manifest.version,
+    );
+    if (updated) applyDraft(updated);
+  }
+}
+
+function edit(theme: InstalledTheme) {
+  error.value = "";
+  applyDraft(theme);
   if (languages.some((l) => l.tag === locale.value)) {
     editingLocale.value = locale.value;
   }
+  open.value = true;
 }
 
 const versionPath = (m: Pick<ThemeManifest, "id" | "version">) =>
@@ -116,13 +156,55 @@ async function cancelInspect() {
 }
 
 async function save() {
-  if (!selected.value) return;
-  await api(versionPath(selected.value.manifest) + "/config", {
-    method: "PUT",
-    body: JSON.stringify({ config: config.value }),
-  });
+  const current = selected.value;
+  if (!current) return;
+  if (hasConfigFields.value) {
+    await api(versionPath(current.manifest) + "/config", {
+      method: "PUT",
+      body: JSON.stringify({ config: config.value }),
+    });
+  }
+  if (draftEnabled.value !== current.enabled) {
+    await api(versionPath(current.manifest) + "/enabled", {
+      method: "PUT",
+      body: JSON.stringify({ enabled: draftEnabled.value }),
+    });
+  }
   await load();
+  syncSelected(current.manifest);
   notify({ key: "themes.saved" });
+}
+
+function toggleEnabled(theme: InstalledTheme, enabled: boolean) {
+  return run(async () => {
+    await api(versionPath(theme.manifest) + "/enabled", {
+      method: "PUT",
+      body: JSON.stringify({ enabled }),
+    });
+    await load();
+    syncSelected(theme.manifest);
+  });
+}
+
+function makeDefault(theme: InstalledTheme, fromDrawer = false) {
+  return run(async () => {
+    if (fromDrawer && hasConfigFields.value) {
+      await api(versionPath(theme.manifest) + "/config", {
+        method: "PUT",
+        body: JSON.stringify({ config: config.value }),
+      });
+    }
+    await api("/api/theme", {
+      method: "PUT",
+      body: JSON.stringify({
+        id: theme.manifest.id,
+        version: theme.manifest.version,
+      }),
+    });
+    await load();
+    syncSelected(theme.manifest);
+    notify({ key: "themes.applied" });
+  });
 }
 
 function preview(page: string) {
@@ -164,7 +246,7 @@ onMounted(() => run(load));
       />
     </header>
     <div class="space-y-6">
-      <p v-if="error" role="alert" class="error-box">{{ error }}</p>
+      <p v-if="error && !open" role="alert" class="error-box">{{ error }}</p>
       <p class="subtle">{{ t("themes.packageHint") }}</p>
       <PackageUploadStatus v-if="packageUpload" :state="packageUpload" />
       <div v-if="inspected" class="panel space-y-4 p-4">
@@ -277,6 +359,11 @@ onMounted(() => run(load));
               <span
                 v-if="theme.active"
                 class="text-xs font-normal text-primary"
+                >{{ t("themes.default") }}</span
+              >
+              <span
+                v-else-if="theme.enabled"
+                class="text-xs font-normal text-primary/80"
                 >{{ t("themes.active") }}</span
               >
             </h2>
@@ -293,6 +380,37 @@ onMounted(() => run(load));
               >
             </p>
           </div>
+          <div
+            v-if="theme.enabled"
+            class="flex items-center gap-1 rounded-md bg-muted/50 px-2.5 py-1 text-xs text-muted-foreground"
+          >
+            <a
+              :href="themePath(theme)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="min-w-0 flex-1 truncate font-mono hover:text-foreground hover:underline"
+              >{{ themePath(theme) }}</a
+            >
+            <button
+              type="button"
+              class="shrink-0 rounded p-1 hover:bg-background hover:text-foreground"
+              :aria-label="t('themes.copyLink')"
+              :title="t('themes.copyLink')"
+              @click="copyThemeUrl(theme)"
+            >
+              <Copy class="size-3.5" />
+            </button>
+            <a
+              :href="themePath(theme)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="shrink-0 rounded p-1 hover:bg-background hover:text-foreground"
+              :aria-label="t('themes.openLink')"
+              :title="t('themes.openLink')"
+            >
+              <ExternalLink class="size-3.5" />
+            </a>
+          </div>
           <p v-if="!theme.compatible" class="error-box">
             {{ t("themes.incompatible") }}
           </p>
@@ -305,8 +423,16 @@ onMounted(() => run(load));
             >
               {{ t("themes.configure") }}
             </Button>
+            <Button
+              v-if="!theme.enabled && theme.compatible"
+              size="sm"
+              variant="outline"
+              :disabled="busy"
+              @click="toggleEnabled(theme, true)"
+            >
+              {{ t("themes.enable") }}
+            </Button>
             <ActionMenu
-              v-if="theme.source === 'external'"
               :label="
                 t('ui.moreActions', {
                   name:
@@ -317,9 +443,30 @@ onMounted(() => run(load));
               "
             >
               <ActionMenuItem
+                v-if="!theme.active && theme.compatible"
+                :disabled="busy"
+                @select="makeDefault(theme)"
+              >
+                {{ t("themes.setDefault") }}
+              </ActionMenuItem>
+              <ActionMenuItem
+                v-if="theme.enabled"
+                @select="copyThemeUrl(theme, 'login')"
+              >
+                {{ t("themes.copyLoginLink") }}
+              </ActionMenuItem>
+              <ActionMenuItem
+                v-if="theme.source === 'external' && theme.enabled"
+                :disabled="busy || theme.active"
+                @select="toggleEnabled(theme, false)"
+              >
+                {{ t("themes.disable") }}
+              </ActionMenuItem>
+              <ActionMenuItem
+                v-if="theme.source === 'external'"
                 destructive
+                :separator="theme.enabled || (!theme.active && theme.compatible)"
                 :disabled="busy || !theme.canUninstall"
-                :description="theme.active ? t('themes.active') : undefined"
                 @select="
                   run(async () => {
                     await api(versionPath(theme.manifest), {
@@ -328,8 +475,10 @@ onMounted(() => run(load));
                     if (
                       selected?.manifest.id === theme.manifest.id &&
                       selected?.manifest.version === theme.manifest.version
-                    )
+                    ) {
+                      open = false;
                       selected = null;
+                    }
                     await load();
                   })
                 "
@@ -340,84 +489,137 @@ onMounted(() => run(load));
           </div>
         </div>
       </div>
-      <fieldset
-        v-if="selected"
-        :disabled="busy"
-        class="panel max-w-2xl space-y-5 p-6"
-      >
-        <div class="space-y-2">
-          <h2 class="section-heading">
-            {{ themeMeta(selected.manifest).name }} ·
-            {{ selected.manifest.version }}
-          </h2>
-          <p v-if="hasConfigFields" class="subtle">
-            {{ t("themes.draftHelp") }}
-          </p>
-        </div>
-        <label v-if="hasLocalizedFields" class="field">
-          {{ t("themes.language") }}
-          <select v-model="editingLocale" class="native-select">
-            <option
-              v-for="lang in languages"
-              :key="lang.tag"
-              :value="lang.tag"
-            >
-              {{ lang.name }}
-            </option>
-          </select>
-        </label>
-        <section v-if="hasConfigFields" class="space-y-4">
-          <ThemeField
-            :key="editSession"
-            :field="selected.manifest.configSchema"
-            :localization="selected.manifest"
-            :value="config"
-            :editing-locale="editingLocale"
-            @change="config = ($event as Config) ?? {}"
-          />
-        </section>
-        <p v-else class="subtle">
-          {{ t("themes.noConfig") }}
-        </p>
-        <div class="form-actions">
-          <Button
-            v-if="hasConfigFields"
-            variant="outline"
-            :disabled="busy"
-            @click="run(save)"
-          >
-            {{ t("themes.saveDraft") }}</Button
-          ><Button variant="outline" :disabled="busy" @click="preview('home')">
-            {{ t("themes.previewHome") }}</Button
-          ><Button variant="outline" :disabled="busy" @click="preview('login')">
-            {{ t("themes.previewLogin") }}</Button
-          ><Button
-            :disabled="busy"
-            @click="
-              run(async () => {
-                if (hasConfigFields) await save();
-                await api('/api/theme', {
-                  method: 'PUT',
-                  body: JSON.stringify({
-                    id: selected!.manifest.id,
-                    version: selected!.manifest.version,
-                  }),
-                });
-                await load();
-                const updated = themes.find(
-                  (v) =>
-                    v.manifest.id === selected!.manifest.id &&
-                    v.manifest.version === selected!.manifest.version,
-                );
-                if (updated) edit(updated);
-                notify({ key: 'themes.applied' });
-              })
-            "
-          >
-            {{ t("themes.apply") }}
-          </Button>
-        </div>
-      </fieldset>
     </div>
+    <Sheet
+      :open="open"
+      @update:open="
+        (value) => {
+          open = value;
+          if (!value) error = '';
+        }
+      "
+    >
+      <SheetContent
+        :busy="busy"
+        class="flex w-full flex-col overflow-hidden p-0 sm:max-w-2xl"
+      >
+        <div class="shrink-0 px-6 pt-6 pr-12">
+          <SheetTitle>{{
+            selected
+              ? `${themeMeta(selected.manifest).name} · ${selected.manifest.version}`
+              : t("themes.title")
+          }}</SheetTitle>
+          <SheetDescription class="sr-only">{{
+            t("themes.configure")
+          }}</SheetDescription>
+        </div>
+        <div v-if="selected" class="flex min-h-0 flex-1 flex-col">
+          <div class="editor-body">
+            <fieldset :disabled="busy" class="min-w-0 space-y-5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="inline-flex items-center gap-2 text-sm">
+                  <input
+                    v-model="draftEnabled"
+                    type="checkbox"
+                    :disabled="
+                      busy || selected.source === 'builtin' || selected.active
+                    "
+                  />
+                  {{ t("themes.enableAccess") }}
+                </label>
+                <div
+                  v-if="selected.enabled"
+                  class="flex min-w-0 items-center gap-1 rounded-md bg-muted/50 px-2.5 py-1 text-xs text-muted-foreground"
+                >
+                  <a
+                    :href="themePath(selected)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="truncate font-mono hover:text-foreground hover:underline"
+                    >{{ themePath(selected) }}</a
+                  >
+                  <button
+                    type="button"
+                    class="shrink-0 rounded p-1 hover:bg-background hover:text-foreground"
+                    :aria-label="t('themes.copyLink')"
+                    :title="t('themes.copyLink')"
+                    @click="copyThemeUrl(selected)"
+                  >
+                    <Copy class="size-3.5" />
+                  </button>
+                  <a
+                    :href="themePath(selected)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="shrink-0 rounded p-1 hover:bg-background hover:text-foreground"
+                    :aria-label="t('themes.openLink')"
+                    :title="t('themes.openLink')"
+                  >
+                    <ExternalLink class="size-3.5" />
+                  </a>
+                </div>
+              </div>
+              <label v-if="hasLocalizedFields" class="field">
+                {{ t("themes.language") }}
+                <select v-model="editingLocale" class="native-select">
+                  <option
+                    v-for="lang in languages"
+                    :key="lang.tag"
+                    :value="lang.tag"
+                  >
+                    {{ lang.name }}
+                  </option>
+                </select>
+              </label>
+              <section v-if="hasConfigFields" class="space-y-4">
+                <ThemeField
+                  :key="editSession"
+                  :field="selected.manifest.configSchema"
+                  :localization="selected.manifest"
+                  :value="config"
+                  :editing-locale="editingLocale"
+                  @change="config = ($event as Config) ?? {}"
+                />
+              </section>
+              <p v-else class="subtle">
+                {{ t("themes.noConfig") }}
+              </p>
+            </fieldset>
+            <p v-if="error" role="alert" class="error-box">{{ error }}</p>
+          </div>
+          <div class="editor-footer">
+            <Button
+              type="button"
+              variant="outline"
+              :disabled="busy"
+              @click="preview('home')"
+            >
+              {{ t("themes.previewHome") }}</Button
+            ><Button
+              type="button"
+              variant="outline"
+              :disabled="busy"
+              @click="preview('login')"
+            >
+              {{ t("themes.previewLogin") }}</Button
+            ><Button
+              v-if="hasConfigFields || selected.source === 'external'"
+              type="button"
+              variant="outline"
+              :disabled="busy"
+              @click="run(save)"
+            >
+              {{ t("themes.saveConfig") }}</Button
+            ><Button
+              type="button"
+              :disabled="busy || selected.active"
+              @click="makeDefault(selected, true)"
+            >
+              {{ t("themes.setDefault") }}
+            </Button>
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
   </div>
 </template>

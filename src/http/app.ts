@@ -114,8 +114,12 @@ export function handler(app: Application) {
           themeAsset[2]!,
           decodeURIComponent(themeAsset[3]!),
         );
-      if (path === "/api/theme" && method === "GET")
-        return json(app.themes.active());
+      if (path === "/api/theme" && method === "GET") {
+        const requested = url.searchParams.get("theme")?.trim();
+        return json(
+          requested ? app.themes.resolve(requested) : app.themes.active(),
+        );
+      }
       if (!app.webConflict && isWebRequest(path))
         return await webPage(req, app.config.webRoot);
       if (

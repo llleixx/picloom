@@ -28,7 +28,7 @@ features:
     link: /guide/recipes
     linkText: View recipes
   - title: Custom Themes
-    details: Customize public upload and sign-in pages with themes, multilingual site copy, and draft previews before publishing.
+    details: Customize public upload and sign-in pages with multiple enabled themes, multilingual copy, and live previews.
     link: /guide/themes
     linkText: Customize themes
   - title: Upload Tools & API

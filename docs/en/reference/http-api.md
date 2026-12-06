@@ -349,18 +349,19 @@ Except for public read-only endpoints and `GET /api/plugins` (admin-readable), a
 
 ### Theme Packages
 
-`GET /api/theme` (returns the active theme, default `builtin.default@1.0.0`) and static assets under `/assets/themes/:id/:version/...` are public; all other theme endpoints require an Owner session:
+`GET /api/theme` (returns the site default theme, default `builtin.default@1.0.0`; with `?theme=<id>@<version>` returns that enabled theme) and static assets under `/assets/themes/:id/:version/...` are public; all other theme endpoints require an Owner session:
 
 | Method & path | Description |
 | --- | --- |
-| `GET /api/themes` | Lists all installed theme versions, compatibility status, active flag, and candidate draft configs |
+| `GET /api/themes` | Lists all installed theme versions, compatibility status, enabled and default flags, and saved configs |
 | `POST /api/themes/inspect` | `multipart/form-data` (`file` is a ZIP); stages for 15 minutes, returning `{ ticket, manifest, fileCount, expandedBytes }` |
 | `POST /api/themes/install` | JSON `{ "ticket": "…", "confirmTrusted": true }`; `201` returns the installed theme info |
 | `DELETE /api/themes/staged/:ticket` | Discards a staged theme package; returns `{ "ok": true }` |
-| `PUT /api/themes/:id/versions/:version/config` | JSON `{ "config": { ... } }`; validates and saves the candidate draft config for that version |
-| `GET /api/themes/:id/versions/:version/preview` | Reads the candidate config and preview entry info for that version |
-| `PUT /api/theme` | JSON `{ "id": "…", "version": "…" }` activates that version with its saved config; `{ "id": null }` restores the built-in default theme |
-| `DELETE /api/themes/:id/versions/:version` | Uninstalls an inactive external theme version |
+| `PUT /api/themes/:id/versions/:version/config` | JSON `{ "config": { ... } }`; validates and saves the config for that version |
+| `PUT /api/themes/:id/versions/:version/enabled` | JSON `{ "enabled": true \| false }`; toggles public URL access for that version |
+| `GET /api/themes/:id/versions/:version/preview` | Reads the saved config and preview entry info for that version |
+| `PUT /api/theme` | JSON `{ "id": "…", "version": "…" }` sets that version as the default theme and enables it; `{ "id": null }` restores the built-in default theme |
+| `DELETE /api/themes/:id/versions/:version` | Uninstalls a disabled external theme version |
 
 ## Error Responses
 

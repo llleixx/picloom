@@ -22,9 +22,12 @@ const root = document.getElementById("app")!;
 let generation = 0;
 let dispose: (() => void) | undefined;
 const initialQuery = new URLSearchParams(location.search);
-let forceDefault = initialQuery.get("theme") === "default";
 const previewId = initialQuery.get("previewId"),
   previewVersion = initialQuery.get("previewVersion");
+
+function currentThemeQuery() {
+  return new URLSearchParams(location.search).get("theme")?.trim() || "";
+}
 
 function navigate(path: string) {
   const url = new URL(path, location.origin);
@@ -33,7 +36,10 @@ function navigate(path: string) {
     location.assign(url.href);
     return;
   }
-  if (forceDefault) url.searchParams.set("theme", "default");
+  const activeQueryTheme = currentThemeQuery();
+  if (activeQueryTheme && !url.searchParams.has("theme")) {
+    url.searchParams.set("theme", activeQueryTheme);
+  }
   if (previewId && previewVersion) {
     url.searchParams.set("previewId", previewId);
     url.searchParams.set("previewVersion", previewVersion);
@@ -76,8 +82,8 @@ async function render() {
   root.replaceChildren();
   const page: Page = location.pathname === "/login" ? "login" : "home";
   runtime.setPage(page);
-  forceDefault ||=
-    new URLSearchParams(location.search).get("theme") === "default";
+  const requestedTheme = currentThemeQuery();
+  const forceDefault = requestedTheme === "default";
   let view: ThemeView = builtinDefaultView;
   let warning = "";
   if (!forceDefault) {
@@ -85,7 +91,9 @@ async function render() {
       view = await api<ThemeView>(
         previewId && previewVersion
           ? `/api/themes/${encodeURIComponent(previewId)}/versions/${encodeURIComponent(previewVersion)}/preview`
-          : "/api/theme",
+          : requestedTheme
+            ? `/api/theme?theme=${encodeURIComponent(requestedTheme)}`
+            : "/api/theme",
         {},
         false,
       );

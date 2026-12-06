@@ -123,6 +123,7 @@ export interface InstalledTheme extends ThemeView {
   status: "loaded" | "failed";
   error: string | null;
   compatible: boolean;
+  enabled: boolean;
   active: boolean;
   canUninstall: boolean;
 }

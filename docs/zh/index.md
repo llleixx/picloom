@@ -28,7 +28,7 @@ features:
     link: /zh/guide/recipes
     linkText: 查看常见场景
   - title: 首页与登录页主题
-    details: 安装与切换公开页面主题，配置多语言站点文案，先保存草稿预览再应用到线上。
+    details: 安装与切换公开页面主题，支持多套主题并行启用访问、多语言文案与上线前预览。
     link: /zh/guide/themes
     linkText: 使用主题
   - title: 外部工具与 API

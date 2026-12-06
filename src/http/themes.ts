@@ -64,7 +64,7 @@ export async function themeRequest(
     return json({ ok: true });
   }
   const route = path.match(
-    /^\/api\/themes\/([^/]+)\/versions\/([^/]+)(?:\/(config|preview))?$/,
+    /^\/api\/themes\/([^/]+)\/versions\/([^/]+)(?:\/(config|preview|enabled))?$/,
   );
   if (route) {
     const id = decodeURIComponent(route[1]!);
@@ -73,6 +73,13 @@ export async function themeRequest(
     if (action === "config" && method === "PUT") {
       const b = await body();
       return json(await themes.configure(id, version, b.config));
+    }
+    if (action === "enabled" && method === "PUT") {
+      const b = await body();
+      if (typeof b.enabled !== "boolean") {
+        throw new AppError("INVALID_INPUT", "Expected enabled");
+      }
+      return json(await themes.setEnabled(id, version, b.enabled));
     }
     if (action === "preview" && method === "GET") {
       return json(themes.preview(id, version));
