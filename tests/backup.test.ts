@@ -244,7 +244,7 @@ test("backup restores images, external local roots, settings and encrypted crede
       version: "1.0.0",
     });
     await source.runtime.app.themes.configure("example.theme", "1.0.0", {
-      heading: "Unpublished",
+      heading: "Configured",
     });
     const backup = await source.request("/api/system/backups", "POST");
     expect(backup.status).toBe(201);
@@ -266,11 +266,11 @@ test("backup restores images, external local roots, settings and encrypted crede
       { "x-confirm-restore": "restore" },
     );
     expect(restore.status).toBe(200);
-    expect(target.runtime.app.themes.active()!.config.heading).toBe("Original");
+    expect(target.runtime.app.themes.active()!.config.heading).toBe("Configured");
     expect(
       target.runtime.app.themes.preview("example.theme", "1.0.0").config
         .heading,
-    ).toBe("Unpublished");
+    ).toBe("Configured");
     expect(
       await Bun.file(
         join(target.root, "themes/example.theme@1.0.0/entry.js"),
