@@ -20,7 +20,7 @@
       },
       "devDependencies": {
         "@picloom/plugin-tools": "0.2.1",
-        "@picloom/theme-sdk": "0.3.0",
+        "@picloom/theme-sdk": "0.3.1",
         "@playwright/test": "1.65.2",
         "@tailwindcss/vite": "4.3.5",
         "@tanstack/vue-query": "5.108.4",
@@ -179,7 +179,7 @@
 
     "@picloom/plugin-tools": ["@picloom/plugin-tools@0.2.1", "", { "bin": { "picloom-plugin": "dist/cli.js" } }, "sha512-7TOuFZqXKZbYweC9yTiOCywijKek8mg3vwemvidAbQuAS3ySnRU/zcTe6O3GDlZC6WcRDG3tfdFsdcsIirl9ig=="],
 
-    "@picloom/theme-sdk": ["@picloom/theme-sdk@0.3.0", "", { "peerDependencies": { "vue": "^3.5.0" }, "optionalPeers": ["vue"] }, "sha512-v36hqQEv2T4EeVZ66TBaxioZogqfHDCL79c74ImMdcVELLYG1I8NDytAVSXcDNGw8lPwb+nB7rT20DcgmqBNTw=="],
+    "@picloom/theme-sdk": ["@picloom/theme-sdk@0.3.1", "", { "peerDependencies": { "vue": "^3.5.0" }, "optionalPeers": ["vue"] }, "sha512-UlQoHrn66FH9i61CiJCMoex0Y/BD6FYb8aHmp+ePAPwk5xLBSzcZeZKmTekiCsHmm1FCLe+GiyLjF+zn4HjPqw=="],
 
     "@playwright/test": ["@playwright/test@1.65.2", "", { "dependencies": { "playwright": "1.65.2" }, "bin": { "playwright": "cli.js" } }, "sha512-YCNiTHPXCL7V3SOXfjAW27WcmwhqtInvsSbz8by1nRKZ7n6/GGgZfXtEx2ALLs+yUpiMptPFCT9V4HskTVw8Tg=="],
 

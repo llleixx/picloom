@@ -10,7 +10,7 @@ Picloom 主题用来替换公开的**首页**和**登录页**（管理后台始�
 ## 1. 创建项目并启动预览
 
 ```sh
-bun create @picloom/theme@0.2.0 ./my-theme
+bun create @picloom/theme@0.2.1 ./my-theme
 cd my-theme
 bun install
 bun run dev

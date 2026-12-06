@@ -10,7 +10,7 @@ Picloom themes replace the public **home page** and **login page** (the admin da
 ## 1. Create a Project and Start Preview
 
 ```sh
-bun create @picloom/theme@0.2.0 ./my-theme
+bun create @picloom/theme@0.2.1 ./my-theme
 cd my-theme
 bun install
 bun run dev

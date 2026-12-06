@@ -4,7 +4,7 @@ Themes replace the public homepage and login page, while the admin workspace kee
 
 ## Install and Configure
 
-1. Prepare a theme ZIP package (such as [Horizon](https://github.com/llleixx/picloom-extensions/blob/main/themes/horizon/README.md)), sign in as `Owner`, go to **Configuration → Themes**, click **Upload theme package** in the top-right corner, review the package details and trust confirmation, and click **Install**.
+1. Prepare a theme ZIP package (such as [Horizon](https://github.com/llleixx/picloom-extensions/blob/main/themes/horizon/README.md), [Studio](https://github.com/llleixx/picloom-extensions/blob/main/themes/studio/README.md), or [Terminal](https://github.com/llleixx/picloom-extensions/blob/main/themes/terminal/README.md)), sign in as `Owner`, go to **Configuration → Themes**, click **Upload theme package** in the top-right corner, review the package details and trust confirmation, and click **Install**.
 2. Click **Configure** on the theme card to open the side drawer, edit the theme fields, and click **Save configuration**.
 3. Before enabling public access, click **Preview home** or **Preview login** to check the saved configuration.
 4. Enable the theme (via **Enable theme** in the drawer or **Enable** on the card) to allow public access at `/?theme=<id>@<version>` and `/login?theme=<id>@<version>`; click **Set as default** to make it the site default for `/` and `/login` (automatically enabling it).

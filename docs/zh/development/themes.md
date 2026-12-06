@@ -122,6 +122,7 @@ formatBytes(bytes: number): string;
 
 ### 登录与链接复制
 - `ctx.login(username: string, password: string): Promise<void>`：提交登录请求。**登录成功后宿主会自动刷新会话并跳转到返回目标页**（`?return=...` 或管理后台），主题无需手动调用 `ctx.navigate`；登录失败不会抛异常，错误信息直接更新到 `state.login.error`。
+- `ctx.logout(): Promise<void>`：在当前页面退出登录，清空 `state.user` 与 `state.organization` 并重新拉取当前可用的上传方案；失败不会抛异常，网络或服务端错误会写入 `state.notice`。
 - `ctx.links.format(url: string): string`：按当前 `state.copy.format` 格式化链接（Vue 中直接用 `useTheme` 返回的 `formatLink(url)`）
 - `ctx.links.copy(url: string): Promise<void>` / `ctx.links.copyAll(): Promise<void>`：按当前格式复制单条或全部已成功链接到剪贴板，**成功或剪贴板不可用均由宿主自动写入 `state.notice`（不抛异常）**，主题直接渲染 `state.notice` 即可，无需重复弹提示
 - `ctx.links.setPreferences(format: string, auto: boolean): void`：设置链接格式（区分大小写：`"URL" | "Markdown" | "HTML" | "BBCode"`，也可直接遍历 `state.copy.formats`）与上传成功后自动复制开关

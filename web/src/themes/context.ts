@@ -437,6 +437,23 @@ export function createThemeRuntime(navigate: (path: string) => void, preview: bo
           state.login.busy = false;
         }
       },
+      async logout() {
+        if (state.login.busy || !session.value) return;
+        state.login.busy = true;
+        state.login.error = "";
+        try {
+          await api("/api/auth/logout", { method: "POST" }, false);
+        } catch (e) {
+          if (!(e instanceof ApiError && e.status === 401)) {
+            notify(errorValue(e));
+            return;
+          }
+        } finally {
+          state.login.busy = false;
+        }
+        clearSession();
+        await refresh();
+      },
     };
     return {
       ctx,

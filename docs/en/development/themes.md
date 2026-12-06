@@ -122,6 +122,7 @@ formatBytes(bytes: number): string;
 
 ### Login and Link Copying
 - `ctx.login(username: string, password: string): Promise<void>`: Submits credentials. **On success, the host refreshes the session and redirects to the return target** (`?return=...` or the dashboard), so the theme should not call `ctx.navigate` manually. Failures never reject; errors are written to `state.login.error`.
+- `ctx.logout(): Promise<void>`: Signs out the current session in place, clears `state.user` and `state.organization`, and refreshes available upload profiles. Failures never reject; network or server errors are written to `state.notice`.
 - `ctx.links.format(url: string): string`: Formats a URL using `state.copy.format` (in Vue, use `formatLink(url)` from `useTheme`)
 - `ctx.links.copy(url: string): Promise<void>` / `ctx.links.copyAll(): Promise<void>`: Copies one or all succeeded links to the clipboard in the active format. **Both success and clipboard errors are written to `state.notice` by the host (never rejects)**—render `state.notice` rather than showing duplicate notifications.
 - `ctx.links.setPreferences(format: string, auto: boolean): void`: Sets the link format (case-sensitive: `"URL" | "Markdown" | "HTML" | "BBCode"`, or iterate `state.copy.formats`) and auto-copy-on-upload toggle
