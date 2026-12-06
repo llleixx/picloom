@@ -10,6 +10,12 @@ A self-hosted image hosting service, woven your way with plugins.
 
 [Documentation](https://llleixx.github.io/picloom/) · [Quick start](https://llleixx.github.io/picloom/guide/quick-start.html) · [MIT License](LICENSE)
 
+| ![Default](docs/public/screenshots/theme-default.webp) | ![Horizon](docs/public/screenshots/theme-horizon.webp) |
+| :---: | :---: |
+| **Default** — Built-in upload page | **[Horizon](https://github.com/llleixx/picloom-extensions/tree/main/themes/horizon)** — Scenic backdrop slideshow |
+| ![Studio](docs/public/screenshots/theme-studio.webp) | ![Terminal](docs/public/screenshots/theme-terminal.webp) |
+| **[Studio](https://github.com/llleixx/picloom-extensions/tree/main/themes/studio)** — Multi-layer image workbench | **[Terminal](https://github.com/llleixx/picloom-extensions/tree/main/themes/terminal)** — Slash-command upload shell |
+
 ## Features
 
 - **Self-hosted deployment.** Deploy with Docker and choose SQLite or PostgreSQL as your database.
