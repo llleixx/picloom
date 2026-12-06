@@ -37,3 +37,5 @@ Maintained in the separate [picloom-extensions](https://github.com/llleixx/piclo
 | [Tencent Cloud Moderation](https://github.com/llleixx/picloom-extensions/blob/main/plugins/tencent-moderation/README.md) | `picloom.tencent-moderation` | Moderate images using Tencent Cloud |
 | [Local NSFW Moderation](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation/README.md) | `picloom.nsfw-moderation` | Fast offline NSFW moderation on your host |
 | [Local NSFW Moderation Pro](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation-pro/README.md) | `picloom.nsfw-moderation-pro` | Graded offline NSFW moderation across risk levels |
+| [AI Vision Tagger](https://github.com/llleixx/picloom-extensions/blob/main/plugins/ai-vision-tagger/README.md) | `picloom.ai-vision-tagger` | Suggest tags and an optional collection using a vision model |
+| [Privacy Guard](https://github.com/llleixx/picloom-extensions/blob/main/plugins/privacy-guard/README.md) | `picloom.privacy-guard` | Strip EXIF or reject uploads with GPS metadata or disallowed QR codes |

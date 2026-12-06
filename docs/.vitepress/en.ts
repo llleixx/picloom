@@ -158,6 +158,14 @@ const reference = [
             link: "https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation-pro/README.md",
           },
           {
+            text: "AI Vision Tagger",
+            link: "https://github.com/llleixx/picloom-extensions/blob/main/plugins/ai-vision-tagger/README.md",
+          },
+          {
+            text: "Privacy Guard",
+            link: "https://github.com/llleixx/picloom-extensions/blob/main/plugins/privacy-guard/README.md",
+          },
+          {
             text: "Telegram Notification",
             link: "/reference/plugins/telegram-notification",
           },

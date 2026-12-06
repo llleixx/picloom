@@ -37,3 +37,5 @@
 | [腾讯云图片审核](https://github.com/llleixx/picloom-extensions/blob/main/plugins/tencent-moderation/README.zh-CN.md) | `picloom.tencent-moderation` | 调用腾讯云审核图片 |
 | [本地 NSFW 审核](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation/README.zh-CN.md) | `picloom.nsfw-moderation` | 使用轻量模型在本机离线审核 NSFW 内容 |
 | [本地 NSFW 审核（增强版）](https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation-pro/README.zh-CN.md) | `picloom.nsfw-moderation-pro` | 使用分级模型在本机离线按尺度审核 NSFW 内容 |
+| [AI 视觉标签](https://github.com/llleixx/picloom-extensions/blob/main/plugins/ai-vision-tagger/README.zh-CN.md) | `picloom.ai-vision-tagger` | 使用视觉模型为图片自动打标并归入集合 |
+| [隐私守护](https://github.com/llleixx/picloom-extensions/blob/main/plugins/privacy-guard/README.zh-CN.md) | `picloom.privacy-guard` | 移除 EXIF 或拦截含 GPS 与未获准二维码的图片 |

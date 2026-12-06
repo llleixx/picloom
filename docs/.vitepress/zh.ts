@@ -128,6 +128,14 @@ const reference = [
             link: "https://github.com/llleixx/picloom-extensions/blob/main/plugins/nsfw-moderation-pro/README.zh-CN.md",
           },
           {
+            text: "AI 视觉标签",
+            link: "https://github.com/llleixx/picloom-extensions/blob/main/plugins/ai-vision-tagger/README.zh-CN.md",
+          },
+          {
+            text: "隐私守护",
+            link: "https://github.com/llleixx/picloom-extensions/blob/main/plugins/privacy-guard/README.zh-CN.md",
+          },
+          {
             text: "Telegram 通知",
             link: "/zh/reference/plugins/telegram-notification",
           },
