@@ -18,10 +18,14 @@ export async function identify(
       webp: "image/webp",
       svg: "image/svg+xml",
       gif: "image/gif",
-      avif: "image/avif",
       tiff: "image/tiff",
     };
-    const type = m.format && mime[m.format];
+    const type =
+      m.format === "heif"
+        ? m.compression === "av1"
+          ? "image/avif"
+          : undefined
+        : m.format && mime[m.format];
     if (!type) throw new Error("Unsupported format");
     // EXIF orientations 5–8 swap axes; use one frame for animated inputs.
     const swapAxes =

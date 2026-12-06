@@ -75,9 +75,19 @@ test("thumbnail is authenticated, cached across restart and independent of acces
   }
 });
 
-test("SVG and animated WebP become static thumbnails; small images are not enlarged", async () => {
+test("AVIF, SVG and animated WebP upload with identified metadata and become static thumbnails", async () => {
   const f = await fixture();
   try {
+    const avif = await sharp({
+      create: {
+        width: 30,
+        height: 16,
+        channels: 4,
+        background: { r: 20, g: 120, b: 220, alpha: 0.5 },
+      },
+    })
+      .avif()
+      .toBuffer();
     const svg = Buffer.from(
       '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="40" height="40" fill="red"/></svg>',
     );
@@ -94,11 +104,20 @@ test("SVG and animated WebP become static thumbnails; small images are not enlar
     expect((await sharp(animation, { animated: true }).metadata()).pages).toBe(
       2,
     );
-    for (const [input, width, height] of [
-      [svg, 80, 40],
-      [animation, 20, 20],
+    for (const [input, mimeType, ext, width, height] of [
+      [avif, "image/avif", ".avif", 30, 16],
+      [svg, "image/svg+xml", ".svg", 80, 40],
+      [animation, "image/webp", ".webp", 20, 20],
     ] as const) {
-      const file = await (await f.upload(undefined, input)).json();
+      const uploadRes = await f.upload(undefined, input);
+      expect(uploadRes.status).toBe(201);
+      const file = await uploadRes.json();
+      expect(new URL(file.url).pathname.endsWith(ext)).toBe(true);
+      expect(await (await f.request(`/api/files/${file.id}`)).json()).toMatchObject({
+        mimeType,
+        width,
+        height,
+      });
       const response = await f.request(`/api/files/${file.id}/thumbnail`);
       expect(response.status).toBe(200);
       const meta = await sharp(Buffer.from(await response.arrayBuffer()), {
