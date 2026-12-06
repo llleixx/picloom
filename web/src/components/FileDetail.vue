@@ -55,6 +55,7 @@ const detail = useQuery({
     api<FileView>("/api/files/" + encodeURIComponent(props.id), { signal }),
   refetchInterval: (query) =>
     query.state.data?.status === "deleting" ||
+    query.state.data?.status === "deleted" ||
     query.state.data?.status === "preparing"
       ? 1500
       : query.state.data?.backgroundPending
