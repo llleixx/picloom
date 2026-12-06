@@ -104,7 +104,7 @@ function runtime(
         return unsupported("JPEG cannot preserve transparency");
       ctx.signal.throwIfAborted();
       const bytes = await file.readBytes();
-      let image = sharp(Buffer.from(bytes), {
+      let image = sharp(bytes, {
         limitInputPixels: limits.maxPixels,
       }).autoOrient();
       return withAbortSignal(image, ctx.signal, async () => {

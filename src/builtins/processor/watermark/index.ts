@@ -441,7 +441,7 @@ function stage(): StageModule<UploadPlugin & AccessPlugin> & {
           const { limits, writeOutput } = input;
           context.signal.throwIfAborted();
           const bytes = await file.readBytes();
-          const base = sharp(Buffer.from(bytes), {
+          const base = sharp(bytes, {
             limitInputPixels: limits.maxPixels,
           });
           return withAbortSignal(base, context.signal, async () => {
