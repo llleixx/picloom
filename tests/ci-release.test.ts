@@ -113,34 +113,58 @@ describe("release notes generation", () => {
     ).toBe("Upgrade note: restart workers");
   });
 
-  test("groups breaking, feat, and fix commits while omitting non-runtime noise", () => {
+  test("maps conventional commits to Keep a Changelog sections with clickable commit links", () => {
     const raw = [
+      "7777777777777777\x1ffix(ci): adjust release workflow\x1f",
+      "6666666666666666\x1ffix(security): sanitize redirect target\x1f",
+      "5555555555555555\x1fremove(api): drop legacy token header\x1f",
+      "4444444444444444\x1fdeprecate(config): mark old field deprecated\x1f",
       "3333333333333333\x1fdocs: update guide\x1f",
       "2525252525252525\x1fstyle(themes): add placeholder cover\x1f",
       "2222222222222222\x1ffix(storage): retry multipart abort\x1f",
+      "1515151515151515\x1ffeat(upload): support chunk resume\x1f",
       "1111111111111111\x1ffeat(themes)!: add home locale selector\x1fBREAKING CHANGE: theme API 1 required",
       "0000000000000000\x1fchore(release): prepare 1.1.0\x1f",
     ].join("\0");
     const notes = formatReleaseNotes({
       tag: "v1.1.0",
       version: "1.1.0",
-      sha: "abcdef1234567890",
+      sha: "abcdef1234567890abcdef1234567890abcdef12",
       digest: `sha256:${"f".repeat(64)}`,
+      date: "2026-12-06",
       previousTag: "v1.0.0",
       annotation: " Highlights for 1.1.0 ",
       commits: parseGitLog(raw),
     });
+    expect(notes).toContain(
+      "## [1.1.0](https://github.com/llleixx/picloom/compare/v1.0.0...v1.1.0) - 2026-12-06",
+    );
     expect(notes).toContain("Highlights for 1.1.0");
     expect(notes).toContain(
-      "### Breaking Changes\n\n- **themes:** add home locale selector — theme API 1 required (`1111111`)",
+      "### Added\n\n- **upload:** Support chunk resume ([1515151](https://github.com/llleixx/picloom/commit/1515151515151515))",
     );
     expect(notes).toContain(
-      "### Fixes & Improvements\n\n- **storage:** retry multipart abort (`2222222`)\n- **themes:** add placeholder cover (`2525252`)",
+      "### Changed\n\n- **Breaking:** **themes:** Add home locale selector — theme API 1 required ([1111111](https://github.com/llleixx/picloom/commit/1111111111111111))\n- **themes:** Add placeholder cover ([2525252](https://github.com/llleixx/picloom/commit/2525252525252525))",
     );
+    expect(notes).toContain(
+      "### Deprecated\n\n- **config:** Mark old field deprecated ([4444444](https://github.com/llleixx/picloom/commit/4444444444444444))",
+    );
+    expect(notes).toContain(
+      "### Removed\n\n- **api:** Drop legacy token header ([5555555](https://github.com/llleixx/picloom/commit/5555555555555555))",
+    );
+    expect(notes).toContain(
+      "### Fixed\n\n- **storage:** Retry multipart abort ([2222222](https://github.com/llleixx/picloom/commit/2222222222222222))",
+    );
+    expect(notes).toContain(
+      "### Security\n\n- Sanitize redirect target ([6666666](https://github.com/llleixx/picloom/commit/6666666666666666))",
+    );
+    expect(notes).toContain(
+      "- Commit: [abcdef1](https://github.com/llleixx/picloom/commit/abcdef1234567890abcdef1234567890abcdef12)",
+    );
+    expect(notes).not.toContain("adjust release workflow");
     expect(notes).not.toContain("update guide");
     expect(notes).not.toContain("prepare 1.1.0");
     expect(notes).toContain(`llleixx/picloom@sha256:${"f".repeat(64)}`);
-    expect(notes).toContain("compare/v1.0.0...v1.1.0");
   });
 
   test("executes git commands cleanly without null-byte spawn errors", async () => {
@@ -175,7 +199,8 @@ describe("release notes generation", () => {
         repo,
       );
       expect(notes).toContain("Highlight note");
-      expect(notes).toContain("add placeholder cover and align theme cards");
+      expect(notes).toContain("Add placeholder cover and align theme cards");
+      expect(notes).toContain("https://github.com/llleixx/picloom/commit/");
       expect(notes).toContain("compare/v1.0.0...v1.0.1");
     } finally {
       await rm(repo, { recursive: true, force: true });

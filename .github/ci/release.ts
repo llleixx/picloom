@@ -186,18 +186,86 @@ export function parseGitLog(raw: string): CommitRecord[] {
   return commits;
 }
 
+type ChangelogCategory =
+  | "Added"
+  | "Changed"
+  | "Deprecated"
+  | "Removed"
+  | "Fixed"
+  | "Security";
+
+const categoryOrder: ChangelogCategory[] = [
+  "Added",
+  "Changed",
+  "Deprecated",
+  "Removed",
+  "Fixed",
+  "Security",
+];
+
+const internalScopes = new Set([
+  "ci",
+  "test",
+  "tests",
+  "docs",
+  "release",
+  "dev",
+  "lint",
+  "build",
+]);
+
+function capitalizeSummary(text: string): string {
+  const trimmed = text.trim();
+  return /^[a-z](?![A-Z])/.test(trimmed)
+    ? `${trimmed[0]!.toUpperCase()}${trimmed.slice(1)}`
+    : trimmed;
+}
+
+function commitLink(sha: string): string {
+  return `[${sha.slice(0, 7)}](${source}/commit/${sha})`;
+}
+
+function classifyCommit(
+  type: string,
+  scope: string | undefined,
+  isBreaking: boolean,
+): ChangelogCategory | null {
+  if (type === "security" || (type === "fix" && scope === "security")) {
+    return "Security";
+  }
+  if (isBreaking) return "Changed";
+  if (scope && internalScopes.has(scope)) return null;
+  switch (type) {
+    case "feat":
+      return "Added";
+    case "perf":
+    case "style":
+      return "Changed";
+    case "deprecate":
+      return "Deprecated";
+    case "remove":
+      return "Removed";
+    case "fix":
+      return "Fixed";
+    default:
+      return null;
+  }
+}
+
 export function formatReleaseNotes(input: {
   tag: string;
   version: string;
   sha: string;
   digest: string;
+  date?: string | null;
   previousTag?: string | null;
   annotation?: string | null;
   commits?: CommitRecord[];
 }) {
-  const breaking: string[] = [];
-  const features: string[] = [];
-  const fixes: string[] = [];
+  const buckets = new Map<ChangelogCategory, string[]>(
+    categoryOrder.map((c) => [c, []]),
+  );
+  const breakingItems: string[] = [];
 
   for (const commit of [...(input.commits ?? [])].reverse()) {
     const match = commitHeaderPattern.exec(commit.subject);
@@ -206,38 +274,50 @@ export function formatReleaseNotes(input: {
     )?.[1];
     if (!match) {
       if (bodyBreaking) {
-        breaking.push(
-          `- ${commit.subject} — ${bodyBreaking.trim()} (\`${commit.sha.slice(0, 7)}\`)`,
+        breakingItems.push(
+          `- **Breaking:** ${capitalizeSummary(commit.subject)} — ${bodyBreaking.trim()} (${commitLink(commit.sha)})`,
         );
       }
       continue;
     }
-    const [, type, scope, bang, summary] = match;
+    const [, type = "", scope, bang, summary = ""] = match;
     const isBreaking = Boolean(bang || bodyBreaking);
-    if (!isBreaking && type === "chore" && scope === "release") continue;
-    const prefix = scope ? `**${scope}:** ` : "";
+    const category = classifyCommit(type, scope, isBreaking);
+    if (!category) continue;
+
+    const cleanScope =
+      category === "Security" && scope === "security" ? undefined : scope;
+    const scopePrefix = cleanScope ? `**${cleanScope}:** ` : "";
+    const breakingPrefix = isBreaking ? "**Breaking:** " : "";
     const note =
-      bodyBreaking && bodyBreaking.trim() !== summary!.trim()
+      bodyBreaking && bodyBreaking.trim() !== summary.trim()
         ? ` — ${bodyBreaking.trim()}`
         : "";
-    const line = `- ${prefix}${summary!.trim()}${note} (\`${commit.sha.slice(0, 7)}\`)`;
-    if (isBreaking) breaking.push(line);
-    else if (type === "feat") features.push(line);
-    else if (type === "fix" || type === "perf" || type === "style") fixes.push(line);
+    const line = `- ${breakingPrefix}${scopePrefix}${capitalizeSummary(summary)}${note} (${commitLink(commit.sha)})`;
+    if (isBreaking && category === "Changed") {
+      breakingItems.push(line);
+    } else {
+      buckets.get(category)!.push(line);
+    }
+  }
+  if (breakingItems.length) {
+    buckets.set("Changed", [...breakingItems, ...buckets.get("Changed")!]);
   }
 
-  const sections: string[] = [];
+  const versionLabel = input.previousTag
+    ? `[${input.version}](${source}/compare/${input.previousTag}...${input.tag})`
+    : `[${input.version}](${source}/releases/tag/${input.tag})`;
+  const dateSuffix = input.date ? ` - ${input.date}` : "";
+
+  const sections: string[] = [`## ${versionLabel}${dateSuffix}`];
   if (input.annotation?.trim()) {
     sections.push(input.annotation.trim());
   }
-  if (breaking.length) {
-    sections.push(`### Breaking Changes\n\n${breaking.join("\n")}`);
-  }
-  if (features.length) {
-    sections.push(`### Features\n\n${features.join("\n")}`);
-  }
-  if (fixes.length) {
-    sections.push(`### Fixes & Improvements\n\n${fixes.join("\n")}`);
+  for (const category of categoryOrder) {
+    const lines = buckets.get(category)!;
+    if (lines.length) {
+      sections.push(`### ${category}\n\n${lines.join("\n")}`);
+    }
   }
   sections.push(
     [
@@ -246,14 +326,9 @@ export function formatReleaseNotes(input: {
       `- Image: \`${image}:${input.version}\``,
       `- Digest: \`${image}@${input.digest}\``,
       "- Platforms: `linux/amd64`, `linux/arm64`",
-      `- Source: ${source}/commit/${input.sha}`,
+      `- Commit: ${commitLink(input.sha)}`,
     ].join("\n"),
   );
-  if (input.previousTag) {
-    sections.push(
-      `**Full Changelog**: ${source}/compare/${input.previousTag}...${input.tag}`,
-    );
-  }
   return `${sections.join("\n\n")}\n`;
 }
 
@@ -450,6 +525,10 @@ export async function collectReleaseNotes(
     }
   }
 
+  const commitDate = (
+    await tryCommand(["git", "show", "-s", "--format=%cs", sha], cwd)
+  )?.trim();
+
   let previousTag = previousReleaseTag(version, releases);
   let commits: CommitRecord[] = [];
   if (previousTag) {
@@ -485,6 +564,7 @@ export async function collectReleaseNotes(
     version,
     sha,
     digest,
+    date: commitDate || null,
     previousTag,
     annotation,
     commits,
