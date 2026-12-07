@@ -360,3 +360,92 @@ for (const mode of ["delete", "detach"] as const) {
       .toBe(404);
   });
 }
+
+test("checkbox hit area, shift range selection and pagination controls", async ({
+  page,
+  service,
+}) => {
+  await login(page, service.url);
+  const cards = page.getByTestId("file-card");
+  await expect(cards).toHaveCount(24);
+
+  // Clicking the outer padding of the checkbox label toggles selection without opening detail.
+  await cards
+    .nth(0)
+    .locator("label")
+    .click({ position: { x: 34, y: 34 } });
+  await expect(cards.nth(0).getByRole("checkbox")).toBeChecked();
+  await expect(page).not.toHaveURL(/file=/);
+
+  // Shift-click selects the inclusive range [0..3], then Shift-click unselects [1..3].
+  await cards
+    .nth(3)
+    .locator("label")
+    .click({ position: { x: 34, y: 34 }, modifiers: ["Shift"] });
+  await expect(page.getByText("4 selected", { exact: true })).toBeVisible();
+  for (const i of [0, 1, 2, 3])
+    await expect(cards.nth(i).getByRole("checkbox")).toBeChecked();
+  await expect(cards.nth(4).getByRole("checkbox")).not.toBeChecked();
+
+  await cards.nth(1).getByRole("checkbox").click({ modifiers: ["Shift"] });
+  await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
+  await expect(cards.nth(0).getByRole("checkbox")).toBeChecked();
+  for (const i of [1, 2, 3])
+    await expect(cards.nth(i).getByRole("checkbox")).not.toBeChecked();
+
+  // Uncached page navigation keeps previous items & footer rendered while loading.
+  const page1Button = page.getByRole("button", { name: "Page 1", exact: true });
+  const page2Button = page.getByRole("button", { name: "Page 2", exact: true });
+  await expect(page1Button).toHaveAttribute("aria-current", "page");
+
+  let releasePage2!: () => void;
+  const page2Gate = new Promise<void>((resolve) => {
+    releasePage2 = resolve;
+  });
+  let intercepted = false;
+  await page.route(
+    "**/api/files?*offset=24*",
+    async (route) => {
+      intercepted = true;
+      await page2Gate;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page2Button.click();
+  await expect.poll(() => intercepted).toBe(true);
+  await expect(cards).toHaveCount(24);
+  await expect(page.locator("footer")).toBeVisible();
+  releasePage2();
+
+  await expect(page).toHaveURL(/page=2/);
+  await expect(cards).toHaveCount(1);
+  await expect(page2Button).toHaveAttribute("aria-current", "page");
+
+  // Jump-to-page clamps out-of-range values to [1, totalPages].
+  const jumpInput = page.getByLabel("Go to page", { exact: true });
+  await jumpInput.fill("0");
+  await jumpInput.press("Enter");
+  await expect(page).toHaveURL(/page=1/);
+  await expect(cards).toHaveCount(24);
+  await expect(page1Button).toHaveAttribute("aria-current", "page");
+
+  await jumpInput.fill("99");
+  await jumpInput.press("Enter");
+  await expect(page).toHaveURL(/page=2/);
+  await expect(cards).toHaveCount(1);
+
+  // Page size selector persists in localStorage and resets page to 1.
+  const pageSizeSelect = page.getByRole("combobox", {
+    name: "Images per page",
+    exact: true,
+  });
+  await pageSizeSelect.selectOption("48");
+  await expect(page).not.toHaveURL(/page=/);
+  await expect(cards).toHaveCount(25);
+  await expect(jumpInput).toHaveCount(0);
+
+  await page.reload();
+  await expect(pageSizeSelect).toHaveValue("48");
+  await expect(cards).toHaveCount(25);
+});

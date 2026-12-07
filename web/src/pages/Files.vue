@@ -2,7 +2,7 @@
 import { t } from "@/lib/i18n";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useQuery } from "@tanstack/vue-query";
+import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import {
   Plus,
   Search,
@@ -62,7 +62,16 @@ import OrganizationPicker from "@/components/OrganizationPicker.vue";
 import OrganizationEditor from "@/components/OrganizationEditor.vue";
 import type { CollectionView } from "../../../shared/organization";
 import FileDetail from "@/components/FileDetail.vue";
-const pageSize = 24;
+const pageSizes = [24, 48, 96] as const;
+type PageSize = (typeof pageSizes)[number];
+function readPageSize(): PageSize {
+  try {
+    const raw = Number(localStorage.getItem("filePageSize"));
+    if (raw === 24 || raw === 48 || raw === 96) return raw;
+  } catch {}
+  return 24;
+}
+const pageSize = ref<PageSize>(readPageSize());
 const route = useRoute(),
   router = useRouter(),
   uploading = ref(false);
@@ -212,8 +221,8 @@ watch(
 );
 const params = computed(() => {
   const p = new URLSearchParams({
-    limit: String(pageSize),
-    offset: String((page.value - 1) * pageSize),
+    limit: String(pageSize.value),
+    offset: String((page.value - 1) * pageSize.value),
   });
   if (isAdmin.value) {
     if (!allImages.value) p.set("owner", "me");
@@ -243,6 +252,7 @@ const params = computed(() => {
 });
 const files = useQuery<{ items: FileView[]; total: number }>({
   queryKey: computed(() => ["files", params.value]),
+  placeholderData: keepPreviousData,
   refetchInterval: (query) =>
     sourceId.value && query.state.data?.items.some((f) => f.backgroundPending)
       ? 2000
@@ -256,7 +266,7 @@ const files = useQuery<{ items: FileView[]; total: number }>({
   },
 });
 function update(values: Record<string, string | string[] | undefined>) {
-  void router.push({
+  return router.push({
     query: {
       ...route.query,
       ...(isAdmin.value ? { scope: imageScope.value } : {}),
@@ -457,20 +467,52 @@ const resultSummary = computed(() =>
     },
   ),
 );
+const unselectable = (file: FileView) =>
+  ["deleting", "delete_failed", "deleted"].includes(file.status);
+const checkboxDisabled = (file: FileView) =>
+  bulkBusy.value || unselectable(file);
 const selectable = computed(
-  () =>
-    files.data.value?.items.filter(
-      (f) => !["deleting", "delete_failed", "deleted"].includes(f.status),
-    ) ?? [],
+  () => files.data.value?.items.filter((f) => !unselectable(f)) ?? [],
 );
 const allChecked = computed(
   () =>
     !!selectable.value.length &&
     selectable.value.every((f) => checked.value.has(f.id)),
 );
+const lastToggledId = ref<string | null>(null);
+let pendingShift = false;
+function onCheckboxClick(file: FileView, event: MouseEvent) {
+  if (!checkboxDisabled(file) && event.isTrusted)
+    pendingShift = event.shiftKey;
+}
 function toggle(file: FileView) {
-  if (checked.value.has(file.id)) checked.value.delete(file.id);
-  else checked.value.set(file.id, file);
+  const shift = pendingShift;
+  pendingShift = false;
+  const nextSelected = !checked.value.has(file.id);
+  const items = files.data.value?.items ?? [];
+  if (shift && lastToggledId.value) {
+    const anchorIndex = items.findIndex((f) => f.id === lastToggledId.value);
+    const currentIndex = items.findIndex((f) => f.id === file.id);
+    if (anchorIndex >= 0 && currentIndex >= 0) {
+      const start = Math.min(anchorIndex, currentIndex),
+        end = Math.max(anchorIndex, currentIndex);
+      for (let i = start; i <= end; i++) {
+        const item = items[i]!;
+        if (unselectable(item)) continue;
+        if (nextSelected) checked.value.set(item.id, item);
+        else checked.value.delete(item.id);
+      }
+      lastToggledId.value = file.id;
+      return;
+    }
+  }
+  if (nextSelected) checked.value.set(file.id, file);
+  else checked.value.delete(file.id);
+  lastToggledId.value = file.id;
+}
+function clearSelection() {
+  checked.value.clear();
+  lastToggledId.value = null;
 }
 function togglePage() {
   const remove = allChecked.value;
@@ -479,6 +521,9 @@ function togglePage() {
     else checked.value.set(file.id, file);
   }
 }
+watch([page, pageSize], () => {
+  lastToggledId.value = null;
+});
 watch(
   [
     () => imageScope.value,
@@ -495,7 +540,7 @@ watch(
     () => route.query.to,
   ],
   () => {
-    checked.value.clear();
+    clearSelection();
     failures.value = [];
     acceptedCount.value = null;
   },
@@ -505,17 +550,69 @@ watch(
   (items) => {
     for (const item of items ?? [])
       if (checked.value.has(item.id)) {
-        if (["deleting", "delete_failed", "deleted"].includes(item.status))
-          checked.value.delete(item.id);
+        if (unselectable(item)) checked.value.delete(item.id);
         else checked.value.set(item.id, item);
       }
   },
 );
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil((files.data.value?.total ?? 0) / pageSize.value)),
+);
+const paginationItems = computed<
+  Array<number | "ellipsis-start" | "ellipsis-end">
+>(() => {
+  const total = totalPages.value;
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const current = Math.min(total, Math.max(1, page.value));
+  if (current <= 4) return [1, 2, 3, 4, 5, "ellipsis-end", total];
+  if (current >= total - 3)
+    return [
+      1,
+      "ellipsis-start",
+      total - 4,
+      total - 3,
+      total - 2,
+      total - 1,
+      total,
+    ];
+  return [
+    1,
+    "ellipsis-start",
+    current - 1,
+    current,
+    current + 1,
+    "ellipsis-end",
+    total,
+  ];
+});
+const jumpInput = ref<string | number>("");
+async function changePageSize(value: number) {
+  if (value !== 24 && value !== 48 && value !== 96) return;
+  if (pageSize.value === value) return;
+  try {
+    localStorage.setItem("filePageSize", String(value));
+  } catch {}
+  if (route.query.page !== undefined || route.query.file !== undefined)
+    await update({ page: undefined });
+  pageSize.value = value;
+}
+function goToPage(target: number) {
+  const clamped = Math.min(totalPages.value, Math.max(1, Math.trunc(target)));
+  if (clamped !== page.value) update({ page: String(clamped) });
+}
+function submitJumpPage() {
+  const raw = String(jumpInput.value).trim();
+  if (!raw) return;
+  const parsed = Number(raw);
+  jumpInput.value = "";
+  if (!Number.isFinite(parsed)) return;
+  goToPage(parsed);
+}
 watch(
-  () => files.data.value,
-  (data) => {
-    if (data && page.value > Math.max(1, Math.ceil(data.total / pageSize)))
-      update({ page: String(Math.max(1, Math.ceil(data.total / pageSize))) });
+  [() => files.data.value, () => files.isPlaceholderData.value],
+  ([data, isPlaceholder]) => {
+    if (data && !isPlaceholder && page.value > totalPages.value)
+      update({ page: String(totalPages.value) });
   },
 );
 const copyable = computed(() =>
@@ -616,7 +713,7 @@ const canPrevious = computed(
 const canNext = computed(
   () =>
     position.value >= 0 &&
-    (page.value - 1) * pageSize + position.value + 1 <
+    (page.value - 1) * pageSize.value + position.value + 1 <
       (files.data.value?.total ?? 0),
 );
 async function navigate(direction: -1 | 1) {
@@ -636,7 +733,7 @@ async function navigate(direction: -1 | 1) {
     if (!target) {
       targetPage += direction;
       const p = new URLSearchParams(params.value);
-      p.set("offset", String((targetPage - 1) * pageSize));
+      p.set("offset", String((targetPage - 1) * pageSize.value));
       const items = await api<FileView[]>("/api/files?" + p);
       target = direction === 1 ? items[0] : items.at(-1);
     }
@@ -1085,7 +1182,7 @@ async function navigate(direction: -1 | 1) {
           variant="ghost"
           size="sm"
           :disabled="bulkBusy"
-          @click="checked.clear()"
+          @click="clearSelection"
           >{{ t("images.clearSelection") }}</Button
         >
         <span v-if="!sameOwner" class="w-full text-xs text-muted-foreground">{{
@@ -1136,7 +1233,13 @@ async function navigate(direction: -1 | 1) {
         ><Plus />{{ t("ui.uploadImages") }}</Button
       >
     </div>
-    <div v-else :class="mode === 'grid' ? 'image-grid' : 'divide-y border-y'">
+    <div
+      v-else
+      :class="[
+        mode === 'grid' ? 'image-grid' : 'divide-y border-y',
+        files.isPlaceholderData.value && 'opacity-60 transition-opacity',
+      ]"
+    >
       <article
         v-for="file in files.data.value.items"
         :key="file.id"
@@ -1148,18 +1251,38 @@ async function navigate(direction: -1 | 1) {
         "
         data-testid="file-card"
       >
-        <input
-          type="checkbox"
-          class="z-10 size-4 accent-primary"
-          :class="mode === 'grid' ? 'absolute left-3 top-3' : 'shrink-0'"
-          :aria-label="t('images.selectImage', { name: file.logicalKey })"
-          :checked="checked.has(file.id)"
-          :disabled="
-            bulkBusy ||
-            ['deleting', 'delete_failed', 'deleted'].includes(file.status)
-          "
-          @change="toggle(file)"
-        />
+        <label
+          class="select-none"
+          :class="[
+            mode === 'grid'
+              ? 'absolute left-0 top-0 z-10 flex items-center justify-center p-2'
+              : '-m-2 flex shrink-0 items-center justify-center p-2',
+            checkboxDisabled(file) ? 'cursor-not-allowed' : 'cursor-pointer',
+          ]"
+          @click.capture="onCheckboxClick(file, $event)"
+        >
+          <span
+            class="flex items-center justify-center"
+            :class="
+              mode === 'grid' &&
+              'size-6 rounded-md bg-background/80 shadow-xs backdrop-blur-xs'
+            "
+          >
+            <input
+              type="checkbox"
+              class="size-4 accent-primary"
+              :class="
+                checkboxDisabled(file)
+                  ? 'cursor-not-allowed'
+                  : 'cursor-pointer'
+              "
+              :aria-label="t('images.selectImage', { name: file.logicalKey })"
+              :checked="checked.has(file.id)"
+              :disabled="checkboxDisabled(file)"
+              @change="toggle(file)"
+            />
+          </span>
+        </label>
         <div
           :class="
             mode === 'grid'
@@ -1310,28 +1433,81 @@ async function navigate(direction: -1 | 1) {
     </div>
     <footer
       v-if="files.data.value"
-      class="mt-6 flex items-center justify-between gap-2 text-xs text-muted-foreground"
+      class="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-muted-foreground"
     >
       <span>{{ t("images.total", { count: files.data.value.total }) }}</span>
-      <div class="flex items-center gap-3">
-        <Button
-          variant="outline"
-          size="icon"
-          :aria-label="t('ui.previousPage')"
-          :disabled="page <= 1"
-          @click="update({ page: String(page - 1) })"
-          ><ChevronLeft /></Button
-        ><span
-          >{{ page }} /
-          {{ Math.max(1, Math.ceil(files.data.value.total / pageSize)) }}</span
-        ><Button
-          variant="outline"
-          size="icon"
-          :aria-label="t('ui.nextPage')"
-          :disabled="page * pageSize >= files.data.value.total"
-          @click="update({ page: String(page + 1) })"
-          ><ChevronRight
-        /></Button>
+      <div class="flex flex-wrap items-center gap-2">
+        <select
+          :value="pageSize"
+          :aria-label="t('ui.pageSize')"
+          class="native-select h-8 px-2 text-xs shadow-none"
+          @change="
+            changePageSize(Number(($event.target as HTMLSelectElement).value))
+          "
+        >
+          <option v-for="n in pageSizes" :key="n" :value="n">
+            {{ t("ui.perPage", { count: n }) }}
+          </option>
+        </select>
+        <nav :aria-label="t('ui.pagination')" class="flex items-center gap-1">
+          <Button
+            variant="outline"
+            size="icon-sm"
+            :aria-label="t('ui.previousPage')"
+            :disabled="page <= 1"
+            @click="goToPage(page - 1)"
+            ><ChevronLeft
+          /></Button>
+          <span class="px-1.5 tabular-nums sm:hidden"
+            >{{ page }} / {{ totalPages }}</span
+          >
+          <template v-for="item in paginationItems" :key="item">
+            <span
+              v-if="typeof item === 'string'"
+              aria-hidden="true"
+              class="hidden h-8 min-w-6 items-center justify-center px-1 select-none sm:inline-flex"
+              >…</span
+            >
+            <Button
+              v-else
+              :variant="item === page ? 'default' : 'outline'"
+              size="sm"
+              class="hidden h-8 min-w-8 px-2 tabular-nums sm:inline-flex"
+              :aria-label="t('ui.pageNumber', { page: item })"
+              :aria-current="item === page ? 'page' : undefined"
+              @click="goToPage(item)"
+              >{{ item }}</Button
+            >
+          </template>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            :aria-label="t('ui.nextPage')"
+            :disabled="page >= totalPages"
+            @click="goToPage(page + 1)"
+            ><ChevronRight
+          /></Button>
+        </nav>
+        <form
+          v-if="totalPages > 1"
+          novalidate
+          class="flex items-center gap-1.5"
+          @submit.prevent="submitJumpPage"
+        >
+          <span aria-hidden="true" class="whitespace-nowrap">{{
+            t("ui.goToPage")
+          }}</span>
+          <Input
+            v-model="jumpInput"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            :max="totalPages"
+            :placeholder="String(page)"
+            :aria-label="t('ui.jumpToPage')"
+            class="h-8 w-14 px-2 text-center text-xs shadow-none tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          />
+        </form>
       </div>
     </footer>
     <UploadPanel
