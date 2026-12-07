@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import OrganizationPicker from "./OrganizationPicker.vue";
-import { ref, reactive, onBeforeUnmount } from "vue";
+import { computed, ref, reactive, onBeforeUnmount } from "vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -16,6 +16,7 @@ import type { InstanceView } from "../../../shared/config";
 const props = defineProps<{ source: InstanceView }>();
 const emit = defineEmits<{ close: [] }>();
 const open = ref(true),
+  started = ref(false),
   busy = ref(false),
   stopping = ref(false),
   complete = ref(false),
@@ -35,8 +36,74 @@ const totals = reactive({
   conflicts: 0,
   failed: 0,
 });
+const unimportedTotal = computed(
+  () => totals.unsupported + totals.conflicts + totals.failed,
+);
+const statusHeading = computed(() => {
+  if (busy.value) return t("import.scanning", { scanned: totals.scanned });
+  if (complete.value) return t("import.complete", { scanned: totals.scanned });
+  if (stopping.value) return t("import.stopped", { scanned: totals.scanned });
+  return t("import.scanned", { scanned: totals.scanned });
+});
+type IssueCategory =
+  | "ALL"
+  | "PATH_CONFLICT"
+  | "UNSUPPORTED_TYPE"
+  | "PATH_TOO_SHALLOW"
+  | "INVALID_ENTRY";
 const issues = ref<ImportResult["issues"]>([]);
 const omittedIssues = ref(0);
+const activeFilter = ref<IssueCategory>("ALL");
+function normalizeCategory(code: string): Exclude<IssueCategory, "ALL"> {
+  if (
+    code === "PATH_CONFLICT" ||
+    code === "UNSUPPORTED_TYPE" ||
+    code === "PATH_TOO_SHALLOW"
+  )
+    return code;
+  return "INVALID_ENTRY";
+}
+const categoryFilters = computed(() => {
+  const counts = {
+    PATH_CONFLICT: 0,
+    UNSUPPORTED_TYPE: 0,
+    PATH_TOO_SHALLOW: 0,
+    INVALID_ENTRY: 0,
+  };
+  for (const item of issues.value) counts[normalizeCategory(item.code)]++;
+  const pills: Array<{ key: IssueCategory; label: string }> = [
+    {
+      key: "ALL",
+      label: t("import.filterAll", { count: issues.value.length }),
+    },
+  ];
+  const entries: Array<[Exclude<IssueCategory, "ALL">, string]> = [
+    ["PATH_CONFLICT", t("import.filterConflict", { count: counts.PATH_CONFLICT })],
+    [
+      "UNSUPPORTED_TYPE",
+      t("import.filterUnsupported", { count: counts.UNSUPPORTED_TYPE }),
+    ],
+    [
+      "PATH_TOO_SHALLOW",
+      t("import.filterShallow", { count: counts.PATH_TOO_SHALLOW }),
+    ],
+    [
+      "INVALID_ENTRY",
+      t("import.filterInvalid", { count: counts.INVALID_ENTRY }),
+    ],
+  ];
+  for (const [key, label] of entries) {
+    if (counts[key] > 0) pills.push({ key, label });
+  }
+  return pills;
+});
+const filteredIssues = computed(() =>
+  activeFilter.value === "ALL"
+    ? issues.value
+    : issues.value.filter(
+        (item) => normalizeCategory(item.code) === activeFilter.value,
+      ),
+);
 let disposed = false;
 onBeforeUnmount(() => {
   disposed = true;
@@ -62,7 +129,7 @@ function exportIssuesCsv() {
     [csvCell(t("import.issuePath")), csvCell(t("import.issueReason"))].join(
       ",",
     ),
-    ...issues.value.map((item) =>
+    ...filteredIssues.value.map((item) =>
       [csvCell(item.logicalKey), csvCell(issueReason(item.code))].join(","),
     ),
   ];
@@ -80,12 +147,14 @@ function exportIssuesCsv() {
 }
 async function start() {
   if (busy.value) return;
+  started.value = true;
   busy.value = true;
   stopping.value = false;
   complete.value = false;
   error.value = "";
   issues.value = [];
   omittedIssues.value = 0;
+  activeFilter.value = "ALL";
   for (const key of Object.keys(totals) as Array<keyof typeof totals>)
     totals[key] = 0;
   const options = {
@@ -197,21 +266,44 @@ function close(value: boolean) {
           <p class="subtle">{{ t("organization.importHint") }}</p>
           <p class="text-sm">{{ t("import.takeover") }}</p>
           <p class="subtle">{{ t("import.restart") }}</p>
-          <div aria-live="polite" class="space-y-2 border-t pt-4">
-            <p>{{ t("import.counts", totals) }}</p>
-            <p v-if="complete" class="text-sm">{{ t("import.complete") }}</p>
-            <p v-else-if="stopping && !busy" class="text-sm">
-              {{ t("import.stopped") }}
-            </p>
+          <div v-if="started" aria-live="polite" class="space-y-3 border-t pt-4">
+            <p class="text-sm font-medium">{{ statusHeading }}</p>
+            <dl class="grid grid-cols-3 gap-2 text-center">
+              <div class="rounded-md border bg-muted/30 px-3 py-2">
+                <dt class="text-xs text-muted-foreground">
+                  {{ t("import.succeeded") }}
+                </dt>
+                <dd class="mt-0.5 text-base font-semibold tabular-nums">
+                  {{ totals.imported }}
+                </dd>
+              </div>
+              <div class="rounded-md border bg-muted/30 px-3 py-2">
+                <dt class="text-xs text-muted-foreground">
+                  {{ t("import.existing") }}
+                </dt>
+                <dd class="mt-0.5 text-base font-semibold tabular-nums">
+                  {{ totals.existing }}
+                </dd>
+              </div>
+              <div class="rounded-md border bg-muted/30 px-3 py-2">
+                <dt class="text-xs text-muted-foreground">
+                  {{ t("import.unimported") }}
+                </dt>
+                <dd
+                  class="mt-0.5 text-base font-semibold tabular-nums"
+                  :class="
+                    unimportedTotal > 0 && 'text-amber-600 dark:text-amber-400'
+                  "
+                >
+                  {{ unimportedTotal }}
+                </dd>
+              </div>
+            </dl>
           </div>
           <div v-if="issues.length" class="space-y-2">
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="text-sm font-medium">
-                {{
-                  t("import.issuesTitle", {
-                    count: issues.length + omittedIssues,
-                  })
-                }}
+                {{ t("import.issuesTitle") }}
               </p>
               <Button
                 type="button"
@@ -220,6 +312,26 @@ function close(value: boolean) {
                 @click="exportIssuesCsv"
                 >{{ t("import.exportCsv") }}</Button
               >
+            </div>
+            <div
+              v-if="categoryFilters.length > 2"
+              class="flex flex-wrap gap-1.5"
+            >
+              <button
+                v-for="pill in categoryFilters"
+                :key="pill.key"
+                type="button"
+                class="rounded-md border px-2 py-1 text-xs transition-colors"
+                :class="
+                  activeFilter === pill.key
+                    ? 'border-primary bg-primary/10 font-medium text-primary'
+                    : 'text-muted-foreground hover:bg-muted'
+                "
+                :aria-pressed="activeFilter === pill.key"
+                @click="activeFilter = pill.key"
+              >
+                {{ pill.label }}
+              </button>
             </div>
             <div class="max-h-52 overflow-y-auto rounded-md border">
               <table class="w-full text-left text-sm">
@@ -234,7 +346,7 @@ function close(value: boolean) {
                   </tr>
                 </thead>
                 <tbody class="divide-y">
-                  <tr v-for="(item, n) in issues" :key="n">
+                  <tr v-for="(item, n) in filteredIssues" :key="n">
                     <td class="px-3 py-1.5 break-all">{{ item.logicalKey }}</td>
                     <td class="px-3 py-1.5 text-muted-foreground">
                       {{ issueReason(item.code) }}

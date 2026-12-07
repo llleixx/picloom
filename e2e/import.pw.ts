@@ -37,13 +37,19 @@ test("import from a source, rescan, preview and delete the original", async ({
   await expect(
     importTags.getByRole("button", { name: "Remove Legacy", exact: true }),
   ).toBeVisible();
+  await expect(page.getByText("Scan complete")).toHaveCount(0);
   await page.getByRole("button", { name: "Start import", exact: true }).click();
-  await expect(page.getByText("Scan complete.", { exact: true })).toBeVisible();
   await expect(
-    page.getByText(
-      /Scanned 2 · Imported 1 · Already registered 0 · Format skipped 1 · Conflicts 0 · Failed 0/,
-    ),
+    page.getByText("Scan complete (2 scanned)", { exact: true }),
   ).toBeVisible();
+  const metric = (label: string) =>
+    page
+      .locator("dl > div")
+      .filter({ has: page.locator("dt").getByText(label, { exact: true }) })
+      .locator("dd");
+  await expect(metric("Imported")).toHaveText("1");
+  await expect(metric("Already exists")).toHaveText("0");
+  await expect(metric("Not imported")).toHaveText("1");
   const issueTable = page.getByRole("table");
   await expect(issueTable).toBeVisible();
   await expect(
@@ -68,10 +74,11 @@ test("import from a source, rescan, preview and delete the original", async ({
     .click();
   await page.getByRole("button", { name: "Start import", exact: true }).click();
   await expect(
-    page.getByText(
-      /Scanned 2 · Imported 0 · Already registered 1 · Format skipped 1 · Conflicts 0 · Failed 0/,
-    ),
+    page.getByText("Scan complete (2 scanned)", { exact: true }),
   ).toBeVisible();
+  await expect(metric("Imported")).toHaveText("0");
+  await expect(metric("Already exists")).toHaveText("1");
+  await expect(metric("Not imported")).toHaveText("1");
   await expect(issueTable.locator("tbody tr")).toHaveCount(1);
   await page.getByRole("button", { name: "Close", exact: true }).last().click();
   await expect(sourceActions).toBeFocused();
