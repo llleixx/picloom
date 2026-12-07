@@ -85,14 +85,15 @@ export class Imports {
           scanned: page.items.length,
           imported: 0,
           skipped: 0,
+          existing: 0,
+          unsupported: 0,
           conflicts: 0,
           failed: 0,
           issues: [],
           nextCursor: page.nextCursor,
         };
         const issue = (key: string, code: string) => {
-          if (result.issues.length < 20)
-            result.issues.push({ logicalKey: key, code });
+          result.issues.push({ logicalKey: key, code });
         };
         let locators: Map<string, Locator[]> | undefined;
         const remember = (locator: Locator) => {
@@ -149,6 +150,8 @@ export class Imports {
           const mime = item.mimeType ?? imageMimeFromKey(key);
           if (!(input.mimeTypes as string[]).includes(mime ?? "")) {
             result.skipped++;
+            result.unsupported++;
+            issue(storageKey, "UNSUPPORTED_TYPE");
             continue;
           }
           const parts = storageKey.split("/");
@@ -171,8 +174,10 @@ export class Imports {
                   rep.status === "ready" &&
                   isDeepStrictEqual(rep.locator_json, locator),
               );
-            if (same) result.skipped++;
-            else {
+            if (same) {
+              result.skipped++;
+              result.existing++;
+            } else {
               result.conflicts++;
               issue(key, "PATH_CONFLICT");
             }
@@ -180,6 +185,7 @@ export class Imports {
           }
           if (await registered(storageKey, locator)) {
             result.skipped++;
+            result.existing++;
             continue;
           }
           const file = {

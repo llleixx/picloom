@@ -297,7 +297,7 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
 | `GET /api/storage-sources`、`POST /api/storage-sources` | 列出或创建存储源（创建返回 `201`） |
 | `GET /api/storage-sources/:id`、`PUT /api/storage-sources/:id`、`DELETE /api/storage-sources/:id` | 读取、更新或删除存储源 |
 | `POST /api/storage-sources/:id/reinitialize` | 重新初始化存储源实例，返回最新 `InstanceView` |
-| `POST /api/storage-sources/:id/import` | 分页扫描导入已有对象，JSON：`publicPrefix`、`mimeTypes`，可选 `scope`、`cursor`、`stripDirectories`（默认 `0`）、`organization` |
+| `POST /api/storage-sources/:id/import` | 分页扫描导入已有对象，JSON：`publicPrefix`、`mimeTypes`，可选 `scope`、`cursor`、`stripDirectories`（默认 `0`）、`organization`；返回 `scanned`、`imported`、`skipped`（`= existing + unsupported`）、`conflicts`、`failed`、`issues` 与 `nextCursor` |
 | `GET /api/storage-groups`、`POST /api/storage-groups`、`GET/PUT/DELETE /api/storage-groups/:id` | 管理存储组（`replicaCount` 为 `1` 至成员数） |
 | `GET/PUT/DELETE /api/upload-profiles/:id`、`POST /api/upload-profiles` | 管理上传配置（编辑接口含内嵌路径插件配置 `path`） |
 | `GET /api/pipelines`、`POST /api/pipelines`、`GET/PUT/DELETE /api/pipelines/:id` | 管理上传、访问与保存后处理链 |
@@ -311,7 +311,7 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
 | `GET /api/system/backups/:id`、`DELETE /api/system/backups/:id` | **Owner 专享**（仅 SQLite）；下载或删除指定备份包 |
 | `POST /api/system/backups/:id/restore` | **Owner 专享**（仅 SQLite）；携带 `X-Confirm-Restore: restore` 进入维护状态恢复备份 |
 
-整张图片进入 `deleted` 后立即清除文件记录、副本、任务、分片会话、分类关联与源清理明细并释放公开路径，后续查询返回 `404`。存储源、存储组、上传配置与处理链的更新通过 `expectedVersion` 校验乐观锁，冲突返回 `409 CONFLICT`。完整请求与响应类型见 [`shared/config.ts`](https://github.com/llleixx/picloom/blob/main/shared/config.ts) 与 [`shared/api.ts`](https://github.com/llleixx/picloom/blob/main/shared/api.ts)。
+整张图片进入 `deleted` 后立即清除文件记录、副本、任务、分片会话、分类关联与源清理明细并释放公开路径，后续查询返回 `404`。存储源、存储组、上传配置与处理链的更新通过 `expectedVersion` 校验乐观锁，冲突返回 `409 CONFLICT`。完整请求与响应类型见 [`shared/config.ts`](https://github.com/llleixx/picloom/blob/main/shared/config.ts)、[`shared/api.ts`](https://github.com/llleixx/picloom/blob/main/shared/api.ts) 与 [`shared/import.ts`](https://github.com/llleixx/picloom/blob/main/shared/import.ts)。
 
 ### 插件配置、敏感值与版本升级
 

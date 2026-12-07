@@ -19,6 +19,8 @@ export interface ImportResult {
   scanned: number;
   imported: number;
   skipped: number;
+  existing: number;
+  unsupported: number;
   conflicts: number;
   failed: number;
   issues: Array<{ logicalKey: string; code: string }>;

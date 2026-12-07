@@ -60,6 +60,6 @@ In **Configuration → Storage Sources**, open **… → Import** on the target 
 | Allowed formats | Image formats to import |
 | Tags & collections | Optional; attach the current administrator's tags or collections to newly imported images |
 
-Import automatically skips already registered objects and colliding public paths. Deleting an imported image later also deletes its source file in storage by default; if another service still relies on those files, choose **Detach only, keep files** when removing them.
+Import automatically skips already registered objects; files not imported due to unselected or unsupported formats, colliding public paths, or invalid paths are listed in the results table and can be exported as CSV. Deleting an imported image later also deletes its source file in storage by default; if another service still relies on those files, choose **Detach only, keep files** when removing them.
 
 **Example (preserving legacy EasyImage paths):** Mount EasyImage's `i/` directory as a **Local Storage** source, then import with **Scan scope (optional)** blank, **Public prefix** set to `/i/`, and **Public path strip depth** set to `0`. A file at `i/2026/10/18/photo.jpg` is registered as `/i/2026/10/18/photo.jpg`; point your [domain to Picloom](../operations/proxy.md) to keep existing links working.

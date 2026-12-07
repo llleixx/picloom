@@ -26,19 +26,58 @@ const scope = ref(""),
   types = ref<string[]>([...importMimeTypes]);
 const tagIds = ref<string[]>([]),
   collectionIds = ref<string[]>([]);
+const MAX_ISSUES = 10000;
 const totals = reactive({
   scanned: 0,
   imported: 0,
-  skipped: 0,
+  existing: 0,
+  unsupported: 0,
   conflicts: 0,
   failed: 0,
 });
 const issues = ref<ImportResult["issues"]>([]);
+const omittedIssues = ref(0);
 let disposed = false;
 onBeforeUnmount(() => {
   disposed = true;
   stopping.value = true;
 });
+function issueReason(code: string): string {
+  switch (code) {
+    case "PATH_CONFLICT":
+      return t("import.conflict");
+    case "UNSUPPORTED_TYPE":
+      return t("import.unsupported");
+    case "PATH_TOO_SHALLOW":
+      return t("import.pathTooShallow");
+    default:
+      return t("import.invalid");
+  }
+}
+function csvCell(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+function exportIssuesCsv() {
+  const lines = [
+    [csvCell(t("import.issuePath")), csvCell(t("import.issueReason"))].join(
+      ",",
+    ),
+    ...issues.value.map((item) =>
+      [csvCell(item.logicalKey), csvCell(issueReason(item.code))].join(","),
+    ),
+  ];
+  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], {
+    type: "text/csv;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "import-issues.csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 async function start() {
   if (busy.value) return;
   busy.value = true;
@@ -46,6 +85,7 @@ async function start() {
   complete.value = false;
   error.value = "";
   issues.value = [];
+  omittedIssues.value = 0;
   for (const key of Object.keys(totals) as Array<keyof typeof totals>)
     totals[key] = 0;
   const options = {
@@ -70,7 +110,13 @@ async function start() {
       );
       for (const key of Object.keys(totals) as Array<keyof typeof totals>)
         totals[key] += result[key];
-      issues.value = [...issues.value, ...result.issues].slice(0, 20);
+      if (result.issues.length) {
+        const remaining = MAX_ISSUES - issues.value.length;
+        if (remaining > 0)
+          issues.value.push(...result.issues.slice(0, remaining));
+        if (result.issues.length > Math.max(0, remaining))
+          omittedIssues.value += result.issues.length - Math.max(0, remaining);
+      }
       cursor = result.nextCursor ?? undefined;
       if (!cursor) complete.value = true;
     } while (cursor && !stopping.value && !disposed);
@@ -158,18 +204,49 @@ function close(value: boolean) {
               {{ t("import.stopped") }}
             </p>
           </div>
-          <ul v-if="issues.length" class="space-y-1 text-sm break-all">
-            <li v-for="(item, n) in issues" :key="n">
-              {{ item.logicalKey }} —
-              {{
-                item.code === "PATH_CONFLICT"
-                  ? t("import.conflict")
-                  : item.code === "PATH_TOO_SHALLOW"
-                    ? t("import.pathTooShallow")
-                    : t("import.invalid")
-              }}
-            </li>
-          </ul>
+          <div v-if="issues.length" class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-sm font-medium">
+                {{
+                  t("import.issuesTitle", {
+                    count: issues.length + omittedIssues,
+                  })
+                }}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                @click="exportIssuesCsv"
+                >{{ t("import.exportCsv") }}</Button
+              >
+            </div>
+            <div class="max-h-52 overflow-y-auto rounded-md border">
+              <table class="w-full text-left text-sm">
+                <thead class="sticky top-0 border-b bg-muted">
+                  <tr>
+                    <th scope="col" class="px-3 py-1.5 font-medium">
+                      {{ t("import.issuePath") }}
+                    </th>
+                    <th scope="col" class="px-3 py-1.5 font-medium">
+                      {{ t("import.issueReason") }}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y">
+                  <tr v-for="(item, n) in issues" :key="n">
+                    <td class="px-3 py-1.5 break-all">{{ item.logicalKey }}</td>
+                    <td class="px-3 py-1.5 text-muted-foreground">
+                      {{ issueReason(item.code) }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-if="omittedIssues > 0" class="subtle">
+              {{ t("import.issuesTruncated", { limit: MAX_ISSUES }) }}
+            </p>
+          </div>
           <p v-if="error" role="alert" class="error-box">{{ error }}</p>
         </div>
         <div class="editor-footer">

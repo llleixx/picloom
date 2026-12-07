@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { test, expect, login, expandDetails } from "./fixtures";
-import { mkdir, writeFile, access } from "node:fs/promises";
+import { mkdir, writeFile, readFile, access } from "node:fs/promises";
 import { join } from "node:path";
 test("import from a source, rescan, preview and delete the original", async ({
   page,
@@ -16,6 +16,7 @@ test("import from a source, rescan, preview and delete the original", async ({
       .png()
       .toBuffer(),
   );
+  await writeFile(join(folder, 'notes, "draft".txt'), "skip me");
   await login(page, service.url);
   await page
     .getByRole("link", { name: "Storage Sources", exact: true })
@@ -38,14 +39,40 @@ test("import from a source, rescan, preview and delete the original", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Start import", exact: true }).click();
   await expect(page.getByText("Scan complete.", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Scanned 1 · Imported 1/)).toBeVisible();
+  await expect(
+    page.getByText(
+      /Scanned 2 · Imported 1 · Already registered 0 · Format skipped 1 · Conflicts 0 · Failed 0/,
+    ),
+  ).toBeVisible();
+  const issueTable = page.getByRole("table");
+  await expect(issueTable).toBeVisible();
+  await expect(
+    issueTable.getByRole("cell", { name: 'legacy/notes, "draft".txt' }),
+  ).toBeVisible();
+  await expect(
+    issueTable.getByRole("cell", { name: "Unsupported or unselected format" }),
+  ).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export CSV", exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("import-issues.csv");
+  const csvPath = await download.path();
+  expect(csvPath).toBeTruthy();
+  const csv = await readFile(csvPath!, "utf8");
+  expect(csv).toBe(
+    '\uFEFFPath,Reason\r\n"legacy/notes, ""draft"".txt",Unsupported or unselected format',
+  );
   await importTags
     .getByRole("button", { name: "Remove Legacy", exact: true })
     .click();
   await page.getByRole("button", { name: "Start import", exact: true }).click();
   await expect(
-    page.getByText(/Scanned 1 · Imported 0 · Skipped 1/),
+    page.getByText(
+      /Scanned 2 · Imported 0 · Already registered 1 · Format skipped 1 · Conflicts 0 · Failed 0/,
+    ),
   ).toBeVisible();
+  await expect(issueTable.locator("tbody tr")).toHaveCount(1);
   await page.getByRole("button", { name: "Close", exact: true }).last().click();
   await expect(sourceActions).toBeFocused();
   await page.getByRole("link", { name: "Images", exact: true }).click();

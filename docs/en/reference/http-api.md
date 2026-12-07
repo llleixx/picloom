@@ -297,7 +297,7 @@ Unless noted otherwise, the endpoints below require an admin session (write requ
 | `GET /api/storage-sources`, `POST /api/storage-sources` | Lists or creates storage sources (creation returns `201`) |
 | `GET /api/storage-sources/:id`, `PUT /api/storage-sources/:id`, `DELETE /api/storage-sources/:id` | Reads, updates, or deletes a storage source |
 | `POST /api/storage-sources/:id/reinitialize` | Reinitializes a storage source instance and returns the latest `InstanceView` |
-| `POST /api/storage-sources/:id/import` | Paginated scan to import existing objects; JSON: `publicPrefix`, `mimeTypes`, optional `scope`, `cursor`, `stripDirectories` (default `0`), `organization` |
+| `POST /api/storage-sources/:id/import` | Paginated scan to import existing objects; JSON: `publicPrefix`, `mimeTypes`, optional `scope`, `cursor`, `stripDirectories` (default `0`), `organization`; returns `scanned`, `imported`, `skipped` (`= existing + unsupported`), `conflicts`, `failed`, `issues`, and `nextCursor` |
 | `GET /api/storage-groups`, `POST /api/storage-groups`, `GET/PUT/DELETE /api/storage-groups/:id` | Manages storage groups (`replicaCount` from `1` to member count) |
 | `GET/PUT/DELETE /api/upload-profiles/:id`, `POST /api/upload-profiles` | Manages upload profiles (edit endpoints include embedded path plugin config `path`) |
 | `GET /api/pipelines`, `POST /api/pipelines`, `GET/PUT/DELETE /api/pipelines/:id` | Manages Upload, Access, and Post-Save Pipelines |
@@ -311,7 +311,7 @@ Unless noted otherwise, the endpoints below require an admin session (write requ
 | `GET /api/system/backups/:id`, `DELETE /api/system/backups/:id` | **Owner only** (SQLite only); downloads or deletes a backup archive |
 | `POST /api/system/backups/:id/restore` | **Owner only** (SQLite only); requires `X-Confirm-Restore: restore`; enters maintenance mode to restore the backup |
 
-Once a whole image enters `deleted`, its file record, replicas, tasks, upload sessions, organization links, and source cleanup items are removed immediately, its public path is released, and subsequent lookups return `404`. Updates to storage sources, storage groups, upload profiles, and pipelines use optimistic locking via `expectedVersion`, returning `409 CONFLICT` on mismatch. For full request/response types, see [`shared/config.ts`](https://github.com/llleixx/picloom/blob/main/shared/config.ts) and [`shared/api.ts`](https://github.com/llleixx/picloom/blob/main/shared/api.ts).
+Once a whole image enters `deleted`, its file record, replicas, tasks, upload sessions, organization links, and source cleanup items are removed immediately, its public path is released, and subsequent lookups return `404`. Updates to storage sources, storage groups, upload profiles, and pipelines use optimistic locking via `expectedVersion`, returning `409 CONFLICT` on mismatch. For full request/response types, see [`shared/config.ts`](https://github.com/llleixx/picloom/blob/main/shared/config.ts), [`shared/api.ts`](https://github.com/llleixx/picloom/blob/main/shared/api.ts), and [`shared/import.ts`](https://github.com/llleixx/picloom/blob/main/shared/import.ts).
 
 ### Plugin Configuration, Secrets & Version Upgrades
 

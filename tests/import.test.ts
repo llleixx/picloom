@@ -90,8 +90,11 @@ test("local in-place import preserves paths, metadata, duplicate safety, reads, 
     expect(first).toMatchObject({
       imported: 2,
       skipped: 1,
+      existing: 0,
+      unsupported: 1,
       conflicts: 0,
       failed: 0,
+      issues: [{ logicalKey: "2024/not-image.txt", code: "UNSUPPORTED_TYPE" }],
       nextCursor: null,
     });
     const files = await f.app.db.read((r) => r.files(30, 0));
@@ -107,10 +110,20 @@ test("local in-place import preserves paths, metadata, duplicate safety, reads, 
     expect(
       (await f.app.db.read((r) => r.replicas(file.id)))[0]!.locator_json,
     ).toEqual({ key: file.storage_key });
-    expect((await scan(f, src.id)).imported).toBe(0);
-    expect((await scan(f, src.id, { publicPrefix: "/alias/" })).imported).toBe(
-      0,
-    );
+    expect(await scan(f, src.id)).toMatchObject({
+      imported: 0,
+      skipped: 3,
+      existing: 2,
+      unsupported: 1,
+      issues: [{ logicalKey: "2024/not-image.txt", code: "UNSUPPORTED_TYPE" }],
+    });
+    expect(await scan(f, src.id, { publicPrefix: "/alias/" })).toMatchObject({
+      imported: 0,
+      skipped: 3,
+      existing: 2,
+      unsupported: 1,
+      issues: [{ logicalKey: "2024/not-image.txt", code: "UNSUPPORTED_TYPE" }],
+    });
     const original = await f.request(
       "/legacy/2024/" + encodeURIComponent("中文.png"),
     );
@@ -620,11 +633,17 @@ test("WebDAV generic MIME falls back to the filename while explicit non-image MI
     expect(await scan(f, src.id)).toMatchObject({
       imported: 1,
       skipped: 1,
+      existing: 0,
+      unsupported: 1,
       failed: 0,
+      issues: [{ logicalKey: "notes.png", code: "UNSUPPORTED_TYPE" }],
     });
     expect(await scan(f, src.id, { publicPrefix: "/other/" })).toMatchObject({
       imported: 0,
       skipped: 2,
+      existing: 1,
+      unsupported: 1,
+      issues: [{ logicalKey: "notes.png", code: "UNSUPPORTED_TYPE" }],
     });
     const files = await f.app.db.read((r) => r.files(10, 0));
     expect(files).toHaveLength(1);
@@ -635,5 +654,67 @@ test("WebDAV generic MIME falls back to the filename while explicit non-image MI
   } finally {
     await f.close();
     remote.stop(true);
+  }
+});
+
+test("import splits existing and unsupported counts, keeps storageKey on UNSUPPORTED_TYPE, and returns all page issues past 20", async () => {
+  const f = await fixture();
+  try {
+    const src = await source(f);
+    const root = join(f.root, "legacy");
+    await Bun.write(join(root, "keep/ok.png"), f.png);
+    await Bun.write(
+      join(root, "keep/unselected.svg"),
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>',
+    );
+    for (let i = 0; i < 25; i++) {
+      await Bun.write(
+        join(root, `keep/skip-${String(i).padStart(2, "0")}.txt`),
+        "skip",
+      );
+    }
+    const first = await scan(f, src.id, {
+      mimeTypes: ["image/png"],
+      stripDirectories: 1,
+    });
+    expect(first).toMatchObject({
+      scanned: 27,
+      imported: 1,
+      skipped: 26,
+      existing: 0,
+      unsupported: 26,
+      conflicts: 0,
+      failed: 0,
+      nextCursor: null,
+    });
+    expect(first.skipped).toBe(first.existing + first.unsupported);
+    expect(first.issues).toHaveLength(26);
+    expect(first.issues).toContainEqual({
+      logicalKey: "keep/unselected.svg",
+      code: "UNSUPPORTED_TYPE",
+    });
+
+    const second = await scan(f, src.id, {
+      mimeTypes: ["image/png"],
+      stripDirectories: 1,
+    });
+    expect(second).toMatchObject({
+      scanned: 27,
+      imported: 0,
+      skipped: 27,
+      existing: 1,
+      unsupported: 26,
+      conflicts: 0,
+      failed: 0,
+    });
+    expect(second.skipped).toBe(second.existing + second.unsupported);
+    expect(second.issues).toHaveLength(26);
+    expect(
+      second.issues.some((x: { logicalKey: string }) =>
+        x.logicalKey.endsWith("ok.png"),
+      ),
+    ).toBe(false);
+  } finally {
+    await f.close();
   }
 });

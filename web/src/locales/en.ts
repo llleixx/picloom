@@ -362,11 +362,17 @@ export const en = {
   "import.restart":
     "Keep the source unchanged while scanning. Restarting skips registered files; progress is not saved after closing this page.",
   "import.counts":
-    "Scanned {scanned} · Imported {imported} · Skipped {skipped} · Conflicts {conflicts} · Failed {failed}",
+    "Scanned {scanned} · Imported {imported} · Already registered {existing} · Format skipped {unsupported} · Conflicts {conflicts} · Failed {failed}",
   "import.complete": "Scan complete.",
   "import.stopped": "Stopped. Imported files are kept.",
   "import.conflict": "Path already reserved",
+  "import.unsupported": "Unsupported or unselected format",
   "import.invalid": "Invalid entry",
+  "import.issuesTitle": "Unimported files ({count})",
+  "import.issuePath": "Path",
+  "import.issueReason": "Reason",
+  "import.exportCsv": "Export CSV",
+  "import.issuesTruncated": "Showing the first {limit} entries only.",
   "import.start": "Start import",
   "import.stop": "Stop after this page",
   "import.stopping": "Stopping…",

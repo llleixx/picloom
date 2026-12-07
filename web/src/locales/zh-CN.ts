@@ -318,11 +318,17 @@ export const zhCN = {
   "import.restart":
     "扫描期间请勿更改源文件。重新扫描会跳过已登记的文件；关闭页面后不会保存进度。",
   "import.counts":
-    "已扫描 {scanned} · 已导入 {imported} · 已跳过 {skipped} · 冲突 {conflicts} · 失败 {failed}",
+    "已扫描 {scanned} · 已导入 {imported} · 已在库中 {existing} · 格式跳过 {unsupported} · 冲突 {conflicts} · 失败 {failed}",
   "import.complete": "扫描完成。",
   "import.stopped": "已停止，已导入的文件将被保留。",
   "import.conflict": "路径已被占用",
+  "import.unsupported": "格式不支持或未勾选",
   "import.invalid": "无效条目",
+  "import.issuesTitle": "未导入明细（{count}）",
+  "import.issuePath": "路径",
+  "import.issueReason": "原因",
+  "import.exportCsv": "导出 CSV",
+  "import.issuesTruncated": "仅保留前 {limit} 条明细。",
   "import.start": "开始导入",
   "import.stop": "扫描完本页后停止",
   "import.stopping": "正在停止…",
