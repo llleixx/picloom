@@ -13,12 +13,19 @@ RUN bun run build:web
 
 FROM base AS production-dependencies
 COPY package.json bun.lock ./
-# The glibc runtime needs neither musl binaries nor TypeScript declarations.
+# The glibc runtime needs neither musl binaries nor TypeScript declarations or source maps.
 RUN bun install --frozen-lockfile --production \
-    && rm -rf node_modules/@img/*linuxmusl* node_modules/@types node_modules/bun-types node_modules/undici-types
+    && rm -rf node_modules/@img/*linuxmusl* node_modules/@types node_modules/bun-types node_modules/undici-types \
+    && find node_modules -type d -name "dist-types" -exec rm -rf {} + \
+    && find node_modules -type f \( -name "*.d.ts" -o -name "*.d.mts" -o -name "*.d.cts" -o -name "*.map" \) -delete
 
 FROM base AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates fontconfig fonts-dejavu-core libjemalloc2 \
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+      -o Dpkg::Options::="--force-confdef" \
+      -o Dpkg::Options::="--force-confold" \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates fontconfig fonts-dejavu-core libjemalloc2 \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /var/lib/picloom/app
 # One Simplified Chinese weight, pinned with its redistribution license.
