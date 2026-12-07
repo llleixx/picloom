@@ -159,7 +159,13 @@ describe("release notes generation", () => {
       "### Security\n\n- Sanitize redirect target ([6666666](https://github.com/llleixx/picloom/commit/6666666666666666))",
     );
     expect(notes).toContain(
+      "- Image: [`llleixx/picloom:1.1.0`](https://hub.docker.com/r/llleixx/picloom/tags?name=1.1.0)",
+    );
+    expect(notes).toContain(
       "- Commit: [abcdef1](https://github.com/llleixx/picloom/commit/abcdef1234567890abcdef1234567890abcdef12)",
+    );
+    expect(notes).toContain(
+      "**Full Changelog**: https://github.com/llleixx/picloom/compare/v1.0.0...v1.1.0",
     );
     expect(notes).not.toContain("adjust release workflow");
     expect(notes).not.toContain("update guide");

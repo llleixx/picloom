@@ -58,16 +58,22 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
+      - uses: docker/setup-buildx-action@v4
       - run: bun install --frozen-lockfile
       - name: Build image under test
         env:
           SHA: ${{ needs.prepare.outputs.sha }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          docker build -t picloom:ci \
+          docker buildx build \
+            --provenance=false \
+            --sbom=false \
+            --load \
+            -t picloom:ci \
             --label "org.opencontainers.image.revision=$SHA" \
             --label "org.opencontainers.image.version=$VERSION" \
-            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" .
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            .
       - run: bun run test:docker
         env:
           PICLOOM_TEST_IMAGE: picloom:ci
@@ -75,15 +81,22 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Push tested image
+      - name: Push tested image by digest
         env:
           SHA: ${{ needs.prepare.outputs.sha }}
+          VERSION: ${{ needs.prepare.outputs.version }}
           ARCH: ${{ matrix.arch }}
         run: |
-          candidate="llleixx/picloom:build-${SHA}-${ARCH}"
-          docker tag picloom:ci "$candidate"
-          docker push "$candidate"
-          docker inspect --format '{{index .RepoDigests 0}}' "$candidate" | cut -d@ -f2 > "digest-${ARCH}.txt"
+          docker buildx build \
+            --provenance=false \
+            --sbom=false \
+            --label "org.opencontainers.image.revision=$SHA" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --metadata-file "metadata-${ARCH}.json" \
+            --output "type=image,name=llleixx/picloom,push-by-digest=true,name-canonical=true,push=true" \
+            .
+          jq -er '."containerimage.digest"' "metadata-${ARCH}.json" > "digest-${ARCH}.txt"
       - uses: actions/upload-artifact@v7
         with:
           name: digest-${{ matrix.arch }}

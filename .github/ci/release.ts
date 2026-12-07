@@ -323,12 +323,17 @@ export function formatReleaseNotes(input: {
     [
       "### Container Image",
       "",
-      `- Image: \`${image}:${input.version}\``,
+      `- Image: [\`${image}:${input.version}\`](https://hub.docker.com/r/${image}/tags?name=${encodeURIComponent(input.version)})`,
       `- Digest: \`${image}@${input.digest}\``,
       "- Platforms: `linux/amd64`, `linux/arm64`",
       `- Commit: ${commitLink(input.sha)}`,
     ].join("\n"),
   );
+  if (input.previousTag) {
+    sections.push(
+      `**Full Changelog**: ${source}/compare/${input.previousTag}...${input.tag}`,
+    );
+  }
   return `${sections.join("\n\n")}\n`;
 }
 
