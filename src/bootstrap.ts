@@ -16,6 +16,7 @@ import { workLock, prefix } from "./infra/files";
 import { PluginManager } from "./plugins/manager";
 import { datePath } from "./builtins/path/date-path/index";
 import { randomPath } from "./builtins/path/random-path/index";
+import { templatePath } from "./builtins/path/template-path/index";
 import { localStorage } from "./builtins/storage/local/index";
 import { watermark } from "./builtins/processor/watermark/index";
 import { sharpProcessor } from "./builtins/processor/sharp/index";
@@ -72,6 +73,9 @@ export async function bootstrap(
     });
     plugins.register(randomPath, {
       packageRoot: builtinRoot("./builtins/path/random-path"),
+    });
+    plugins.register(templatePath, {
+      packageRoot: builtinRoot("./builtins/path/template-path"),
     });
     plugins.register(localStorage, {
       packageRoot: builtinRoot("./builtins/storage/local"),

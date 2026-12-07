@@ -4,7 +4,7 @@
 
 | Type | Responsibility | Examples | Configured At |
 | --- | --- | --- | --- |
-| Path plugin | Generates an image's public path and storage path | Random Path, Date Path | Configuration → Upload Profiles |
+| Path plugin | Generates an image's public path and storage path | Random Path, Date Path, Template Path | Configuration → Upload Profiles |
 | Storage plugin | Writes, reads, and deletes actual files | Local Storage, S3-Compatible Storage | Configuration → Storage Sources |
 | Processor plugin | Transforms images or runs moderation and notifications | Image Processing, Watermark, Telegram Notification, Tencent Cloud Moderation | Configuration → Pipelines |
 

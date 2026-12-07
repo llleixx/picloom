@@ -8,6 +8,7 @@
 | --- | --- |
 | [日期路径](./plugins/date-path.md) | `builtin.date-path` |
 | [随机路径](./plugins/random-path.md) | `builtin.random-path` |
+| [模板路径](./plugins/template-path.md) | `builtin.template-path` |
 
 ## 存储插件
 

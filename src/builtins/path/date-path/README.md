@@ -4,13 +4,15 @@
 
 ## Purpose
 
-Build image paths from the UTC upload date and the hyphenless file ID.
+Build image paths from the upload date and the hyphenless file ID.
 
 `builtin.date-path` · `path`
 
 ## Configuration
 
-No configuration fields (`{}`).
+| Field | Meaning | Required | Default | Constraints |
+| --- | --- | --- | --- | --- |
+| `timezone` | Time zone used to calculate year, month, and day | No | `UTC` | Valid IANA time zone (for example `UTC` or `Asia/Shanghai`); empty defaults to `UTC` |
 
 ## Usage example
 
@@ -18,4 +20,4 @@ Select **Date Path** in **Configuration → Upload profiles**. A JPEG uploaded o
 
 ## Behavior and limitations
 
-The extension is derived from the final image MIME type after upload processing, ignoring the original filename. Only `logicalKey` is returned, so `storageKey` matches the path inside the public prefix. Dates use UTC.
+The extension is derived from the final image MIME type after upload processing, ignoring the original filename. Only `logicalKey` is returned, so `storageKey` matches the path inside the public prefix.

@@ -98,6 +98,7 @@ const reference = [
         items: [
           { text: "日期路径", link: "/zh/reference/plugins/date-path" },
           { text: "随机路径", link: "/zh/reference/plugins/random-path" },
+          { text: "模板路径", link: "/zh/reference/plugins/template-path" },
           { text: "本地存储", link: "/zh/reference/plugins/local" },
           { text: "S3 兼容存储", link: "/zh/reference/plugins/s3" },
           { text: "WebDAV 存储", link: "/zh/reference/plugins/webdav" },

@@ -128,6 +128,7 @@ const reference = [
         items: [
           { text: "Date Path", link: "/reference/plugins/date-path" },
           { text: "Random Path", link: "/reference/plugins/random-path" },
+          { text: "Template Path", link: "/reference/plugins/template-path" },
           { text: "Local Storage", link: "/reference/plugins/local" },
           { text: "S3-Compatible Storage", link: "/reference/plugins/s3" },
           { text: "WebDAV Storage", link: "/reference/plugins/webdav" },

@@ -8,6 +8,7 @@ Built-in plugins ship with Picloom; official external plugins can be installed a
 | --- | --- |
 | [Date Path](./plugins/date-path.md) | `builtin.date-path` |
 | [Random Path](./plugins/random-path.md) | `builtin.random-path` |
+| [Template Path](./plugins/template-path.md) | `builtin.template-path` |
 
 ## Storage Plugins
 
