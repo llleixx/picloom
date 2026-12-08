@@ -14,6 +14,7 @@ const composeKeys = new Set([
   "PUBLISH_ADDRESS",
   "POSTGRES_PASSWORD",
   "TRUSTED_PROXIES",
+  "REGISTRY_URL",
   "COMPOSE_PROJECT_NAME",
   "COMPOSE_FILE",
 ]);

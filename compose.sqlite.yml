@@ -13,6 +13,7 @@ services:
       INITIAL_OWNER_PASSWORD: ${INITIAL_OWNER_PASSWORD:-}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      REGISTRY_URL: ${REGISTRY_URL:-}
       DATABASE_URL: ""
     volumes:
       - ./data:/var/lib/picloom

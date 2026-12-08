@@ -37,6 +37,7 @@ import {
   type Stage,
   type StageManifest,
   type ThemeManifest,
+  type ThemePage,
 } from "@picloom/package-rules";
 import type { PluginErrorCode } from "@picloom/plugin-sdk";
 
@@ -273,4 +274,38 @@ export interface AccessParameterGroup extends PackageLocalization {
   id: string;
   plugin: { id: string };
   paramsSchema: ParamsSchema;
+}
+
+export interface RegistryPackageBase extends PackageLocalization {
+  type: "plugin" | "theme";
+  id: string;
+  version: string;
+  apiVersion: 1;
+  publisher: "official" | "community";
+  author?: string;
+  repo: string;
+  downloadUrl: string;
+  sha256: string;
+  size: number;
+  publishedAt?: string;
+}
+
+export type RegistryPluginPackage = RegistryPackageBase & {
+  type: "plugin";
+  kind: PluginKind;
+  supportedStages?: Stage[];
+};
+
+export type RegistryThemePackage = RegistryPackageBase & {
+  type: "theme";
+  pages: ThemePage[];
+  previewUrl?: string;
+};
+
+export type RegistryPackage = RegistryPluginPackage | RegistryThemePackage;
+
+export interface RegistryCatalog {
+  format: 1;
+  generatedAt: string;
+  packages: RegistryPackage[];
 }

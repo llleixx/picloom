@@ -27,11 +27,17 @@ import { telegramNotification } from "./builtins/processor/telegram-notification
 import { webdavStorage } from "./builtins/storage/webdav/index";
 import { s3Storage } from "./builtins/storage/s3/index";
 import { Configuration } from "./core/configuration";
+import { Marketplace } from "./core/marketplace";
+import type { PublicHttpsFetcher } from "./infra/remote-image";
 import { PluginPackages } from "./plugins/packages";
 export async function bootstrap(
   overrides: Partial<Settings> = {},
   faults: Faults = {},
-  lifecycle: { lock?: boolean } = {},
+  lifecycle: {
+    lock?: boolean;
+    marketplaceFetcher?: PublicHttpsFetcher;
+    marketplaceMinRefreshMs?: number;
+  } = {},
 ) {
   const config = settings(overrides);
   const unlock =
@@ -126,6 +132,13 @@ export async function bootstrap(
     await packages.start();
     await plugins.start();
     const configuration = new Configuration(db, plugins, files);
+    const marketplace = new Marketplace(
+      config.registryUrl,
+      packages,
+      themes,
+      lifecycle.marketplaceFetcher,
+      { minRefreshMs: lifecycle.marketplaceMinRefreshMs },
+    );
     await files.recover();
     const uploads = new Uploads(db, files, auth, config);
     await uploads.recover();
@@ -135,6 +148,7 @@ export async function bootstrap(
       config,
       delivery,
       themes,
+      marketplace,
       system,
       webConflict,
       db: db as Persistence,

@@ -40,27 +40,39 @@ export function publicImageAddress(address: string): boolean {
 }
 const invalid = () =>
   new AppError("REMOTE_IMAGE_FAILED", "Could not download this image URL", 400);
-export async function downloadImage<T>(
+
+interface RemoteDownloadPolicy {
+  protocols: readonly string[];
+  limit: number;
+  timeoutMs: number;
+  accept: string;
+  onInvalid: () => AppError;
+  onHttpError: (status: number) => AppError;
+  tooLargeMessage: string;
+}
+
+async function downloadPublicStream<T>(
   value: string,
-  limit: number,
-  parent: AbortSignal,
+  parent: AbortSignal | undefined,
+  policy: RemoteDownloadPolicy,
   consume: (
     stream: ReadableStream<Uint8Array>,
     name: string,
     signal: AbortSignal,
   ) => Promise<T>,
 ): Promise<T> {
-  const signal = AbortSignal.any([parent, AbortSignal.timeout(30_000)]);
+  const timeout = AbortSignal.timeout(policy.timeoutMs);
+  const signal = parent ? AbortSignal.any([parent, timeout]) : timeout;
   try {
     let url = new URL(value);
     for (let redirects = 0; redirects <= 5; redirects++) {
       signal.throwIfAborted();
       if (
-        !["http:", "https:"].includes(url.protocol) ||
+        !policy.protocols.includes(url.protocol) ||
         url.username ||
         url.password
       )
-        throw invalid();
+        throw policy.onInvalid();
       const hostname = url.hostname.replace(/^\[|\]$/g, "");
       const addresses = isIP(hostname)
         ? [{ address: hostname, family: isIP(hostname) }]
@@ -69,7 +81,7 @@ export async function downloadImage<T>(
         !addresses.length ||
         addresses.some((a) => !publicImageAddress(a.address))
       )
-        throw invalid();
+        throw policy.onInvalid();
       const address = addresses[0]!;
       // Connect to the checked IP; preserve Host and TLS verification for the original hostname.
       const response = await new Promise<import("node:http").IncomingMessage>(
@@ -85,7 +97,7 @@ export async function downloadImage<T>(
               headers: {
                 host: url.host,
                 "user-agent": `Picloom/${packageJson.version}`,
-                accept: "image/*",
+                accept: policy.accept,
                 "accept-encoding": "identity",
               },
               signal,
@@ -100,25 +112,18 @@ export async function downloadImage<T>(
       if ([301, 302, 303, 307, 308].includes(response.statusCode ?? 0)) {
         const location = response.headers.location;
         response.destroy();
-        if (!location || redirects === 5) throw invalid();
+        if (!location || redirects === 5) throw policy.onInvalid();
         url = new URL(location, url);
         continue;
       }
       if (response.statusCode !== 200) {
+        const code = response.statusCode ?? 0;
         response.destroy();
-        throw new AppError(
-          "REMOTE_IMAGE_HTTP",
-          "Image host rejected the download",
-          400,
-        );
+        throw policy.onHttpError(code);
       }
-      if (Number(response.headers["content-length"]) > limit) {
+      if (Number(response.headers["content-length"]) > policy.limit) {
         response.destroy();
-        throw new AppError(
-          "TOO_LARGE",
-          "Remote image exceeds the upload limit",
-          413,
-        );
+        throw new AppError("TOO_LARGE", policy.tooLargeMessage, 413);
       }
       try {
         const name = decodeURIComponent(
@@ -131,16 +136,12 @@ export async function downloadImage<T>(
           new TransformStream<Uint8Array, Uint8Array>({
             transform(chunk, controller) {
               size += chunk.byteLength;
-              if (size > limit)
-                throw new AppError(
-                  "TOO_LARGE",
-                  "Remote image exceeds upload limit",
-                  413,
-                );
+              if (size > policy.limit)
+                throw new AppError("TOO_LARGE", policy.tooLargeMessage, 413);
               controller.enqueue(chunk);
             },
             flush() {
-              if (!size) throw invalid();
+              if (!size) throw policy.onInvalid();
             },
           }),
         );
@@ -149,9 +150,104 @@ export async function downloadImage<T>(
         response.destroy();
       }
     }
-    throw invalid();
+    throw policy.onInvalid();
   } catch (e) {
     if (e instanceof AppError) throw e;
-    throw invalid();
+    throw policy.onInvalid();
   }
 }
+
+export async function downloadImage<T>(
+  value: string,
+  limit: number,
+  parent: AbortSignal,
+  consume: (
+    stream: ReadableStream<Uint8Array>,
+    name: string,
+    signal: AbortSignal,
+  ) => Promise<T>,
+): Promise<T> {
+  return downloadPublicStream(
+    value,
+    parent,
+    {
+      protocols: ["http:", "https:"],
+      limit,
+      timeoutMs: 30_000,
+      accept: "image/*",
+      onInvalid: invalid,
+      onHttpError: () =>
+        new AppError(
+          "REMOTE_IMAGE_HTTP",
+          "Image host rejected the download",
+          400,
+        ),
+      tooLargeMessage: "Remote image exceeds the upload limit",
+    },
+    consume,
+  );
+}
+
+export interface PublicHttpsDownloadOptions {
+  maxBytes: number;
+  timeoutMs?: number;
+  accept?: string;
+  signal?: AbortSignal;
+}
+
+export type PublicHttpsFetcher = (
+  url: string,
+  options: PublicHttpsDownloadOptions,
+) => Promise<Uint8Array>;
+
+export const downloadPublicHttpsBytes: PublicHttpsFetcher = async (
+  value,
+  options,
+) => {
+  const unavailable = () =>
+    new AppError(
+      "MARKETPLACE_UNAVAILABLE",
+      "Could not reach extension marketplace",
+      502,
+    );
+  return downloadPublicStream(
+    value,
+    options.signal,
+    {
+      protocols: ["https:"],
+      limit: options.maxBytes,
+      timeoutMs: options.timeoutMs ?? 30_000,
+      accept: options.accept ?? "*/*",
+      onInvalid: unavailable,
+      onHttpError: (status) =>
+        new AppError(
+          "MARKETPLACE_HTTP",
+          `Marketplace upstream returned HTTP ${status}`,
+          502,
+        ),
+      tooLargeMessage: "Marketplace resource exceeds size limit",
+    },
+    async (stream) => {
+      const reader = stream.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      try {
+        for (;;) {
+          const { done, value: chunk } = await reader.read();
+          if (done) break;
+          total += chunk.byteLength;
+          chunks.push(chunk);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      const out = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        out.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return out;
+    },
+  );
+};

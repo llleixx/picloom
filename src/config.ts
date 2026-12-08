@@ -6,10 +6,13 @@ import {
   type RuntimeSettings,
 } from "../shared/runtime-settings";
 import { resolve } from "node:path";
+export const DEFAULT_REGISTRY_URL =
+  "https://llleixx.github.io/picloom-extensions/registry.json";
 export interface Settings extends RuntimeSettings {
   guestMaxUploadBytes: number | null;
   guestDailyUploadLimit: number | null;
   databaseUrl: string;
+  registryUrl: string;
   trustedProxies: string[];
   root: string;
   origin: string;
@@ -40,6 +43,8 @@ export function settings(overrides: Partial<Settings> = {}): Settings {
     guestMaxUploadBytes: null,
     guestDailyUploadLimit: null,
     databaseUrl: process.env.DATABASE_URL ?? "",
+    registryUrl:
+      process.env.REGISTRY_URL?.trim() || DEFAULT_REGISTRY_URL,
     trustedProxies: (process.env.TRUSTED_PROXIES ?? "")
       .split(",")
       .map((x) => x.trim())
@@ -118,6 +123,20 @@ export function settings(overrides: Partial<Settings> = {}): Settings {
     !["postgres:", "postgresql:"].includes(new URL(value.databaseUrl).protocol)
   )
     throw new Error("DATABASE_URL must use postgres:// or postgresql://");
+  let registryParsed: URL;
+  try {
+    registryParsed = new URL(value.registryUrl);
+  } catch {
+    throw new Error("REGISTRY_URL must be a valid HTTPS URL");
+  }
+  if (
+    registryParsed.protocol !== "https:" ||
+    registryParsed.username ||
+    registryParsed.password
+  )
+    throw new Error(
+      "REGISTRY_URL must use https:// without embedded credentials",
+    );
   if (value.origin) {
     const parsed = new URL(value.origin);
     if (

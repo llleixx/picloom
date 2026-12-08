@@ -344,7 +344,23 @@ export function handler(app: Application) {
         ) {
           if (auth.user.role !== "owner")
             throw new AppError("FORBIDDEN", "Owner required", 403);
-          return await themeRequest(app.themes, req, path, () => body(req));
+          return await themeRequest(
+            app.themes,
+            app.marketplace,
+            req,
+            path,
+            () => body(req),
+          );
+        }
+        if (path === "/api/marketplace" && method === "GET") {
+          if (auth.user.role !== "owner")
+            throw new AppError("FORBIDDEN", "Owner required", 403);
+          return json(
+            await app.marketplace.catalog({
+              refresh: url.searchParams.get("refresh") === "1",
+              signal: req.signal,
+            }),
+          );
         }
         if (path === "/api/access-parameters" && method === "GET")
           return json(await app.configuration.accessParameters());
@@ -428,6 +444,16 @@ export function handler(app: Application) {
           return json(
             await app.packages.inspect(
               await readMultipartPackage(req, "PLUGIN_PACKAGE_INVALID"),
+            ),
+          );
+        }
+        if (path === "/api/plugins/inspect-market" && method === "POST") {
+          const b = await body(req);
+          return json(
+            await app.marketplace.stagePlugin(
+              field(b, "id"),
+              field(b, "version"),
+              req.signal,
             ),
           );
         }

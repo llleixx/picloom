@@ -1,4 +1,5 @@
 import type { Themes } from "../themes/manager";
+import type { Marketplace } from "../core/marketplace";
 import { THEME_PACKAGE_LIMIT } from "../infra/package-staging";
 import { AppError } from "../core/errors";
 import { readMultipartPackage } from "./package-upload";
@@ -16,6 +17,7 @@ function strings(body: Record<string, unknown>, keys: string[]) {
 
 export async function themeRequest(
   themes: Themes,
+  marketplace: Marketplace,
   req: Request,
   path: string,
   body: () => Promise<Record<string, unknown>>,
@@ -47,6 +49,17 @@ export async function themeRequest(
           "THEME_PACKAGE_INVALID",
           THEME_PACKAGE_LIMIT,
         ),
+      ),
+    );
+  }
+  if (path === "/api/themes/inspect-market" && method === "POST") {
+    const b = await body();
+    strings(b, ["id", "version"]);
+    return json(
+      await marketplace.stageTheme(
+        b.id as string,
+        b.version as string,
+        req.signal,
       ),
     );
   }
