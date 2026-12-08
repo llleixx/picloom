@@ -6,6 +6,7 @@
 !bun.lock
 !src/
 !src/**
+src/**/*.md
 !shared/
 !shared/**
 !themes/
