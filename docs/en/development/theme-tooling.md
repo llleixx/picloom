@@ -91,4 +91,4 @@ Install in Picloom:
 2. Click **Configure**, fill out the form and save, inspect **Preview home** / **Preview login**, and click **Apply to site**.
 3. Open the public home page and upload a real image, then test the login flow on the login page.
 
-Bump `version` in `defineTheme` for future releases (installing the same ID and version twice is not allowed). See [Theme Development Guide](./themes.md) for the full API reference.
+Bump `version` in `defineTheme` for future releases (installing the same ID and version twice is not allowed). See [Theme Development Guide](./themes.md) for the full API reference and [Publishing to the Marketplace](./marketplace.md) to list your theme publicly.

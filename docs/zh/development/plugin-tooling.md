@@ -45,7 +45,7 @@ Picloom 支持三类插件，上传时依次按「`upload` 处理 → `path` 生
 import { definePlugin } from "@picloom/plugin-sdk";
 
 export default definePlugin({
-  id: "example.my-date-path",   // 稳定标识，外部插件不能以 builtin. 开头
+  id: "example.my-date-path",   // 稳定标识，外部插件不能以 builtin. 开头，picloom. 保留给官方扩展
   version: "0.1.0",             // 语义化版本（SemVer），决定后台安装的版本号
   kind: "path",
   defaultLocale: "en-US",
@@ -74,7 +74,7 @@ export default definePlugin({
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `id` | 是 | 稳定标识；小写字母开头，可含小写字母、数字、`.`、`_`、`-`，最长 100 字符；不能以 `builtin.` 开头 |
+| `id` | 是 | 稳定标识；小写字母开头，可含小写字母、数字、`.`、`_`、`-`，最长 100 字符；不能以 `builtin.` 开头，`picloom.` 保留给官方扩展 |
 | `version` | 是 | 标准 SemVer 版本（如 `1.0.0`、`1.0.0-rc.1`），最长 64 字符；`package.json` 的版本不影响安装版本 |
 | `kind` | 是 | `"path" \| "storage" \| "processor"` |
 | `apiVersion` | 否 | 宿主协议版本，默认 `1` |
@@ -102,3 +102,4 @@ bun run build
 - 按插件类型继续看：[路径插件](./plugin-path.md)、[存储插件](./plugin-storage.md)、[处理插件](./plugin-api.md)
 - 需要表单配置、密钥、Sharp 或 Worker：[配置、密钥与宿主能力](./plugin-config.md)
 - 写单测、处理报错和版本升级：[错误、测试与打包升级](./plugin-errors.md)
+- 上架到后台插件市场：[发布到扩展市场](./marketplace.md)

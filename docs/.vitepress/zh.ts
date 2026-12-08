@@ -70,6 +70,7 @@ const development = [
     text: "参考",
     items: [
       { text: "配置表单与多语言", link: "/zh/development/schema" },
+      { text: "发布到扩展市场", link: "/zh/development/marketplace" },
     ],
   },
   {

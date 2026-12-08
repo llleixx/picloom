@@ -85,6 +85,7 @@ const development = [
     text: "Reference",
     items: [
       { text: "Config Schema & Localization", link: "/development/schema" },
+      { text: "Publishing to Marketplace", link: "/development/marketplace" },
     ],
   },
   {

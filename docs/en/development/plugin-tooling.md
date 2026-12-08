@@ -45,7 +45,7 @@ Open `src/index.ts`. The scaffold already includes a working plugin that generat
 import { definePlugin } from "@picloom/plugin-sdk";
 
 export default definePlugin({
-  id: "example.my-date-path",   // Stable ID; external plugins cannot start with builtin.
+  id: "example.my-date-path",   // Stable ID; cannot start with builtin., picloom. is reserved for official extensions
   version: "0.1.0",             // SemVer version used as the installed version in the dashboard
   kind: "path",
   defaultLocale: "en-US",
@@ -74,7 +74,7 @@ All plugins use these top-level fields in `definePlugin({...})`:
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `id` | Yes | Stable identifier; starts with a lowercase letter, may contain lowercase letters, digits, `.`, `_`, `-`, max 100 chars; cannot start with `builtin.` |
+| `id` | Yes | Stable identifier; starts with a lowercase letter, may contain lowercase letters, digits, `.`, `_`, `-`, max 100 chars; cannot start with `builtin.`, and `picloom.` is reserved for official extensions |
 | `version` | Yes | Standard SemVer string (e.g. `1.0.0`, `1.0.0-rc.1`), max 64 chars; `package.json` version does not affect the installed version |
 | `kind` | Yes | `"path" \| "storage" \| "processor"` |
 | `apiVersion` | No | Host protocol version, defaults to `1` |
@@ -102,3 +102,4 @@ The output package is written to `dist/<id>-<version>.zip` and contains the extr
 - Continue by plugin type: [Path Plugins](./plugin-path.md), [Storage Plugins](./plugin-storage.md), [Processor Plugins](./plugin-api.md)
 - Add configuration forms, secrets, Sharp, or Workers: [Config, Secrets & Host Services](./plugin-config.md)
 - Write unit tests, handle errors, and ship upgrades: [Errors, Testing & Packaging](./plugin-errors.md)
+- List your plugin in the Marketplace: [Publishing to the Marketplace](./marketplace.md)

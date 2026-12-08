@@ -8,7 +8,7 @@ All theme metadata is declared via `defineTheme({...})` in `src/index.ts`, from 
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `id` | Yes | Stable identifier; starts with a lowercase letter, may contain lowercase letters, digits, `.`, `_`, `-`, max 100 chars; external themes cannot start with `builtin.` |
+| `id` | Yes | Stable identifier; starts with a lowercase letter, may contain lowercase letters, digits, `.`, `_`, `-`, max 100 chars; external themes cannot start with `builtin.`, and `picloom.` is reserved for official extensions |
 | `version` | Yes | Standard SemVer string (e.g. `1.0.0`), max 64 chars |
 | `apiVersion` | No | Host protocol version, defaults to `1` |
 | `author` | No | Author name, max 200 chars |

@@ -151,6 +151,7 @@ LICENSE* / THIRD_PARTY_NOTICES / licenses/**  # Optional bundled licenses
 
 - Picloom **does not** run `bun install` when installing a plugin—all third-party JS dependencies are bundled into the entry point. Node built-ins (`node:*`) are provided natively by Bun, and Sharp is supplied via `services.images.sharp`.
 - The build loads the entry file to extract the manifest; do not perform network requests or file writes at module top level.
+- To list a public release in the dashboard Plugin Marketplace, see [Publishing to the Marketplace](./marketplace.md).
 
 ---
 

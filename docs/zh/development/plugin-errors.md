@@ -151,6 +151,7 @@ LICENSE* / THIRD_PARTY_NOTICES / licenses/**  # 可选，随包分发的许可�
 
 - Picloom 安装插件时**不会**运行 `bun install`，所有第三方 JS 依赖都会随入口打包；Node 内置模块（`node:*`）由 Bun 原生提供，Sharp 复用 `services.images.sharp`。
 - 构建时会加载入口提取清单，不要在模块顶层发网络请求或写文件。
+- 公开发布并上架到后台插件市场见[发布到扩展市场](./marketplace.md)。
 
 ---
 
