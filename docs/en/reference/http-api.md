@@ -340,8 +340,10 @@ Except for public read-only endpoints and `GET /api/plugins` (admin-readable), a
 
 | Method & path | Description |
 | --- | --- |
+| `GET /api/marketplace` | Fetches the plugin and theme marketplace catalog (cached in memory for 15 minutes; `?refresh=1` refreshes upstream) |
 | `GET /api/plugins` | Admin-readable; lists built-in and external plugins (including `manifest`, load status, and storage source instance summaries); `?status=loaded` returns loaded plugins only |
 | `POST /api/plugins/inspect` | `multipart/form-data` (`file` is a ZIP); validates and stages for 15 minutes, returning `{ ticket, manifest, fileCount, expandedBytes }` |
+| `POST /api/plugins/inspect-market` | JSON `{ "id": "…", "version": "…" }`; downloads from the marketplace index, verifies `sha256`, and stages for 15 minutes (same response as `/api/plugins/inspect`) |
 | `POST /api/plugins/install` | JSON `{ "ticket": "…", "confirmTrusted": true }`; `201` returns the installed plugin info |
 | `DELETE /api/plugins/staged/:ticket` | Discards a staged package; returns `{ "ok": true }` |
 | `POST /api/plugins/:id/versions/:version/reload` | Reloads the specified plugin version |
@@ -355,6 +357,7 @@ Except for public read-only endpoints and `GET /api/plugins` (admin-readable), a
 | --- | --- |
 | `GET /api/themes` | Lists all installed theme versions, compatibility status, enabled and default flags, and saved configs |
 | `POST /api/themes/inspect` | `multipart/form-data` (`file` is a ZIP); stages for 15 minutes, returning `{ ticket, manifest, fileCount, expandedBytes }` |
+| `POST /api/themes/inspect-market` | JSON `{ "id": "…", "version": "…" }`; downloads from the marketplace index, verifies `sha256`, and stages for 15 minutes (same response as `/api/themes/inspect`) |
 | `POST /api/themes/install` | JSON `{ "ticket": "…", "confirmTrusted": true }`; `201` returns the installed theme info |
 | `DELETE /api/themes/staged/:ticket` | Discards a staged theme package; returns `{ "ok": true }` |
 | `PUT /api/themes/:id/versions/:version/config` | JSON `{ "config": { ... } }`; validates and saves the config for that version |

@@ -4,7 +4,7 @@
 
 ## 安装与配置
 
-1. 准备主题 ZIP 包（例如 [Horizon](https://github.com/llleixx/picloom-extensions/blob/main/themes/horizon/README.md)、[Studio](https://github.com/llleixx/picloom-extensions/blob/main/themes/studio/README.md) 或 [Terminal](https://github.com/llleixx/picloom-extensions/blob/main/themes/terminal/README.md)），以 Owner 登录并在 **配置 → 主题** 点击右上角 **「上传主题包」**，确认包信息与信任提示后点击 **「安装」**。
+1. 以 Owner 登录并打开 **配置 → 主题**，切换到 **「市场」** 直接选择官方主题（如 [Horizon](https://github.com/llleixx/picloom-extensions/blob/main/themes/horizon/README.md)、[Studio](https://github.com/llleixx/picloom-extensions/blob/main/themes/studio/README.md)、[Terminal](https://github.com/llleixx/picloom-extensions/blob/main/themes/terminal/README.md)）或社区主题点击 **「安装」**，或点击右上角 **「上传主题包」** 选择本地 ZIP 包；核对包信息（社区主题请先核实源码仓库）与信任提示后确认安装。
 2. 在主题卡片点击 **「配置」** 打开右侧配置抽屉，填写主题字段后点击 **「保存配置」**。
 3. 未公开启用时，可点击 **「预览首页」** 或 **「预览登录页」** 检查效果。
 4. 勾选 **「启用主题」** 保存（或在卡片直接点击 **「启用」**）后，即可通过专属链接 `/?theme=<id>@<version>` 与 `/login?theme=<id>@<version>` 公开访问；点击 **「设为默认」** 则将其设为站点根路径 `/` 与 `/login` 的默认主题（自动启用）。

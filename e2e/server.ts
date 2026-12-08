@@ -1,13 +1,144 @@
+import { createHash } from "node:crypto";
 import { definePlugin } from "@picloom/plugin-sdk";
 import { maxUploadBodyBytes } from "../shared/runtime-settings";
 import { bootstrap, initializeDevelopment } from "../src/bootstrap";
 import { handler } from "../src/http/app";
+import type { PublicHttpsFetcher } from "../src/infra/remote-image";
+import { demoCode, demoManifest, zip } from "../tests/package-fixtures";
+import { themePackage } from "../tests/theme-fixtures";
 import sharp from "sharp";
 const scenario = process.env.E2E_SCENARIO;
 if (scenario === "backup") {
   await import("./backup-server");
   process.exit(0);
 }
+function createMarketplaceMock(): PublicHttpsFetcher {
+  const officialPluginManifest = {
+    ...demoManifest,
+    id: "picloom.sample-path",
+    version: "1.1.0",
+    author: "Picloom",
+    messages: {
+      "en-US": {
+        "package.name": "Official Sample Path",
+        "package.description": "Deterministic date-based path generator.",
+      },
+      "zh-CN": {
+        "package.name": "官方示例路径",
+        "package.description": "确定性日期路径生成策略。",
+      },
+    },
+  };
+  const officialPluginZip = new Uint8Array(
+    zip({
+      "plugin.json": JSON.stringify(officialPluginManifest),
+      "index.js": demoCode.replace(
+        JSON.stringify(demoManifest),
+        JSON.stringify(officialPluginManifest),
+      ),
+    }),
+  );
+  const communityPluginManifest = {
+    ...demoManifest,
+    id: "acme.slug-path",
+    version: "1.0.0",
+    author: "Acme Labs",
+    messages: {
+      "en-US": {
+        "package.name": "Acme Slug Path",
+        "package.description": "Community slug path strategy for albums.",
+      },
+      "zh-CN": {
+        "package.name": "Acme 别名路径",
+        "package.description": "面向相册的社区路径生成插件。",
+      },
+    },
+  };
+  const communityPluginZip = new Uint8Array(
+    zip({
+      "plugin.json": JSON.stringify(communityPluginManifest),
+      "index.js": demoCode.replace(
+        JSON.stringify(demoManifest),
+        JSON.stringify(communityPluginManifest),
+      ),
+    }),
+  );
+  const themeZip = new Uint8Array(themePackage("1.3.0"));
+  const hash = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+  const catalog = new TextEncoder().encode(
+    JSON.stringify({
+      format: 1,
+      generatedAt: "2026-12-08T00:00:00.000Z",
+      packages: [
+        {
+          type: "plugin",
+          id: officialPluginManifest.id,
+          version: officialPluginManifest.version,
+          apiVersion: 1,
+          publisher: "official",
+          author: officialPluginManifest.author,
+          repo: "llleixx/picloom-extensions",
+          downloadUrl: "https://market.example.test/official-plugin.zip",
+          sha256: hash(officialPluginZip),
+          size: officialPluginZip.byteLength,
+          defaultLocale: "en-US",
+          messages: officialPluginManifest.messages,
+          kind: "path",
+        },
+        {
+          type: "plugin",
+          id: communityPluginManifest.id,
+          version: communityPluginManifest.version,
+          apiVersion: 1,
+          publisher: "community",
+          author: communityPluginManifest.author,
+          repo: "acme/picloom-slug-path",
+          downloadUrl: "https://market.example.test/community-plugin.zip",
+          sha256: hash(communityPluginZip),
+          size: communityPluginZip.byteLength,
+          defaultLocale: "en-US",
+          messages: communityPluginManifest.messages,
+          kind: "path",
+        },
+        {
+          type: "theme",
+          id: "example.theme",
+          version: "1.3.0",
+          apiVersion: 1,
+          publisher: "official",
+          author: "Picloom",
+          repo: "llleixx/picloom-extensions",
+          downloadUrl: "https://market.example.test/official-theme.zip",
+          sha256: hash(themeZip),
+          size: themeZip.byteLength,
+          defaultLocale: "en-US",
+          messages: {
+            "en-US": {
+              "package.name": "Example Studio Theme",
+              "package.description": "Clean official gallery theme.",
+            },
+            "zh-CN": {
+              "package.name": "示例画廊主题",
+              "package.description": "简洁的官方画廊主题。",
+            },
+          },
+          pages: ["home", "login"],
+        },
+      ],
+    }),
+  );
+  return async (url) => {
+    if (url.endsWith("/registry.json")) return catalog;
+    if (url === "https://market.example.test/official-plugin.zip")
+      return officialPluginZip;
+    if (url === "https://market.example.test/community-plugin.zip")
+      return communityPluginZip;
+    if (url === "https://market.example.test/official-theme.zip")
+      return themeZip;
+    throw new Error(`Unexpected marketplace URL: ${url}`);
+  };
+}
+
 const app = await bootstrap(
   {
     root: process.env.E2E_ROOT!,
@@ -33,6 +164,12 @@ const app = await bootstrap(
           },
         }
       : {},
+  scenario === "marketplace"
+    ? {
+        marketplaceFetcher: createMarketplaceMock(),
+        marketplaceMinRefreshMs: 0,
+      }
+    : {},
 );
 await app.auth.initialize("admin", "test-password-123");
 // Exercise post-save forms and execution without depending on an external service.

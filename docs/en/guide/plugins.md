@@ -1,12 +1,13 @@
 # Install & Use Plugins
 
-Built-in plugins require no installation. External plugins must be installed as ZIP packages by an `Owner` before they can be selected under **Configuration → Storage Sources**, **Upload Profiles**, or **Pipelines**. See [Official Plugins](../reference/plugins.md) for available plugins and configuration fields.
+Built-in plugins require no installation. External plugins must be installed from the Marketplace or uploaded as ZIP packages by an `Owner` before they can be selected under **Configuration → Storage Sources**, **Upload Profiles**, or **Pipelines**. See [Official Plugins](../reference/plugins.md) for available plugins and configuration fields.
 
 ## Install a Plugin
 
-1. Prepare the plugin's release ZIP package (up to 200 MB, bundling all runtime dependencies).
-2. Sign in as `Owner`, go to **Configuration → Plugins**, and click **Upload package** in the top-right corner to choose the ZIP file.
-3. Review the package details, check the trust confirmation, and click **Install**. Once loaded, create instances or add pipeline steps on the corresponding configuration page.
+1. Sign in as `Owner` and go to **Configuration → Plugins**:
+   - **From Marketplace**: Switch to the **Marketplace** tab, browse or search official and community plugins (community entries link to their source GitHub repositories), and click **Install** to download and verify the package.
+   - **Manual ZIP upload**: Prepare a release ZIP package (up to 200 MB, bundling all runtime dependencies) and click **Upload package** in the top-right corner.
+2. Review the package details (verify the source repository for community plugins), check the trust confirmation, and click **Install**. Once loaded, create instances or add pipeline steps on the corresponding configuration page.
 
 Multiple versions of the same plugin can coexist; installing a duplicate with the same plugin ID and version is disallowed.
 

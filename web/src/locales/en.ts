@@ -147,9 +147,13 @@ export const en = {
   "themes.upload": "Upload ZIP (up to 20 MB)",
   "themes.restore": "Restore default theme",
   "themes.defaultActive": "Default theme active",
+  "themes.installTitle": "Install theme?",
+  "themes.installDescription":
+    "Package structure checked. Installing will add its browser code.",
   "themes.confirmTrust":
     "I trust this theme and its access to login credentials.",
   "themes.install": "Install",
+  "themes.empty": "No themes installed.",
   "themes.default": "Default",
   "themes.active": "Enabled",
   "themes.enable": "Enable",
@@ -157,6 +161,12 @@ export const en = {
   "themes.enableAccess": "Enable theme",
   "themes.configure": "Configure",
   "themes.uninstall": "Uninstall",
+  "themes.uninstallTitle": "Uninstall theme?",
+  "themes.uninstallHint":
+    "Removes this version and its saved configuration. Other versions and images are kept.",
+  "themes.uninstallConfirm": "Uninstall theme",
+  "themes.uninstalled": "Theme uninstalled",
+  "themes.disableBeforeUninstall": "Disable this theme before uninstalling.",
   "themes.noConfig": "This theme has no configuration options.",
   "themes.saveConfig": "Save configuration",
   "themes.previewHome": "Preview home",
@@ -1032,4 +1042,28 @@ export const en = {
   "errors.httpStatus": "Request failed ({status}).",
   "errors.requestId": " · Request {id}",
   "processing.integerRange": "{field} must be an integer from 1 to {max}.",
+  "marketplace.tab.installed": "Installed",
+  "marketplace.tab.market": "Marketplace",
+  "marketplace.official": "Official",
+  "marketplace.community": "Community",
+  "marketplace.searchPlugins": "Search plugins",
+  "marketplace.searchThemes": "Search themes",
+  "marketplace.allKinds": "All types",
+  "marketplace.allPublishers": "All sources",
+  "marketplace.empty": "No matching extensions found.",
+  "marketplace.installed": "Installed",
+  "marketplace.getUpdate": "Get v{version}",
+  "marketplace.updateAvailable": "Update v{version}",
+  "marketplace.downloading": "Downloading…",
+  "marketplace.communityNotice":
+    "Third-party extension from {repo}. Review the source repository before trusting it.",
+  "marketplace.themePages.home": "Home",
+  "marketplace.themePages.login": "Login",
+  "themes.installed": "Theme installed.",
+  "errors.marketplace_unavailable":
+    "Cannot reach the extension marketplace. Try again later.",
+  "errors.marketplace_invalid":
+    "Extension marketplace returned invalid data.",
+  "errors.package_checksum_mismatch":
+    "Downloaded package checksum mismatch. Installation aborted.",
 } as const;

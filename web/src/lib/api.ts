@@ -154,6 +154,10 @@ const messages: Record<string, MessageKey> = {
   PLUGIN_OUTPUT: "errors.plugin_output",
   PLUGIN_RESULT: "errors.plugin_result",
   SCHEMA_MISMATCH: "errors.schema_mismatch",
+  MARKETPLACE_UNAVAILABLE: "errors.marketplace_unavailable",
+  MARKETPLACE_HTTP: "errors.marketplace_unavailable",
+  MARKETPLACE_INVALID: "errors.marketplace_invalid",
+  PACKAGE_CHECKSUM_MISMATCH: "errors.package_checksum_mismatch",
 };
 export function errorMessage(code?: string | null): string {
   return t(

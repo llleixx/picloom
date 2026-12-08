@@ -24,10 +24,18 @@ test("theme installation, drafts, preview, full replacement, upload, isolation a
     mimeType: "application/zip",
     buffer: themePackage("1.0.0", code),
   });
-  await page
+  const installDialog = page.getByRole("dialog", { name: "Install theme?" });
+  await expect(installDialog).toBeVisible();
+  await expect(
+    installDialog.getByRole("button", { name: "Install", exact: true }),
+  ).toBeDisabled();
+  await installDialog
     .getByLabel("I trust this theme and its access to login credentials.")
     .check();
-  await page.getByRole("button", { name: "Install", exact: true }).click();
+  await installDialog
+    .getByRole("button", { name: "Install", exact: true })
+    .click();
+  await expect(installDialog).toHaveCount(0);
   await expect(page.getByText("example.theme", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Configure", exact: true }).last().click();
   await page.getByLabel("heading", { exact: true }).fill("Candidate");
@@ -267,10 +275,15 @@ test("localized arrays have one structure and persist edits without language fal
       "entry.js": "export function mount(){return {dispose(){}}}",
     }),
   });
-  await page
+  const installDialog = page.getByRole("dialog", { name: "Install theme?" });
+  await expect(installDialog).toBeVisible();
+  await installDialog
     .getByLabel("I trust this theme and its access to login credentials.")
     .check();
-  await page.getByRole("button", { name: "Install", exact: true }).click();
+  await installDialog
+    .getByRole("button", { name: "Install", exact: true })
+    .click();
+  await expect(installDialog).toHaveCount(0);
   await expect(page.getByText("test.arrays", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Configure", exact: true }).last().click();
   await expect(page.getByLabel("choice", { exact: true })).toHaveValue(
@@ -321,6 +334,20 @@ test("localized arrays have one structure and persist edits without language fal
     { title: { "zh-CN": "第二项" } },
     { title: { "en-US": "English", "zh-CN": "中文" }, url: "/one" },
   ]);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page
+    .getByRole("button", { name: "More actions for Arrays · v1.0.0", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Uninstall", exact: true }).click();
+  const uninstallDialog = page.getByRole("dialog", {
+    name: "Uninstall theme?",
+  });
+  await expect(uninstallDialog).toBeVisible();
+  await uninstallDialog
+    .getByRole("button", { name: "Uninstall theme", exact: true })
+    .click();
+  await expect(uninstallDialog).toHaveCount(0);
+  await expect(page.getByText("test.arrays", { exact: true })).toHaveCount(0);
 });
 
 test("theme entry, styles, preview and context assets preserve literal percent paths", async ({

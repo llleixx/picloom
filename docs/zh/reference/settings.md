@@ -21,6 +21,7 @@
 | `HOST` / `PORT` | `127.0.0.1` / `7425`（端口 1–65535） | 进程监听地址与端口；Docker 镜像内固定 `HOST=0.0.0.0`、`PORT=7425`，宿主机映射由 `PUBLISH_ADDRESS` 与 `HTTP_PORT` 控制 |
 | `INITIAL_OWNER_USERNAME` | `admin` | 仅数据库尚无用户时生效；去首尾空白并转小写，1–64 位 `a-z0-9_.-`，非法值会阻止首次启动 |
 | `INITIAL_OWNER_PASSWORD` | 空；指定时至少 6 字符 | 仅首次创建 Owner 时生效；留空时随机生成并打印一次 |
+| `REGISTRY_URL` | `https://llleixx.github.io/picloom-extensions/registry.json` | 扩展市场索引地址，须为不含账号密码的公网 `https://` URL |
 
 目录挂载见 [Docker 部署](../operations/deploy.md)，反向代理见 [域名与反向代理](../operations/proxy.md)。
 

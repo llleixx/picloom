@@ -340,8 +340,10 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
 
 | 方法与路径 | 说明 |
 | --- | --- |
+| `GET /api/marketplace` | 获取插件与主题市场目录（内存缓存 15 分钟，`?refresh=1` 重新拉取） |
 | `GET /api/plugins` | 管理员可读；列出内置与外部插件（含 `manifest`、加载状态与存储源实例摘要），`?status=loaded` 仅返回已加载插件 |
 | `POST /api/plugins/inspect` | `multipart/form-data`（`file` 为 ZIP），校验并暂存 15 分钟，返回 `{ ticket, manifest, fileCount, expandedBytes }` |
+| `POST /api/plugins/inspect-market` | JSON `{ "id": "…", "version": "…" }`，按市场索引下载、核对 `sha256` 并暂存 15 分钟，返回同 `/api/plugins/inspect` |
 | `POST /api/plugins/install` | JSON `{ "ticket": "…", "confirmTrusted": true }`，`201` 返回已安装插件信息 |
 | `DELETE /api/plugins/staged/:ticket` | 取消暂存安装包，返回 `{ "ok": true }` |
 | `POST /api/plugins/:id/versions/:version/reload` | 重新加载指定插件版本 |
@@ -355,6 +357,7 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
 | --- | --- |
 | `GET /api/themes` | 列出全部已安装主题版本、兼容状态、启用与默认标记及已保存配置 |
 | `POST /api/themes/inspect` | `multipart/form-data`（`file` 为 ZIP），暂存 15 分钟，返回 `{ ticket, manifest, fileCount, expandedBytes }` |
+| `POST /api/themes/inspect-market` | JSON `{ "id": "…", "version": "…" }`，按市场索引下载、核对 `sha256` 并暂存 15 分钟，返回同 `/api/themes/inspect` |
 | `POST /api/themes/install` | JSON `{ "ticket": "…", "confirmTrusted": true }`，`201` 返回已安装主题信息 |
 | `DELETE /api/themes/staged/:ticket` | 取消暂存主题包，返回 `{ "ok": true }` |
 | `PUT /api/themes/:id/versions/:version/config` | JSON `{ "config": { ... } }`，完整校验并保存该版本配置 |

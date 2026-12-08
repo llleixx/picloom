@@ -21,6 +21,7 @@ Runtime settings are persisted on first startup, so modify existing deployments 
 | `HOST` / `PORT` | `127.0.0.1` / `7425` (port 1–65535) | Process listen address and port; inside the Docker image these are fixed to `HOST=0.0.0.0` and `PORT=7425`, while host mapping is controlled by `PUBLISH_ADDRESS` and `HTTP_PORT` |
 | `INITIAL_OWNER_USERNAME` | `admin` | Applied only when the database has no users; trimmed and lowercased, 1–64 chars matching `a-z0-9_.-`; invalid values block initial startup |
 | `INITIAL_OWNER_PASSWORD` | Empty; at least 6 chars when set | Applied only when creating the initial Owner; if empty, a random password is generated and printed once |
+| `REGISTRY_URL` | `https://llleixx.github.io/picloom-extensions/registry.json` | Extension marketplace index URL; must be a public `https://` URL without embedded credentials |
 
 For volume mounts, see [Docker Deployment](../operations/deploy.md). For reverse proxies, see [Domains & Reverse Proxy](../operations/proxy.md).
 
