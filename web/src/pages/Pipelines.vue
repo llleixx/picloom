@@ -72,16 +72,25 @@ async function remove() {
 </script>
 <template>
   <section>
-    <div class="page-header">
-      <h1 class="page-heading">{{ t("pipelines.title") }}</h1>
+    <header class="page-header">
+      <div class="min-w-0">
+        <h1 class="page-heading">{{ t("pipelines.title") }}</h1>
+        <p class="mt-2 subtle">{{ t("pipelines.description") }}</p>
+      </div>
       <Button @click="edit()"><Plus />{{ t("ui.create") }}</Button>
-    </div>
-    <p v-if="pipelines.isPending.value" class="subtle">{{ t("ui.loading") }}</p>
-    <div v-if="error || pipelines.error.value" role="alert" class="error-box">
-      {{ error || errorText(pipelines.error.value) }}
+    </header>
+    <p v-if="pipelines.isPending.value" role="status" class="subtle">
+      {{ t("ui.loading") }}
+    </p>
+    <div
+      v-if="(error && !deleting) || pipelines.error.value"
+      role="alert"
+      class="error-box mb-4 flex flex-wrap items-center justify-between gap-3"
+    >
+      <span>{{ error || errorText(pipelines.error.value) }}</span>
       <Button
         v-if="pipelines.error.value"
-        variant="ghost"
+        variant="outline"
         size="sm"
         @click="pipelines.refetch()"
         >{{ t("ui.retry") }}</Button
@@ -178,7 +187,10 @@ async function remove() {
       :open="!!deleting"
       @update:open="
         (value) => {
-          if (!value) deleting = undefined;
+          if (!value && !busy) {
+            deleting = undefined;
+            error = '';
+          }
         }
       "
       ><DialogContent :busy="busy">
@@ -189,7 +201,10 @@ async function remove() {
           <Button
             variant="outline"
             :disabled="busy"
-            @click="deleting = undefined"
+            @click="
+              deleting = undefined;
+              error = '';
+            "
             >{{ t("ui.cancel") }}</Button
           ><Button variant="destructive" :loading="busy" @click="remove">{{
             busy ? t("ui.deletingNow") : t("ui.confirmDelete")

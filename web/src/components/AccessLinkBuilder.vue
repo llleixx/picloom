@@ -249,12 +249,20 @@ async function showPreview() {
 <template>
   <section class="space-y-3">
     <CopyResult :url="url" :label="t('linkBuilder.title')" open-link />
-    <p v-if="query.error.value" class="error-box">
-      {{ errorText(query.error.value) }}
-      <Button variant="ghost" size="sm" @click="query.refetch()">{{
-        t("ui.retry")
-      }}</Button>
-    </p>
+    <div
+      v-if="query.error.value"
+      role="alert"
+      class="error-box flex flex-wrap items-center justify-between gap-3"
+    >
+      <span>{{ errorText(query.error.value) }}</span>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        @click="query.refetch()"
+        >{{ t("ui.retry") }}</Button
+      >
+    </div>
     <LoaderCircle
       v-else-if="query.isPending.value"
       class="animate-spin"

@@ -81,11 +81,15 @@ function edit(id?: string) {
           .join(" → ")
       }}
     </p>
-    <div v-if="pipelines.error.value" role="alert" class="error-box">
-      {{ errorText(pipelines.error.value)
-      }}<Button
+    <div
+      v-if="pipelines.error.value"
+      role="alert"
+      class="error-box flex flex-wrap items-center justify-between gap-3"
+    >
+      <span>{{ errorText(pipelines.error.value) }}</span>
+      <Button
         type="button"
-        variant="ghost"
+        variant="outline"
         size="sm"
         @click="pipelines.refetch()"
         >{{ t("ui.retry") }}</Button

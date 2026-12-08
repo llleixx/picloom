@@ -251,14 +251,21 @@ async function save() {
 <template>
   <div class="max-w-2xl">
     <header class="page-header">
-      <h1 class="page-heading">{{ t("settings.title") }}</h1>
+      <div class="min-w-0">
+        <h1 class="page-heading">{{ t("settings.title") }}</h1>
+        <p class="mt-2 subtle">{{ t("settings.description") }}</p>
+      </div>
     </header>
-    <p v-if="query.isPending.value" class="subtle mt-6">
+    <p v-if="query.isPending.value" role="status" class="subtle mt-6">
       {{ t("ui.loading") }}
     </p>
-    <div v-else-if="query.isError.value && !loaded" class="mt-6 space-y-3">
-      <p role="alert" class="error-box">{{ errorText(query.error.value) }}</p>
-      <Button variant="outline" @click="query.refetch()">{{
+    <div
+      v-else-if="query.isError.value && !loaded"
+      role="alert"
+      class="error-box mt-6 flex flex-wrap items-center justify-between gap-3"
+    >
+      <span>{{ errorText(query.error.value) }}</span>
+      <Button variant="outline" size="sm" @click="query.refetch()">{{
         t("ui.retry")
       }}</Button>
     </div>
@@ -572,7 +579,7 @@ async function save() {
             v-if="
               fields['/guestMaxUploadBytes'] || fields['/guestDailyUploadLimit']
             "
-            class="text-destructive"
+            class="text-sm text-destructive"
           >
             {{
               fields["/guestMaxUploadBytes"] || fields["/guestDailyUploadLimit"]

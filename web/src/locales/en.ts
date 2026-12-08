@@ -328,6 +328,8 @@ export const en = {
   "images.blockedHint": "Public access is blocked.",
   "images.restoreAccess": "Restore access",
   "users.title": "Users",
+  "users.subtitle":
+    "Manage accounts, roles, upload limits, and profile permissions.",
   "users.member": "Member",
   "users.active": "Active",
   "users.deleteTitle": "Delete user {username}?",
@@ -495,6 +497,8 @@ export const en = {
   "system.diskUsage": "{used} used, {available} available",
   "statistics.noFormatData": "No data for this measure.",
   "system.title": "System",
+  "system.description":
+    "View usage statistics, local storage, background tasks, and backups.",
   "system.images": "Ready images",
   "system.originalBytes": "Original size",
   "system.uptime": "Service uptime",
@@ -531,6 +535,8 @@ export const en = {
   "settings.cacheHint":
     "Controls browser and CDN caching through response headers, not server cache capacity. Default: 300 seconds; 0 revalidates before reuse. Cached images may remain visible until expiry after deletion or rule changes.",
   "settings.title": "Settings",
+  "settings.description":
+    "Configure site information, upload and processing limits, hotlink protection, and caching.",
   "settings.publicImageAccess": "Public image access",
   "settings.blockedImageUrl": "Blocked image placeholder URL",
   "settings.blockedImageHint":
@@ -603,6 +609,8 @@ export const en = {
   "plugins.enableParameter": "Enable {name}",
 
   "pipelines.title": "Pipelines",
+  "pipelines.description":
+    "Configure reusable upload, post-save, and site-wide access processing steps.",
   "pipelines.name": "Pipeline name",
   "pipelines.kind": "Pipeline type",
   "pipelines.upload": "Upload Pipeline",

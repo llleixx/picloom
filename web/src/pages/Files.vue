@@ -750,7 +750,7 @@ async function navigate(direction: -1 | 1) {
 </script>
 <template>
   <section>
-    <div class="page-header">
+    <header class="page-header">
       <div class="min-w-0">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <h1 class="page-heading break-all">
@@ -793,19 +793,19 @@ async function navigate(direction: -1 | 1) {
           t(collectionId ? "organization.uploadHere" : "ui.uploadImages")
         }}</Button
       >
-    </div>
+    </header>
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <form
         class="relative min-w-32 flex-1"
         @submit.prevent="update({ q: search || undefined })"
       >
         <Search
-          class="absolute left-3 top-2.5 text-muted-foreground"
-          :size="17"
+          :size="16"
+          class="pointer-events-none absolute left-3 top-2.5 text-muted-foreground"
         /><Input
           v-model="search"
           :aria-label="t('ui.searchImages')"
-          class="pl-10"
+          class="pl-9"
           :placeholder="t('ui.searchPathOrFileId')"
           maxlength="2048"
         />
@@ -1214,9 +1214,13 @@ async function navigate(direction: -1 | 1) {
       />
       <span class="sr-only">{{ t("ui.loadingImages") }}</span>
     </div>
-    <div v-else-if="files.error.value" role="alert" class="error-box">
-      {{ errorText(files.error.value)
-      }}<Button variant="ghost" size="sm" @click="files.refetch()">{{
+    <div
+      v-else-if="files.error.value"
+      role="alert"
+      class="error-box flex flex-wrap items-center justify-between gap-3"
+    >
+      <span>{{ errorText(files.error.value) }}</span>
+      <Button variant="outline" size="sm" @click="files.refetch()">{{
         t("ui.retry")
       }}</Button>
     </div>
@@ -1562,7 +1566,7 @@ async function navigate(direction: -1 | 1) {
           :disabled="bulkBusy"
         />
         <p v-if="!isAdmin" class="subtle">{{ t("removal.deleteHint") }}</p>
-        <div class="mt-4 flex justify-end gap-2">
+        <div class="flex justify-end gap-2">
           <Button
             variant="outline"
             :disabled="bulkBusy"

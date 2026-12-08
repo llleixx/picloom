@@ -223,12 +223,14 @@ async function save() {
 <template>
   <Sheet v-model:open="open">
     <SheetContent :busy="busy" class="w-full overflow-y-auto sm:max-w-2xl">
-      <SheetTitle
+      <SheetTitle class="pr-6"
         >{{ t("plugins.upgradeConfigurations") }} · {{ name }}</SheetTitle
       >
       <SheetDescription>{{ t("plugins.upgradeDescription") }}</SheetDescription>
-      <p v-if="error" role="alert" class="error-box">{{ error }}</p>
-      <p v-if="busy && !draft" class="subtle">{{ t("ui.loading") }}</p>
+      <p v-if="error && !editing" role="alert" class="error-box">{{ error }}</p>
+      <p v-if="busy && !draft" role="status" class="subtle">
+        {{ t("ui.loading") }}
+      </p>
       <div class="divide-y border-y">
         <div
           v-for="u in outdated"
@@ -279,7 +281,17 @@ async function save() {
       <p v-if="!busy && !outdated.length" class="subtle">
         {{ t("plugins.upToDate") }}
       </p>
-      <Dialog v-model:open="editing">
+      <Dialog
+        :open="editing"
+        @update:open="
+          (value) => {
+            if (!value && !busy) {
+              editing = false;
+              error = '';
+            }
+          }
+        "
+      >
         <DialogContent :busy="busy" class="max-h-[85vh] overflow-y-auto">
           <DialogTitle>{{ t("plugins.completeUpgrade") }}</DialogTitle>
           <DialogDescription>{{
@@ -315,13 +327,17 @@ async function save() {
                 <Button
                   type="button"
                   variant="outline"
-                  @click="editing = false"
+                  :disabled="busy"
+                  @click="
+                    editing = false;
+                    error = '';
+                  "
                   >{{ t("ui.cancel") }}</Button
                 >
                 <Button
                   type="submit"
                   :loading="busy"
-                  :disabled="!draft.upgrade || !ready"
+                  :disabled="busy || !draft.upgrade || !ready"
                   >{{ t("plugins.saveUpgrade") }}</Button
                 >
               </div>

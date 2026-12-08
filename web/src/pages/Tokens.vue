@@ -175,6 +175,7 @@ async function revoke() {
         </label>
         <Button
           type="submit"
+          :loading="savingDefault"
           :disabled="
             savingDefault ||
             defaults.isPending.value ||
@@ -238,14 +239,18 @@ async function revoke() {
       </div>
       <fieldset v-if="scope === 'selected'" class="space-y-2">
         <legend class="mb-2 text-sm">{{ t("tokens.allowedProfiles") }}</legend>
-        <p v-if="profiles.isPending.value" class="subtle">
+        <p v-if="profiles.isPending.value" role="status" class="subtle">
           {{ t("ui.loading") }}
         </p>
-        <div v-else-if="profiles.error.value" role="alert" class="error-box">
-          {{ errorText(profiles.error.value)
-          }}<Button
+        <div
+          v-else-if="profiles.error.value"
+          role="alert"
+          class="error-box flex flex-wrap items-center justify-between gap-3"
+        >
+          <span>{{ errorText(profiles.error.value) }}</span>
+          <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             size="sm"
             @click="profiles.refetch()"
             >{{ t("ui.retry") }}</Button
@@ -265,20 +270,28 @@ async function revoke() {
         </label>
       </fieldset>
       <Button type="submit" :loading="busy && !revokeId" :disabled="busy"
-        ><Plus v-if="!busy" />{{
+        ><Plus v-if="!(busy && !revokeId)" />{{
           busy && !revokeId ? t("ui.creating") : t("ui.createToken")
         }}</Button
       >
     </form>
-    <p v-if="error" role="alert" class="error-box mb-4">{{ error }}</p>
-    <p v-if="tokens.isPending.value" class="subtle">{{ t("ui.loading") }}</p>
-    <div v-else-if="tokens.error.value" class="error-box">
-      {{ errorText(tokens.error.value)
-      }}<Button variant="ghost" size="sm" @click="tokens.refetch()">{{
+    <p v-if="error && !revokeId" role="alert" class="error-box mb-4">
+      {{ error }}
+    </p>
+    <p v-if="tokens.isPending.value" role="status" class="subtle">
+      {{ t("ui.loading") }}
+    </p>
+    <div
+      v-else-if="tokens.error.value"
+      role="alert"
+      class="error-box flex flex-wrap items-center justify-between gap-3"
+    >
+      <span>{{ errorText(tokens.error.value) }}</span>
+      <Button variant="outline" size="sm" @click="tokens.refetch()">{{
         t("ui.retry")
       }}</Button>
     </div>
-    <div v-else-if="!tokens.data.value?.length" class="py-12 text-center">
+    <div v-else-if="!tokens.data.value?.length" class="py-16 text-center">
       <KeyRound class="mx-auto mb-4 text-muted-foreground" :size="28" />
       <p>{{ t("ui.noTokensYet") }}</p>
       <p class="mt-2 subtle">{{ t("ui.createATokenForYourUploadTool") }}</p>
@@ -355,7 +368,10 @@ async function revoke() {
       :open="!!revokeId"
       @update:open="
         (value) => {
-          if (!value) revokeId = '';
+          if (!value && !busy) {
+            revokeId = '';
+            error = '';
+          }
         }
       "
       ><DialogContent :busy="busy"
@@ -363,11 +379,16 @@ async function revoke() {
         ><DialogDescription>{{
           t("ui.appsUsingThisTokenWillLoseUpload")
         }}</DialogDescription>
-        <p v-if="error" class="error-box">{{ error }}</p>
+        <p v-if="error" role="alert" class="error-box">{{ error }}</p>
         <div class="flex justify-end gap-2">
-          <Button variant="outline" :disabled="busy" @click="revokeId = ''">{{
-            t("ui.cancel")
-          }}</Button
+          <Button
+            variant="outline"
+            :disabled="busy"
+            @click="
+              revokeId = '';
+              error = '';
+            "
+            >{{ t("ui.cancel") }}</Button
           ><Button variant="destructive" :loading="busy" @click="revoke">{{
             busy ? t("ui.revoking") : t("ui.revokeToken2")
           }}</Button>

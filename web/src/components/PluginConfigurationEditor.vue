@@ -239,6 +239,7 @@ watch(
         <Button
           type="button"
           variant="outline"
+          :loading="upgrading"
           :disabled="!targetVersion || upgrading"
           @click="previewUpgrade"
           >{{ t("plugins.previewUpgrade") }}</Button

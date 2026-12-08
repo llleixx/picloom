@@ -101,9 +101,12 @@ function submit() {
         <Button variant="outline" :disabled="busy" @click="open = false">{{
           t("ui.cancel")
         }}</Button>
-        <Button :disabled="busy || !chosen || !profile" @click="submit">{{
-          t("images.replace")
-        }}</Button>
+        <Button
+          :loading="busy"
+          :disabled="busy || !chosen || !profile"
+          @click="submit"
+          >{{ t("images.replace") }}</Button
+        >
       </div>
     </DialogContent>
   </Dialog>

@@ -82,31 +82,50 @@ const kinds = computed(() => ({
 <template>
   <div class="max-w-6xl">
     <header class="page-header">
-      <h1 class="page-heading">{{ t("system.title") }}</h1>
+      <div class="min-w-0">
+        <h1 class="page-heading">{{ t("system.title") }}</h1>
+        <p class="mt-2 subtle">{{ t("system.description") }}</p>
+      </div>
     </header>
-    <div
-      class="mb-6 flex gap-1 border-b pb-3"
-      role="tablist"
-      :aria-label="t('system.title')"
-    >
-      <Button
-        id="statistics-tab"
-        role="tab"
-        aria-controls="statistics-panel"
-        :aria-selected="tab === 'statistics'"
-        :variant="tab === 'statistics' ? 'secondary' : 'ghost'"
-        @click="selectTab('statistics')"
-        >{{ t("statistics.title") }}</Button
+    <div class="mb-6 border-b pb-3">
+      <div
+        role="tablist"
+        :aria-label="t('system.title')"
+        class="inline-flex rounded-lg bg-muted p-1 text-sm"
       >
-      <Button
-        id="maintenance-tab"
-        role="tab"
-        aria-controls="maintenance-panel"
-        :aria-selected="tab === 'system'"
-        :variant="tab === 'system' ? 'secondary' : 'ghost'"
-        @click="selectTab('system')"
-        >{{ t("system.maintenance") }}</Button
-      >
+        <button
+          id="statistics-tab"
+          type="button"
+          role="tab"
+          aria-controls="statistics-panel"
+          :aria-selected="tab === 'statistics'"
+          class="rounded-md px-3 py-1.5 font-medium"
+          :class="
+            tab === 'statistics'
+              ? 'bg-background text-foreground shadow-sm'
+              : 'bg-transparent text-muted-foreground hover:text-foreground'
+          "
+          @click="selectTab('statistics')"
+        >
+          {{ t("statistics.title") }}
+        </button>
+        <button
+          id="maintenance-tab"
+          type="button"
+          role="tab"
+          aria-controls="maintenance-panel"
+          :aria-selected="tab === 'system'"
+          class="rounded-md px-3 py-1.5 font-medium"
+          :class="
+            tab === 'system'
+              ? 'bg-background text-foreground shadow-sm'
+              : 'bg-transparent text-muted-foreground hover:text-foreground'
+          "
+          @click="selectTab('system')"
+        >
+          {{ t("system.maintenance") }}
+        </button>
+      </div>
     </div>
     <div
       v-if="tab === 'statistics'"
@@ -123,12 +142,16 @@ const kinds = computed(() => ({
       aria-labelledby="maintenance-tab"
       class="max-w-4xl"
     >
-      <p v-if="query.isPending.value" class="subtle mt-6">
+      <p v-if="query.isPending.value" role="status" class="subtle mt-6">
         {{ t("ui.loading") }}
       </p>
-      <div v-if="query.isError.value" class="mt-6 space-y-3">
-        <p role="alert" class="error-box">{{ errorText(query.error.value) }}</p>
-        <Button variant="outline" @click="query.refetch()">{{
+      <div
+        v-if="query.isError.value"
+        role="alert"
+        class="error-box mt-6 flex flex-wrap items-center justify-between gap-3"
+      >
+        <span>{{ errorText(query.error.value) }}</span>
+        <Button variant="outline" size="sm" @click="query.refetch()">{{
           t("ui.retry")
         }}</Button>
       </div>
@@ -273,7 +296,7 @@ const kinds = computed(() => ({
         <DialogTitle>{{ t("system.clearCache") }}</DialogTitle>
         <DialogDescription>{{ t("system.clearCacheHint") }}</DialogDescription>
         <p v-if="clearError" role="alert" class="error-box">{{ clearError }}</p>
-        <div class="mt-4 flex justify-end gap-2">
+        <div class="flex justify-end gap-2">
           <Button
             variant="outline"
             :disabled="clearing"

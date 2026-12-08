@@ -136,9 +136,13 @@ const additions = (day?: number) =>
     <p v-if="query.isPending.value" class="subtle" role="status">
       {{ t("ui.loading") }}
     </p>
-    <div v-if="query.isError.value" class="space-y-3">
-      <p class="error-box" role="alert">{{ errorText(query.error.value) }}</p>
-      <Button variant="outline" @click="query.refetch()">{{
+    <div
+      v-if="query.isError.value"
+      role="alert"
+      class="error-box flex flex-wrap items-center justify-between gap-3"
+    >
+      <span>{{ errorText(query.error.value) }}</span>
+      <Button variant="outline" size="sm" @click="query.refetch()">{{
         t("ui.retry")
       }}</Button>
     </div>

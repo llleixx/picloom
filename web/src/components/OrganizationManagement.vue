@@ -217,8 +217,8 @@ function browse(item: TagView | CollectionView) {
       </Button>
     </header>
     <div class="space-y-4">
-      <div class="flex min-w-0 items-center gap-2">
-        <div class="relative min-w-0 flex-1">
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <div class="relative min-w-44 flex-1">
           <Search
             :size="16"
             class="pointer-events-none absolute left-3 top-2.5 text-muted-foreground"
@@ -278,14 +278,27 @@ function browse(item: TagView | CollectionView) {
           </DropdownMenuPortal>
         </DropdownMenuRoot>
       </div>
-      <p v-if="list.isPending.value" class="subtle">{{ t("ui.loading") }}</p>
-      <p v-else-if="list.error.value" role="alert" class="error-box">
-        {{ errorText(list.error.value) }}
+      <p v-if="list.isPending.value" role="status" class="subtle">
+        {{ t("ui.loading") }}
       </p>
-      <p v-else-if="!list.data.value?.items.length" class="subtle">
+      <div
+        v-else-if="list.error.value"
+        role="alert"
+        class="error-box flex flex-wrap items-center justify-between gap-3"
+      >
+        <span>{{ errorText(list.error.value) }}</span>
+        <Button variant="outline" size="sm" @click="list.refetch()">{{
+          t("ui.retry")
+        }}</Button>
+      </div>
+      <p
+        v-else-if="!list.data.value?.items.length"
+        class="py-16 text-center subtle"
+      >
         {{ t("organization.empty") }}
       </p>
       <div
+        v-else
         :class="
           kind === 'collections'
             ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3'
@@ -382,7 +395,17 @@ function browse(item: TagView | CollectionView) {
           >{{ t("organization.next") }}</Button
         >
       </footer>
-      <Dialog v-model:open="editing">
+      <Dialog
+        :open="editing"
+        @update:open="
+          (value) => {
+            if (!value && !busy) {
+              editing = false;
+              error = '';
+            }
+          }
+        "
+      >
         <DialogContent :busy="busy">
           <DialogTitle class="pr-6">{{
             target ? editLabel : createLabel
@@ -410,15 +433,30 @@ function browse(item: TagView | CollectionView) {
                 type="button"
                 variant="outline"
                 :disabled="busy"
-                @click="editing = false"
+                @click="
+                  editing = false;
+                  error = '';
+                "
                 >{{ t("ui.cancel") }}</Button
               >
-              <Button type="submit" :loading="busy">{{ t("ui.save") }}</Button>
+              <Button type="submit" :loading="busy">{{
+                busy ? t("ui.saving") : t("ui.save")
+              }}</Button>
             </div>
           </form>
         </DialogContent>
       </Dialog>
-      <Dialog v-model:open="removing">
+      <Dialog
+        :open="removing"
+        @update:open="
+          (value) => {
+            if (!value && !busy) {
+              removing = false;
+              error = '';
+            }
+          }
+        "
+      >
         <DialogContent :busy="busy">
           <DialogTitle class="pr-6">{{ deleteLabel }}</DialogTitle>
           <p class="break-all text-sm font-medium">{{ target?.name }}</p>
@@ -430,11 +468,14 @@ function browse(item: TagView | CollectionView) {
             <Button
               variant="outline"
               :disabled="busy"
-              @click="removing = false"
+              @click="
+                removing = false;
+                error = '';
+              "
               >{{ t("ui.cancel") }}</Button
             >
             <Button variant="destructive" :loading="busy" @click="remove">{{
-              t("ui.confirmDelete")
+              busy ? t("ui.deletingNow") : t("ui.confirmDelete")
             }}</Button>
           </div>
         </DialogContent>

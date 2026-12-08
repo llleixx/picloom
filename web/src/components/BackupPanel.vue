@@ -21,6 +21,7 @@ const query = useQuery({
   queryFn: () => api<BackupView[]>("/api/system/backups"),
 });
 const busy = ref(false),
+  creating = ref(false),
   error = ref(""),
   selected = ref<BackupView | null>(null),
   action = ref<"restore" | "delete">("restore"),
@@ -40,7 +41,10 @@ async function run(action: () => Promise<unknown>) {
 }
 function create() {
   action.value = "restore";
-  return run(() => api("/api/system/backups", { method: "POST" }));
+  creating.value = true;
+  return run(() => api("/api/system/backups", { method: "POST" })).finally(
+    () => (creating.value = false),
+  );
 }
 async function upload(event: Event) {
   const input = event.target as HTMLInputElement,
@@ -93,7 +97,7 @@ async function restore() {
       <p class="subtle mt-2">{{ t("backup.hint") }}</p>
       <p class="subtle mt-2">{{ t("backup.sensitive") }}</p>
       <div class="mt-4 flex flex-wrap gap-2">
-        <Button :disabled="busy" @click="create">{{
+        <Button :loading="creating" :disabled="busy" @click="create">{{
           t("backup.create")
         }}</Button>
         <Button
@@ -117,10 +121,20 @@ async function restore() {
       <p v-if="error && !selected" role="alert" class="error-box mt-3">
         {{ error }}
       </p>
-      <p v-if="query.isError.value" role="alert" class="error-box mt-3">
-        {{ errorText(query.error.value) }}
+      <p v-if="query.isPending.value" role="status" class="subtle mt-4">
+        {{ t("ui.loading") }}
       </p>
-      <p v-if="query.data.value?.length === 0" class="subtle mt-4">
+      <div
+        v-else-if="query.isError.value"
+        role="alert"
+        class="error-box mt-3 flex flex-wrap items-center justify-between gap-3"
+      >
+        <span>{{ errorText(query.error.value) }}</span>
+        <Button variant="outline" size="sm" @click="query.refetch()">{{
+          t("ui.retry")
+        }}</Button>
+      </div>
+      <p v-else-if="query.data.value?.length === 0" class="subtle mt-4">
         {{ t("backup.empty") }}
       </p>
       <div class="mt-4 divide-y">
@@ -176,7 +190,10 @@ async function restore() {
         :open="!!selected"
         @update:open="
           (value) => {
-            if (!value && !busy) selected = null;
+            if (!value && !busy) {
+              selected = null;
+              error = '';
+            }
           }
         "
       >
@@ -189,11 +206,14 @@ async function restore() {
           }}</DialogDescription>
           <p class="subtle">{{ selected ? date(selected.createdAt) : "" }}</p>
           <p v-if="error" role="alert" class="error-box">{{ error }}</p>
-          <div class="mt-4 flex justify-end gap-2">
+          <div class="flex justify-end gap-2">
             <Button
               variant="outline"
               :disabled="busy"
-              @click="selected = null"
+              @click="
+                selected = null;
+                error = '';
+              "
               >{{ t("ui.cancel") }}</Button
             >
             <Button

@@ -286,6 +286,7 @@ export const zhCN = {
   "images.blockedHint": "公开访问已被封禁。",
   "images.restoreAccess": "恢复访问",
   "users.title": "用户",
+  "users.subtitle": "管理用户账户、角色、上传限制与上传配置权限。",
   "users.member": "成员",
   "users.active": "正常",
   "users.deleteTitle": "删除用户 {username}？",
@@ -446,6 +447,7 @@ export const zhCN = {
   "system.diskUsage": "已用 {used}，可用 {available}",
   "statistics.noFormatData": "当前指标暂无可展示的数据。",
   "system.title": "系统",
+  "system.description": "查看用量统计、本地存储、后台任务与数据备份。",
   "system.images": "已就绪图片",
   "system.originalBytes": "原图大小",
   "system.uptime": "服务运行时间",
@@ -481,6 +483,8 @@ export const zhCN = {
   "settings.cacheHint":
     "通过响应头控制浏览器与 CDN 缓存，不占用服务器缓存配额。默认 300 秒；设为 0 时每次使用缓存前重新验证。图片删除或规则修改后，客户端仍可能使用未过期的旧缓存。",
   "settings.title": "设置",
+  "settings.description":
+    "配置站点信息、上传与处理限制、防盗链及缓存策略。",
   "settings.publicImageAccess": "公开图片访问",
   "settings.blockedImageUrl": "封禁占位图 URL",
   "settings.blockedImageHint":
@@ -548,6 +552,8 @@ export const zhCN = {
   "plugins.requestParameters": "请求参数",
   "plugins.enableParameter": "启用 {name}",
   "pipelines.title": "处理链",
+  "pipelines.description":
+    "配置可复用的上传、保存后及全站访问图片处理步骤。",
   "pipelines.name": "处理链名称",
   "pipelines.kind": "处理链类型",
   "pipelines.upload": "上传处理链",

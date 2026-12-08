@@ -2,7 +2,7 @@
 import { canManageUser } from "../../../shared/roles";
 import { ref, reactive, computed } from "vue";
 import { useQuery } from "@tanstack/vue-query";
-import { Plus } from "lucide-vue-next";
+import { Plus, Search } from "lucide-vue-next";
 import { api, errorText, queryClient, session, notify } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import type { UserView, UploadProfileView } from "../../../shared/api";
@@ -48,6 +48,7 @@ const profiles = useQuery({
 const deleting = ref<UserView | null>(null);
 const open = ref(false),
   busy = ref(false),
+  resetting = ref(false),
   error = ref("");
 const draft = reactive({
   maxSizeMiB: "" as string | number,
@@ -127,7 +128,9 @@ async function remove() {
   }
 }
 async function resetPassword() {
+  if (busy.value) return;
   busy.value = true;
+  resetting.value = true;
   error.value = "";
   try {
     await api(`/api/users/${draft.id}/password`, {
@@ -139,23 +142,35 @@ async function resetPassword() {
   } catch (e) {
     error.value = errorText(e);
   } finally {
+    resetting.value = false;
     busy.value = false;
   }
 }
 </script>
 <template>
   <section>
-    <div class="page-header">
-      <h1 class="page-heading">{{ t("users.title") }}</h1>
+    <header class="page-header">
+      <div class="min-w-0">
+        <h1 class="page-heading">{{ t("users.title") }}</h1>
+        <p class="mt-2 subtle">{{ t("users.subtitle") }}</p>
+      </div>
       <Button @click="edit()"><Plus />{{ t("ui.create") }}</Button>
-    </div>
-    <div class="mb-5 flex gap-3">
-      <Input
-        v-model="search"
-        :aria-label="t('users.search')"
-        :placeholder="t('users.search')"
-        @update:model-value="page = 1"
-      /><select
+    </header>
+    <div class="mb-5 flex flex-wrap items-center gap-2">
+      <div class="relative min-w-48 flex-1">
+        <Search
+          :size="16"
+          class="pointer-events-none absolute left-3 top-2.5 text-muted-foreground"
+        />
+        <Input
+          v-model="search"
+          :aria-label="t('users.search')"
+          :placeholder="t('users.search')"
+          class="pl-9"
+          @update:model-value="page = 1"
+        />
+      </div>
+      <select
         v-model="status"
         :aria-label="t('users.status')"
         class="native-select"
@@ -166,14 +181,23 @@ async function resetPassword() {
         <option value="disabled">{{ t("users.disabled") }}</option>
       </select>
     </div>
-    <p v-if="users.isPending.value" class="subtle">{{ t("ui.loading") }}</p>
-    <p v-else-if="users.error.value" role="alert" class="error-box">
-      {{ errorText(users.error.value)
-      }}<Button variant="ghost" size="sm" @click="users.refetch()">{{
+    <p v-if="users.isPending.value" role="status" class="subtle">
+      {{ t("ui.loading") }}
+    </p>
+    <div
+      v-else-if="users.error.value"
+      role="alert"
+      class="error-box flex flex-wrap items-center justify-between gap-3"
+    >
+      <span>{{ errorText(users.error.value) }}</span>
+      <Button variant="outline" size="sm" @click="users.refetch()">{{
         t("ui.retry")
       }}</Button>
-    </p>
-    <p v-else-if="!users.data.value?.items.length" class="subtle">
+    </div>
+    <p
+      v-else-if="!users.data.value?.items.length"
+      class="py-16 text-center subtle"
+    >
       {{ t("users.empty") }}
     </p>
     <div v-else class="divide-y border-y">
@@ -218,14 +242,17 @@ async function resetPassword() {
         </div>
       </article>
     </div>
-    <div class="mt-5 flex items-center justify-end gap-3">
+    <div
+      v-if="(users.data.value?.total ?? 0) > 30"
+      class="mt-5 flex items-center justify-end gap-3"
+    >
       <Button
         variant="outline"
         size="sm"
         :disabled="page === 1"
         @click="page--"
         >{{ t("users.previous") }}</Button
-      ><span
+      ><span class="text-xs text-muted-foreground tabular-nums"
         >{{ page }} /
         {{ Math.max(1, Math.ceil((users.data.value?.total ?? 0) / 30)) }}</span
       ><Button
@@ -236,8 +263,18 @@ async function resetPassword() {
         >{{ t("users.next") }}</Button
       >
     </div>
-    <Sheet v-model:open="open"
+    <Sheet
+      :open="open"
+      @update:open="
+        (value) => {
+          if (!value && !busy) {
+            open = false;
+            error = '';
+          }
+        }
+      "
       ><SheetContent
+        :busy="busy"
         class="flex w-full flex-col overflow-hidden p-0 sm:max-w-sm"
         ><div class="shrink-0 px-6 pt-6 pr-12">
           <SheetTitle>{{
@@ -248,106 +285,117 @@ async function resetPassword() {
         <form class="flex min-h-0 flex-1 flex-col" @submit.prevent="save">
           <div class="editor-body">
             <p v-if="error" role="alert" class="error-box">{{ error }}</p>
-            <label class="field"
-              >{{ t("ui.username")
-              }}<Input
-                v-model="draft.username"
-                required
-                maxlength="64"
-                :disabled="!!draft.id"
-                autocomplete="off"
-            /></label>
-            <label v-if="!draft.id" class="field"
-              >{{ t("ui.password")
-              }}<Input
-                v-model="draft.password"
-                type="password"
-                required
-                minlength="6"
-                autocomplete="new-password"
-            /></label>
-            <label class="field"
-              >{{ t("users.role")
-              }}<select
-                v-model="draft.role"
-                class="native-select"
-                :disabled="!isOwner"
-              >
-                <option value="member">{{ t("users.member") }}</option>
-                <option v-if="isOwner" value="admin">
-                  {{ t("ui.administrator") }}
-                </option>
-              </select></label
-            >
-            <label class="field"
-              >{{ t("users.status")
-              }}<select v-model="draft.status" class="native-select">
-                <option value="active">{{ t("users.active") }}</option>
-                <option value="disabled">{{ t("users.disabled") }}</option>
-              </select></label
-            >
-            <label class="field"
-              >{{ t("limits.maxSize")
-              }}<Input
-                v-model="draft.maxSizeMiB"
-                type="number"
-                min="0.001"
-                step="any"
-                :placeholder="t('limits.unlimited')"
-            /></label>
-            <label class="field"
-              >{{ t("limits.daily")
-              }}<Input
-                v-model="draft.dailyLimit"
-                type="number"
-                min="0"
-                step="1"
-                :placeholder="t('limits.unlimited')"
-            /></label>
-            <p class="subtle">{{ t("limits.hint") }}</p>
-            <fieldset v-if="draft.role === 'member'" class="space-y-3">
-              <legend class="mb-2 text-sm font-medium">
-                {{ t("ui.uploadProfiles") }}
-              </legend>
-              <p class="subtle">{{ t("users.profileHint") }}</p>
-              <label
-                v-for="profile in profiles.data.value"
-                :key="profile.id"
-                class="flex items-center gap-2 text-sm"
-                ><input
-                  v-model="draft.profileIds"
-                  type="checkbox"
-                  :value="profile.id"
-                />{{ profile.name }}</label
-              >
-            </fieldset>
-            <div v-if="draft.id" class="space-y-3 border-t pt-5">
+            <fieldset :disabled="busy" class="space-y-5">
               <label class="field"
-                >{{ t("users.newPassword")
+                >{{ t("ui.username")
+                }}<Input
+                  v-model="draft.username"
+                  required
+                  maxlength="64"
+                  :disabled="!!draft.id"
+                  autocomplete="off"
+              /></label>
+              <label v-if="!draft.id" class="field"
+                >{{ t("ui.password")
                 }}<Input
                   v-model="draft.password"
                   type="password"
+                  required
                   minlength="6"
                   autocomplete="new-password"
               /></label>
-              <p class="subtle">{{ t("users.resetHint") }}</p>
-              <Button
-                type="button"
-                variant="outline"
-                :disabled="busy || draft.password.length < 6"
-                @click="resetPassword"
-                >{{ t("users.resetPassword") }}</Button
+              <label class="field"
+                >{{ t("users.role")
+                }}<select
+                  v-model="draft.role"
+                  class="native-select"
+                  :disabled="!isOwner"
+                >
+                  <option value="member">{{ t("users.member") }}</option>
+                  <option v-if="isOwner" value="admin">
+                    {{ t("ui.administrator") }}
+                  </option>
+                </select></label
               >
-            </div>
+              <label class="field"
+                >{{ t("users.status")
+                }}<select v-model="draft.status" class="native-select">
+                  <option value="active">{{ t("users.active") }}</option>
+                  <option value="disabled">{{ t("users.disabled") }}</option>
+                </select></label
+              >
+              <label class="field"
+                >{{ t("limits.maxSize")
+                }}<Input
+                  v-model="draft.maxSizeMiB"
+                  type="number"
+                  min="0.001"
+                  step="any"
+                  :placeholder="t('limits.unlimited')"
+              /></label>
+              <label class="field"
+                >{{ t("limits.daily")
+                }}<Input
+                  v-model="draft.dailyLimit"
+                  type="number"
+                  min="0"
+                  step="1"
+                  :placeholder="t('limits.unlimited')"
+              /></label>
+              <p class="subtle">{{ t("limits.hint") }}</p>
+              <fieldset v-if="draft.role === 'member'" class="space-y-3">
+                <legend class="mb-2 text-sm font-medium">
+                  {{ t("ui.uploadProfiles") }}
+                </legend>
+                <p class="subtle">{{ t("users.profileHint") }}</p>
+                <label
+                  v-for="profile in profiles.data.value"
+                  :key="profile.id"
+                  class="flex items-center gap-2 text-sm"
+                  ><input
+                    v-model="draft.profileIds"
+                    type="checkbox"
+                    :value="profile.id"
+                  />{{ profile.name }}</label
+                >
+              </fieldset>
+              <div v-if="draft.id" class="space-y-3 border-t pt-5">
+                <label class="field"
+                  >{{ t("users.newPassword")
+                  }}<Input
+                    v-model="draft.password"
+                    type="password"
+                    minlength="6"
+                    autocomplete="new-password"
+                /></label>
+                <p class="subtle">{{ t("users.resetHint") }}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  :loading="resetting"
+                  :disabled="busy || draft.password.length < 6"
+                  @click="resetPassword"
+                  >{{ t("users.resetPassword") }}</Button
+                >
+              </div>
+            </fieldset>
           </div>
           <div class="editor-footer">
             <Button
               type="button"
               variant="outline"
               :disabled="busy"
-              @click="open = false"
+              @click="
+                open = false;
+                error = '';
+              "
               >{{ t("ui.cancel") }}</Button
-            ><Button :loading="busy" type="submit">{{ t("ui.save") }}</Button>
+            ><Button
+              :loading="busy && !resetting"
+              :disabled="busy"
+              type="submit"
+              >{{ busy && !resetting ? t("ui.saving") : t("ui.save") }}</Button
+            >
           </div>
         </form>
       </SheetContent></Sheet
@@ -356,7 +404,10 @@ async function resetPassword() {
       :open="!!deleting"
       @update:open="
         (value) => {
-          if (!value) deleting = null;
+          if (!value && !busy) {
+            deleting = null;
+            error = '';
+          }
         }
       "
     >
@@ -367,9 +418,15 @@ async function resetPassword() {
         <DialogDescription>{{ t("users.deleteHint") }}</DialogDescription>
         <p v-if="error" role="alert" class="error-box">{{ error }}</p>
         <div class="flex justify-end gap-2">
-          <Button variant="outline" :disabled="busy" @click="deleting = null">{{
-            t("ui.cancel")
-          }}</Button>
+          <Button
+            variant="outline"
+            :disabled="busy"
+            @click="
+              deleting = null;
+              error = '';
+            "
+            >{{ t("ui.cancel") }}</Button
+          >
           <Button variant="destructive" :loading="busy" @click="remove">{{
             busy ? t("ui.deletingNow") : t("ui.confirmDelete")
           }}</Button>

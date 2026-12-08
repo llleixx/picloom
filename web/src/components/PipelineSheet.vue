@@ -120,11 +120,15 @@ async function save() {
             : t("pipelines.shared")
         }}</SheetDescription>
       </div>
-      <div v-if="plugins.error.value" role="alert" class="error-box mx-6 mt-4">
-        {{ errorText(plugins.error.value)
-        }}<Button
+      <div
+        v-if="plugins.error.value"
+        role="alert"
+        class="error-box mx-6 mt-4 flex flex-wrap items-center justify-between gap-3"
+      >
+        <span>{{ errorText(plugins.error.value) }}</span>
+        <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           size="sm"
           @click="plugins.refetch()"
           >{{ t("ui.retry") }}</Button
@@ -180,7 +184,7 @@ async function save() {
               type="button"
               variant="outline"
               size="sm"
-              class="mt-3"
+              class="mt-3 block"
               :disabled="busy"
               @click="load"
               >{{ t("ui.reload") }}</Button
@@ -195,23 +199,27 @@ async function save() {
             @click="open = false"
             >{{ t("ui.cancel") }}</Button
           >
-          <Button type="submit" :loading="busy">{{
+          <Button type="submit" :loading="busy" :disabled="busy">{{
             busy ? t("ui.saving") : t("ui.save")
           }}</Button>
         </div>
       </form>
-      <div v-else-if="error" role="alert" class="error-box">
-        {{ error }}
+      <div
+        v-else-if="error"
+        role="alert"
+        class="error-box mx-6 my-4 flex flex-wrap items-center justify-between gap-3"
+      >
+        <span>{{ error }}</span>
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           size="sm"
           :disabled="busy"
           @click="load"
           >{{ t("ui.retry") }}</Button
         >
       </div>
-      <p v-else class="subtle">{{ t("ui.loading") }}</p>
+      <p v-else role="status" class="subtle px-6 py-5">{{ t("ui.loading") }}</p>
     </SheetContent></Sheet
   >
 </template>

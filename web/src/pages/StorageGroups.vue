@@ -132,7 +132,7 @@ async function remove() {
 </script>
 <template>
   <section>
-    <div class="page-header">
+    <header class="page-header">
       <div class="min-w-0">
         <h1 class="page-heading">{{ t("ui.storageGroups") }}</h1>
         <p class="mt-2 subtle">
@@ -140,11 +140,15 @@ async function remove() {
         </p>
       </div>
       <Button @click="edit()"><Plus />{{ t("ui.create") }}</Button>
-    </div>
-    <div v-if="loading" class="subtle">{{ t("ui.loading") }}</div>
-    <div v-else-if="loadError" class="error-box">
-      {{ errorText(loadError)
-      }}<Button variant="ghost" size="sm" @click="refresh">{{
+    </header>
+    <div v-if="loading" role="status" class="subtle">{{ t("ui.loading") }}</div>
+    <div
+      v-else-if="loadError"
+      role="alert"
+      class="error-box flex flex-wrap items-center justify-between gap-3"
+    >
+      <span>{{ errorText(loadError) }}</span>
+      <Button variant="outline" size="sm" @click="refresh">{{
         t("ui.retry")
       }}</Button>
     </div>
@@ -195,7 +199,16 @@ async function remove() {
       {{ error }}
     </p>
 
-    <Sheet v-model:open="open"
+    <Sheet
+      :open="open"
+      @update:open="
+        (value) => {
+          if (!value && !busy) {
+            open = false;
+            error = '';
+          }
+        }
+      "
       ><SheetContent
         :busy="busy"
         class="flex w-full flex-col overflow-hidden p-0 sm:max-w-2xl"
@@ -342,7 +355,7 @@ async function remove() {
                 type="button"
                 variant="outline"
                 size="sm"
-                class="mt-3"
+                class="mt-3 block"
                 :disabled="busy"
                 @click="edit(group?.id)"
                 >{{ t("ui.reload") }}</Button
@@ -354,7 +367,10 @@ async function remove() {
               type="button"
               variant="outline"
               :disabled="busy"
-              @click="open = false"
+              @click="
+                open = false;
+                error = '';
+              "
               >{{ t("ui.cancel") }}</Button
             >
             <Button type="submit" :loading="busy" :disabled="busy">{{
@@ -368,7 +384,10 @@ async function remove() {
       :open="!!deleting"
       @update:open="
         (value) => {
-          if (!value) deleting = '';
+          if (!value && !busy) {
+            deleting = '';
+            error = '';
+          }
         }
       "
       ><DialogContent :busy="busy"
@@ -378,9 +397,14 @@ async function remove() {
         }}</DialogDescription>
         <p v-if="error" role="alert" class="error-box">{{ error }}</p>
         <div class="flex justify-end gap-2">
-          <Button variant="outline" :disabled="busy" @click="deleting = ''">{{
-            t("ui.cancel")
-          }}</Button
+          <Button
+            variant="outline"
+            :disabled="busy"
+            @click="
+              deleting = '';
+              error = '';
+            "
+            >{{ t("ui.cancel") }}</Button
           ><Button variant="destructive" :loading="busy" @click="remove">{{
             busy ? t("ui.deletingNow") : t("ui.confirmDelete")
           }}</Button>

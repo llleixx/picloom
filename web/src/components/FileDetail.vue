@@ -451,12 +451,16 @@ async function remove() {
         <p v-if="navigationError" role="alert" class="error-box">
           {{ navigationError }}
         </p>
-        <p v-if="detail.isPending.value" class="subtle">
+        <p v-if="detail.isPending.value" role="status" class="subtle">
           {{ t("ui.loading") }}
         </p>
-        <div v-else-if="detail.error.value" role="alert" class="error-box">
-          {{ errorText(detail.error.value)
-          }}<Button variant="ghost" size="sm" @click="detail.refetch()">{{
+        <div
+          v-else-if="detail.error.value"
+          role="alert"
+          class="error-box flex flex-wrap items-center justify-between gap-3"
+        >
+          <span>{{ errorText(detail.error.value) }}</span>
+          <Button variant="outline" size="sm" @click="detail.refetch()">{{
             t("ui.retry")
           }}</Button>
         </div>
@@ -625,15 +629,19 @@ async function remove() {
               </span>
             </summary>
             <div class="mt-3 space-y-3">
-              <p v-if="operations.error.value" class="error-box">
-                {{ errorText(operations.error.value)
-                }}<Button
-                  variant="ghost"
+              <div
+                v-if="operations.error.value"
+                role="alert"
+                class="error-box flex flex-wrap items-center justify-between gap-3"
+              >
+                <span>{{ errorText(operations.error.value) }}</span>
+                <Button
+                  variant="outline"
                   size="sm"
                   @click="operations.refetch()"
                   >{{ t("ui.retry") }}</Button
                 >
-              </p>
+              </div>
               <div
                 v-for="replica in operations.data.value?.replicas"
                 :key="replica.id"
@@ -796,7 +804,13 @@ async function remove() {
           }}</Button
         >
       </footer>
-      <Dialog v-model:open="confirming"
+      <Dialog
+        :open="confirming"
+        @update:open="
+          (value) => {
+            if (!deleting) confirming = value;
+          }
+        "
         ><DialogContent :busy="deleting"
           ><DialogTitle>{{ removalTitle }}</DialogTitle
           ><DialogDescription class="sr-only">{{

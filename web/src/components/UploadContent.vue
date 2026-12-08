@@ -186,12 +186,16 @@ onUnmounted(() => window.removeEventListener("paste", paste));
 </script>
 <template>
   <div class="space-y-4">
-    <p v-if="profiles.isPending.value" class="subtle">
+    <p v-if="profiles.isPending.value" role="status" class="subtle">
       {{ t("ui.loading") }}
     </p>
-    <div v-else-if="profiles.error.value" class="error-box">
-      {{ errorText(profiles.error.value)
-      }}<Button variant="ghost" size="sm" @click="profiles.refetch()">{{
+    <div
+      v-else-if="profiles.error.value"
+      role="alert"
+      class="error-box flex flex-wrap items-center justify-between gap-3"
+    >
+      <span>{{ errorText(profiles.error.value) }}</span>
+      <Button variant="outline" size="sm" @click="profiles.refetch()">{{
         t("ui.retry")
       }}</Button>
     </div>
