@@ -1,7 +1,7 @@
 import Busboy, { type BusboyInstance } from "@fastify/busboy";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { AppError, uploadError } from "../core/errors";
+import { AppError, detailedError } from "../core/errors";
 import type { TemporarySpace } from "../infra/temporary-space";
 
 const bufferBytes = 64 * 1024;
@@ -10,11 +10,10 @@ const invalid = () => new AppError("INVALID_INPUT", "Invalid multipart upload");
 const tooLarge = () =>
   new AppError("TOO_LARGE", "Upload exceeds size limit", 413);
 const fileTooLarge = (limit: number) =>
-  uploadError(
+  detailedError(
     "TOO_LARGE",
-    "Upload exceeds size limit",
+    `Upload exceeds size limit (max ${limit} B)`,
     413,
-    "FILE_TOO_LARGE",
     { limit },
   );
 
@@ -135,7 +134,7 @@ export async function receiveMultipart(
       },
     }) as unknown as ReadableStream<Uint8Array>;
     writing = temporary
-      .write(path, stream, maximum, controller.signal, "FILE_TOO_LARGE")
+      .write(path, stream, maximum, controller.signal, "TOO_LARGE")
       .then((bytes) => {
         size = bytes;
         if (file.truncated) fail(fileTooLarge(maximum));

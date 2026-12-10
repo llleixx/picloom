@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { withAbortSignal } from "@picloom/plugin-sdk";
-import { AppError, uploadError } from "../core/errors";
+import { AppError, detailedError } from "../core/errors";
 import type { Metadata } from "../plugins/api";
 // Temporary inputs must not remain open in libvips' operation cache on Windows.
 sharp.cache(false);
@@ -44,25 +44,22 @@ export async function identify(
   } catch (error) {
     signal?.throwIfAborted();
     if (error instanceof UnsupportedFormatError)
-      throw uploadError(
-        "INVALID_IMAGE",
+      throw new AppError(
+        "UNSUPPORTED_IMAGE_FORMAT",
         "Unsupported image format",
         415,
-        "UNSUPPORTED_FORMAT",
       );
     if (error instanceof Error && /exceeds pixel limit/i.test(error.message))
-      throw uploadError(
-        "INVALID_IMAGE",
-        "Image exceeds pixel limit",
+      throw detailedError(
+        "PIXEL_LIMIT_EXCEEDED",
+        `Image exceeds pixel limit (max ${maxPixels} pixels)`,
         415,
-        "PIXEL_LIMIT",
         { limit: maxPixels },
       );
-    throw uploadError(
+    throw new AppError(
       "INVALID_IMAGE",
-      "Unrecognized or corrupted image file",
+      "Invalid or corrupted image file",
       415,
-      "CORRUPT_IMAGE",
     );
   }
 }

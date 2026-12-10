@@ -837,8 +837,7 @@ export const en = {
   "ui.pluginDetails": "Plugin details",
   "ui.statusAndUsage": "Status and usage.",
   "ui.notInUse": "Not in use.",
-  "ui.fileIsEmptyOrExceedsTheUpload":
-    "File is empty or exceeds the upload limit.",
+  "ui.fileIsEmptyOrExceedsTheUpload": "File exceeds the upload limit.",
   "ui.connectionLostCheckImagesBeforeUploadingAgain":
     "Connection lost. Check Images before uploading again.",
   "ui.processing2": "Processing",
@@ -848,8 +847,6 @@ export const en = {
   "ui.requestVerificationFailedRefreshAndTryAgain":
     "Request verification failed. Refresh and try again.",
   "ui.permissionDenied": "Permission denied.",
-  "ui.invalidImageOrPixelLimitExceeded":
-    "Invalid image or pixel limit exceeded.",
   "ui.tooManyRequestsTryAgainLater": "Too many requests. Try again later.",
   "ui.unsupportedOperationAnimationOrTransparencyMayNot":
     "Unsupported operation. Animation or transparency may not be preserved.",
@@ -1086,19 +1083,27 @@ export const en = {
   "errors.uploadFileTooLarge":
     "File size ({size}) exceeds the upload limit ({limit}).",
   "errors.uploadFileExceedsLimit": "File exceeds the upload limit ({limit}).",
+  "errors.uploadProcessedTooLargeBase":
+    "Processed file exceeds the upload limit.",
   "errors.uploadProcessedTooLarge":
     "Processed file size ({size}) exceeds the upload limit ({limit}).",
   "errors.uploadProcessedExceedsLimit":
     "Processed file exceeds the upload limit ({limit}).",
+  "errors.uploadStorageLimitBase": "File exceeds the storage source limit.",
   "errors.uploadStorageLimit":
     "File size ({size}) exceeds the storage source limit ({limit}).",
   "errors.uploadStorageExceedsLimit":
     "File exceeds the storage source limit ({limit}).",
+  "errors.uploadPixelLimitBase": "Image exceeds the pixel limit.",
   "errors.uploadPixelLimit": "Image exceeds the pixel limit ({limit} MP).",
+  "errors.uploadDimensionLimitBase":
+    "Processed image exceeds the output dimension limit.",
   "errors.uploadDimensionLimit":
     "Processed image dimensions ({width} × {height} px) exceed the output dimension limit ({limit} px).",
   "errors.uploadCorruptImage": "Invalid image file, or file is corrupted.",
   "errors.uploadUnsupportedFormat": "Unsupported image format.",
+  "errors.uploadFormatNotAllowedBase":
+    "Image format is not allowed by this upload profile.",
   "errors.uploadMimeNotAllowed":
     "Format {format} is not allowed by this upload profile.",
 } as const;

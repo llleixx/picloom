@@ -3,7 +3,7 @@ import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 import { request as http } from "node:http";
 import { request as https } from "node:https";
-import { AppError, uploadError } from "../core/errors";
+import { AppError, detailedError } from "../core/errors";
 import packageJson from "../../package.json";
 const blocked = new BlockList();
 for (const [address, prefix] of [
@@ -191,11 +191,10 @@ export async function downloadImage<T>(
           400,
         ),
       onTooLarge: (size) =>
-        uploadError(
+        detailedError(
           "TOO_LARGE",
-          "Remote image exceeds the upload limit",
+          `Remote image exceeds the upload limit (max ${limit} B)`,
           413,
-          "FILE_TOO_LARGE",
           size !== undefined ? { size, limit } : { limit },
         ),
       tooLargeMessage: "Remote image exceeds the upload limit",

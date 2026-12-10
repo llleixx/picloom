@@ -323,7 +323,7 @@ test("package assets, tracked workers, validateConfig messages, init_error_json 
     });
 
     // maxFileBytes = 10 skips this storage instance when uploading f.png (>10 bytes),
-    // and rejects with 413 TOO_LARGE if it is the only storage source in the group.
+    // and rejects with 413 STORAGE_FILE_TOO_LARGE if it is the only storage source in the group.
     const profile = await f.app.configuration.profile(f.profileId);
     const group = await f.app.configuration.group(profile.storageGroupId);
     await f.app.configuration.saveGroup(
@@ -337,7 +337,10 @@ test("package assets, tracked workers, validateConfig messages, init_error_json 
     );
     const tooLargeUpload = await f.upload();
     expect(tooLargeUpload.status).toBe(413);
-    expect((await tooLargeUpload.json()).error.code).toBe("TOO_LARGE");
+    expect((await tooLargeUpload.json()).error).toMatchObject({
+      code: "STORAGE_FILE_TOO_LARGE",
+      details: { size: f.png.length, limit: 10 },
+    });
 
     await f.app.configuration.deleteProfile(profile.id);
     await f.app.configuration.deleteGroup(group.id);
@@ -395,7 +398,10 @@ test("storage selection uses the size after upload processing", async () => {
     const large = await sharp(f.png).resize(400).png({ compressionLevel: 0 }).toBuffer();
     const rejected = await f.upload(undefined, large);
     expect(rejected.status).toBe(413);
-    expect((await rejected.json()).error.code).toBe("TOO_LARGE");
+    expect((await rejected.json()).error).toMatchObject({
+      code: "STORAGE_FILE_TOO_LARGE",
+      details: { limit: maxFileBytes },
+    });
 
     await f.app.db.transaction((r) => r.replaceMembers(group.id, [...members, ...group.members]));
     const fallback = await f.upload(undefined, large);

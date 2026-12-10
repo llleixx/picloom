@@ -7,7 +7,7 @@ Once a [storage group](./storage.md) is ready, go to **Configuration → Upload 
 | Field | Description |
 | --- | --- |
 | Profile name | Displayed in the homepage and admin upload profile selectors |
-| Public prefix | Leading path segment for public image URLs (such as `/blog/`); `/`, `/api/`, `/app/`, `/login/`, and `/assets/` are disallowed |
+| Public prefix | Public image URL prefix starting and ending with `/` (such as `/blog/`); `/`, `/api/`, `/app/`, `/login/`, and `/assets/` are disallowed |
 | Path plugin | Generates logical and storage paths; defaults to **Random Path** (default directory shard depth `2`), or choose **Date Path** or **Template Path** |
 | Storage group | Select a storage group to determine replica count and storage locations |
 | Upload limit (MiB) | Leave blank to inherit the global limit; the effective limit is the minimum of global, profile, and user limits |

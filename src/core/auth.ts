@@ -5,7 +5,7 @@ import {
   createHmac,
   timingSafeEqual,
 } from "node:crypto";
-import { AppError, requireValue, uploadError } from "./errors";
+import { AppError, detailedError, requireValue } from "./errors";
 import {
   entity,
   type Persistence,
@@ -342,11 +342,10 @@ export class Auth {
     return this.db.read(async (r) => {
       const limits = await this.uploadLimits(identity, r);
       if (size > limits.maxBytes)
-        throw uploadError(
+        throw detailedError(
           "TOO_LARGE",
-          "File exceeds upload limit",
+          `File size (${size} B) exceeds upload limit (${limits.maxBytes} B)`,
           413,
-          "FILE_TOO_LARGE",
           { size, limit: limits.maxBytes },
         );
       const owner = this.uploadOwner(identity).ownerId;

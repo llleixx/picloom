@@ -769,7 +769,7 @@ export const zhCN = {
   "ui.pluginDetails": "插件详情",
   "ui.statusAndUsage": "状态与使用情况。",
   "ui.notInUse": "未使用。",
-  "ui.fileIsEmptyOrExceedsTheUpload": "文件为空或超过上传大小上限。",
+  "ui.fileIsEmptyOrExceedsTheUpload": "文件超过上传大小上限。",
   "ui.connectionLostCheckImagesBeforeUploadingAgain":
     "连接中断，再次上传前请先查看图片列表。",
   "ui.processing2": "处理中",
@@ -779,7 +779,6 @@ export const zhCN = {
   "ui.requestVerificationFailedRefreshAndTryAgain":
     "请求验证失败，请刷新后重试。",
   "ui.permissionDenied": "无权执行此操作。",
-  "ui.invalidImageOrPixelLimitExceeded": "图片无效或超过像素上限。",
   "ui.tooManyRequestsTryAgainLater": "请求过于频繁，请稍后重试。",
   "ui.unsupportedOperationAnimationOrTransparencyMayNot":
     "不支持此操作，可能无法保留动画或透明效果。",
@@ -1009,17 +1008,22 @@ export const zhCN = {
   "errors.uploadFileTooLarge":
     "文件大小（{size}）超过上传大小上限（{limit}）。",
   "errors.uploadFileExceedsLimit": "文件超过上传大小上限（{limit}）。",
+  "errors.uploadProcessedTooLargeBase": "处理后文件超过上传大小上限。",
   "errors.uploadProcessedTooLarge":
     "处理后文件大小（{size}）超过上传大小上限（{limit}）。",
   "errors.uploadProcessedExceedsLimit":
     "处理后文件超过上传大小上限（{limit}）。",
+  "errors.uploadStorageLimitBase": "文件超过存储源单文件上限。",
   "errors.uploadStorageLimit":
     "文件大小（{size}）超过存储源单文件上限（{limit}）。",
   "errors.uploadStorageExceedsLimit": "文件超过存储源单文件上限（{limit}）。",
+  "errors.uploadPixelLimitBase": "图片超过像素上限。",
   "errors.uploadPixelLimit": "图片超过像素上限（{limit} MP）。",
+  "errors.uploadDimensionLimitBase": "处理后图片超过输出尺寸上限。",
   "errors.uploadDimensionLimit":
     "处理后图片尺寸（{width} × {height} px）超过输出尺寸上限（{limit} px）。",
   "errors.uploadCorruptImage": "无法识别的图片文件，或文件已损坏。",
   "errors.uploadUnsupportedFormat": "不支持该图片格式。",
+  "errors.uploadFormatNotAllowedBase": "当前上传配置不允许该图片格式。",
   "errors.uploadMimeNotAllowed": "当前上传配置不允许该格式（{format}）。",
 } satisfies Record<keyof typeof en, string>;

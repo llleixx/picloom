@@ -88,9 +88,9 @@ export function enqueue(
       status:
         !file.size || file.size > profile.maxUploadBytes ? "failed" : "queued",
       error: !file.size
-        ? new ApiError("TOO_LARGE", "", "", 413, [], "EMPTY_FILE")
+        ? new ApiError("EMPTY_FILE", "", "", 400)
         : file.size > profile.maxUploadBytes
-          ? new ApiError("TOO_LARGE", "", "", 413, [], "FILE_TOO_LARGE", {
+          ? new ApiError("TOO_LARGE", "", "", 413, [], {
               size: file.size,
               limit: profile.maxUploadBytes,
             })

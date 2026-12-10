@@ -70,13 +70,12 @@ test("HTTP, network and login errors translate without repeating requests", () =
   }
 });
 
-test("detailed upload failure reasons format limits reactively across languages", () => {
+test("detailed upload failure codes format limits reactively and degrade cleanly without details", () => {
   const pixel = decodeError(
     {
       error: {
-        code: "INVALID_IMAGE",
+        code: "PIXEL_LIMIT_EXCEEDED",
         message: "Image exceeds pixel limit",
-        reason: "PIXEL_LIMIT",
         details: { limit: 40_000_000 },
       },
     },
@@ -85,9 +84,8 @@ test("detailed upload failure reasons format limits reactively across languages"
   const dimension = decodeError(
     {
       error: {
-        code: "INVALID_PARAMS",
+        code: "DIMENSION_LIMIT_EXCEEDED",
         message: "Output exceeds dimension limit",
-        reason: "DIMENSION_LIMIT",
         details: { width: 1200, height: 10000, limit: 8192 },
       },
     },
@@ -96,9 +94,8 @@ test("detailed upload failure reasons format limits reactively across languages"
   const mime = decodeError(
     {
       error: {
-        code: "UNSUPPORTED",
-        message: "Upload type not allowed",
-        reason: "MIME_NOT_ALLOWED",
+        code: "FORMAT_NOT_ALLOWED",
+        message: "Format not allowed",
         details: { mimeType: "image/avif" },
       },
     },
@@ -107,12 +104,19 @@ test("detailed upload failure reasons format limits reactively across languages"
   const storage = decodeError(
     {
       error: {
-        code: "TOO_LARGE",
-        message: "Upload exceeds storage plugin file size limit",
-        reason: "STORAGE_FILE_LIMIT",
+        code: "STORAGE_FILE_TOO_LARGE",
+        message: "File exceeds storage source limit",
         details: { size: 25 * 1024 ** 2, limit: 20 * 1024 ** 2 },
       },
     },
+    413,
+  );
+  const barePixel = decodeError(
+    { error: { code: "PIXEL_LIMIT_EXCEEDED", message: "fallback" } },
+    415,
+  );
+  const bareStorage = decodeError(
+    { error: { code: "STORAGE_FILE_TOO_LARGE", message: "fallback" } },
     413,
   );
 
@@ -123,6 +127,8 @@ test("detailed upload failure reasons format limits reactively across languages"
   expect(errorText(storage)).toBe(
     "文件大小（25.0 MB）超过存储源单文件上限（20.0 MB）。",
   );
+  expect(errorText(barePixel)).toBe("图片超过像素上限。");
+  expect(errorText(bareStorage)).toBe("文件超过存储源单文件上限。");
 
   setLocale("en-US");
   expect(errorText(pixel)).toBe("Image exceeds the pixel limit (40 MP).");
@@ -133,4 +139,6 @@ test("detailed upload failure reasons format limits reactively across languages"
   expect(errorText(storage)).toBe(
     "File size (25.0 MB) exceeds the storage source limit (20.0 MB).",
   );
+  expect(errorText(barePixel)).toBe("Image exceeds the pixel limit.");
+  expect(errorText(bareStorage)).toBe("File exceeds the storage source limit.");
 });

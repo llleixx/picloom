@@ -93,23 +93,12 @@ export interface UploadResult {
   id: string;
   url: string;
 }
-export type UploadErrorReason =
-  | "EMPTY_FILE"
-  | "FILE_TOO_LARGE"
-  | "PROCESSED_TOO_LARGE"
-  | "STORAGE_FILE_LIMIT"
-  | "PIXEL_LIMIT"
-  | "DIMENSION_LIMIT"
-  | "CORRUPT_IMAGE"
-  | "UNSUPPORTED_FORMAT"
-  | "MIME_NOT_ALLOWED";
 export type ErrorDetails = Record<string, string | number>;
 export interface ErrorResponse {
   error: {
     code: string;
     message: string;
     requestId: string;
-    reason?: UploadErrorReason;
     details?: ErrorDetails;
     fields?: Array<{ path: string; message: string }>;
   };

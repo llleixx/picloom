@@ -113,7 +113,7 @@ You can declare two storage properties at the top level of `definePlugin({...})`
 maxFileBytes: 20_000_000, // Optional safe positive integer (bytes)
 ```
 
-Declare this when the backend enforces a hard per-file size limit (such as Telegram Bot API's 20 MB download limit). The host automatically skips oversized Storage Sources during Storage Group selection or rejects requests with `413 TOO_LARGE` before multipart upload initialization, post-save replacement, or manual retry based on the final file size.
+Declare this when the backend enforces a hard per-file size limit (such as Telegram Bot API's 20 MB download limit). The host automatically skips oversized Storage Sources during Storage Group selection or rejects requests with `413 STORAGE_FILE_TOO_LARGE` before multipart upload initialization, post-save replacement, or manual retry based on the final file size.
 
 ### Local Directory Declaration `localDirectory` {#local-directory}
 

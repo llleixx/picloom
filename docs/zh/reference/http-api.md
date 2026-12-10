@@ -378,7 +378,7 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
 }
 ```
 
-表单或 Schema 校验失败时额外附带 `fields: [{ path, message }]`。客户端应根据 `error.code` 判断错误类型，并用 `requestId` 关联服务端日志：
+`code` 为唯一的机器可读错误码，`message` 为英文可读说明，`requestId` 用于关联服务端日志；超限等错误可附带标量上下文 `details`（如 `{ size, limit }`），表单或 Schema 校验失败时附带 `fields: [{ path, message }]`。客户端应根据 `error.code` 判断错误类型：
 
 | HTTP 状态 | 含义 |
 | --- | --- |

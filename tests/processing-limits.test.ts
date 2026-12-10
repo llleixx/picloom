@@ -290,6 +290,10 @@ test("cancelling an upload waiting for processing releases its temporary allocat
 test("upload failures distinguish corrupt image, pixel limit, output dimension limit, disallowed format and processed size limit", async () => {
   const f = await fixture();
   try {
+    const empty = await f.upload(undefined, new Uint8Array(0), "empty.png");
+    expect(empty.status).toBe(400);
+    expect((await empty.json()).error.code).toBe("EMPTY_FILE");
+
     const corrupt = await f.upload(
       undefined,
       new TextEncoder().encode("not an image"),
@@ -298,7 +302,6 @@ test("upload failures distinguish corrupt image, pixel limit, output dimension l
     expect(corrupt.status).toBe(415);
     expect((await corrupt.json()).error).toMatchObject({
       code: "INVALID_IMAGE",
-      reason: "CORRUPT_IMAGE",
     });
 
     const big = await sharp({
@@ -316,8 +319,7 @@ test("upload failures distinguish corrupt image, pixel limit, output dimension l
     const pixelLimited = await f.upload(undefined, big, "big.webp");
     expect(pixelLimited.status).toBe(415);
     expect((await pixelLimited.json()).error).toMatchObject({
-      code: "INVALID_IMAGE",
-      reason: "PIXEL_LIMIT",
+      code: "PIXEL_LIMIT_EXCEEDED",
       details: { limit: 5_000 },
     });
     f.app.config.maxPixels = 40_000_000;
@@ -348,8 +350,7 @@ test("upload failures distinguish corrupt image, pixel limit, output dimension l
     const mimeBlocked = await f.upload(undefined, big, "big.webp");
     expect(mimeBlocked.status).toBe(415);
     expect((await mimeBlocked.json()).error).toMatchObject({
-      code: "UNSUPPORTED",
-      reason: "MIME_NOT_ALLOWED",
+      code: "FORMAT_NOT_ALLOWED",
       details: { mimeType: "image/webp" },
     });
 
@@ -368,8 +369,7 @@ test("upload failures distinguish corrupt image, pixel limit, output dimension l
     const dimLimited = await f.upload(undefined, big, "big.webp");
     expect(dimLimited.status).toBe(400);
     expect((await dimLimited.json()).error).toMatchObject({
-      code: "INVALID_PARAMS",
-      reason: "DIMENSION_LIMIT",
+      code: "DIMENSION_LIMIT_EXCEEDED",
       details: { width: 200, height: 100, limit: 150 },
     });
     f.app.config.maxDimension = 8192;
@@ -377,8 +377,7 @@ test("upload failures distinguish corrupt image, pixel limit, output dimension l
     const processedTooLarge = await f.upload(undefined, big, "big.webp");
     expect(processedTooLarge.status).toBe(413);
     expect((await processedTooLarge.json()).error).toMatchObject({
-      code: "TOO_LARGE",
-      reason: "PROCESSED_TOO_LARGE",
+      code: "PROCESSED_TOO_LARGE",
       details: { limit: big.length },
     });
   } finally {

@@ -378,7 +378,7 @@ Except for public read-only endpoints and `GET /api/plugins` (admin-readable), a
 }
 ```
 
-Form or schema validation failures also include `fields: [{ path, message }]`. Clients should branch on `error.code` and use `requestId` to correlate with server logs:
+`code` is the single machine-readable error code, `message` is a human-readable English description, and `requestId` correlates with server logs; limit-related errors may include scalar context `details` (such as `{ size, limit }`), while form or schema validation failures include `fields: [{ path, message }]`. Clients should branch on `error.code`:
 
 | HTTP status | Meaning |
 | --- | --- |

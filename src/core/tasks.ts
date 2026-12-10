@@ -23,7 +23,7 @@ import { entity } from "../persistence/port";
 import { createStructuredLogger, type PluginManager } from "../plugins/manager";
 import { type Context } from "../plugins/api";
 import type { Settings } from "../config";
-import { AppError, Conflict, requireValue } from "./errors";
+import { AppError, Conflict, detailedError, requireValue } from "./errors";
 import { InFlight, Mutex } from "./concurrency";
 import { fileInput, scopedInput, publicPath } from "../infra/files";
 import type { ImageCache } from "./cache";
@@ -755,10 +755,11 @@ export class TaskExecutor {
                 maxFileBytes !== undefined &&
                 (next.byte_size ?? 0) > maxFileBytes
               )
-                throw new AppError(
-                  "TOO_LARGE",
-                  "Replacement exceeds storage plugin file size limit",
+                throw detailedError(
+                  "STORAGE_FILE_TOO_LARGE",
+                  `Replacement (${next.byte_size ?? 0} B) exceeds storage source limit (${maxFileBytes} B)`,
                   413,
+                  { size: next.byte_size ?? 0, limit: maxFileBytes },
                 );
               await checkStorageCapacity(
                 r,
@@ -798,11 +799,15 @@ export class TaskExecutor {
         const storage = lease.runtime as import("../plugins/api").StoragePlugin;
         if (task.kind === "write") {
           const maxFileBytes = this.plugins.maxFileBytes(lease.record);
-          if (
-            maxFileBytes !== undefined &&
-            (file.byte_size ?? Bun.file(await sourcePath()).size) > maxFileBytes
-          )
-            throw new AppError("TOO_LARGE", "File exceeds storage plugin file size limit", 413);
+          const actualBytes =
+            file.byte_size ?? Bun.file(await sourcePath()).size;
+          if (maxFileBytes !== undefined && actualBytes > maxFileBytes)
+            throw detailedError(
+              "STORAGE_FILE_TOO_LARGE",
+              `File size (${actualBytes} B) exceeds storage source limit (${maxFileBytes} B)`,
+              413,
+              { size: actualBytes, limit: maxFileBytes },
+            );
           const path = await sourcePath();
           replica!.status = "writing";
           await this.db.transaction(async (r) => {
@@ -939,6 +944,7 @@ export class TaskExecutor {
             error instanceof AppError &&
             [
               "TOO_LARGE",
+              "STORAGE_FILE_TOO_LARGE",
               "TEMP_MISSING",
               "REPAIR_SOURCE_MISSING",
               "PIPELINE_MISSING",

@@ -151,7 +151,9 @@ test("failed write retries directly with its task ID and rejects a missing sourc
     await f.app.files.tasks.retry(task.id);
     await f.app.files.sweep();
     expect(await f.app.db.read((r) => r.task(task.id))).toMatchObject({
-      status: "failed", last_error: "TOO_LARGE", next_run_at: null,
+      status: "failed",
+      last_error: "STORAGE_FILE_TOO_LARGE",
+      next_run_at: null,
     });
     expect(write).toHaveBeenCalledTimes(1);
     maxFileBytes.mockRestore();

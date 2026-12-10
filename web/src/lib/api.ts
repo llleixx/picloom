@@ -7,7 +7,6 @@ import type {
   ErrorDetails,
   ErrorResponse,
   SessionView,
-  UploadErrorReason,
 } from "../../../shared/api";
 
 export const queryClient = new QueryClient({
@@ -51,19 +50,17 @@ const mimeLabels: Record<string, string> = {
   "image/avif": "AVIF",
   "image/tiff": "TIFF",
 };
-function formatReasonMessage(
-  reason?: UploadErrorReason,
+function formatDetailedMessage(
+  code: string,
   details?: ErrorDetails,
 ): string | null {
-  if (!reason) return null;
+  if (!details) return null;
   const num = (key: string) =>
-    typeof details?.[key] === "number" ? (details[key] as number) : undefined;
+    typeof details[key] === "number" ? (details[key] as number) : undefined;
   const str = (key: string) =>
-    typeof details?.[key] === "string" ? (details[key] as string) : undefined;
-  switch (reason) {
-    case "EMPTY_FILE":
-      return t("errors.uploadEmpty");
-    case "FILE_TOO_LARGE": {
+    typeof details[key] === "string" ? (details[key] as string) : undefined;
+  switch (code) {
+    case "TOO_LARGE": {
       const limit = num("limit");
       if (limit === undefined) return null;
       const bytes = num("size");
@@ -85,7 +82,7 @@ function formatReasonMessage(
           })
         : t("errors.uploadProcessedExceedsLimit", { limit: size(limit) });
     }
-    case "STORAGE_FILE_LIMIT": {
+    case "STORAGE_FILE_TOO_LARGE": {
       const limit = num("limit");
       if (limit === undefined) return null;
       const bytes = num("size");
@@ -96,7 +93,7 @@ function formatReasonMessage(
           })
         : t("errors.uploadStorageExceedsLimit", { limit: size(limit) });
     }
-    case "PIXEL_LIMIT": {
+    case "PIXEL_LIMIT_EXCEEDED": {
       const limit = num("limit");
       if (limit === undefined) return null;
       return t("errors.uploadPixelLimit", {
@@ -105,7 +102,7 @@ function formatReasonMessage(
         }),
       });
     }
-    case "DIMENSION_LIMIT": {
+    case "DIMENSION_LIMIT_EXCEEDED": {
       const width = num("width"),
         height = num("height"),
         limit = num("limit");
@@ -117,11 +114,7 @@ function formatReasonMessage(
         limit: formatNumber(limit),
       });
     }
-    case "CORRUPT_IMAGE":
-      return t("errors.uploadCorruptImage");
-    case "UNSUPPORTED_FORMAT":
-      return t("errors.uploadUnsupportedFormat");
-    case "MIME_NOT_ALLOWED": {
+    case "FORMAT_NOT_ALLOWED": {
       const mimeType = str("mimeType");
       if (!mimeType) return null;
       return t("errors.uploadMimeNotAllowed", {
@@ -141,7 +134,6 @@ export class ApiError extends Error {
     public requestId = "",
     public status = 0,
     public fields: Array<{ path: string; message: string }> = [],
-    public reason?: UploadErrorReason,
     public details?: ErrorDetails,
   ) {
     super();
@@ -149,7 +141,7 @@ export class ApiError extends Error {
     Object.defineProperty(this, "message", {
       configurable: true,
       get: () =>
-        formatReasonMessage(reason, details) ??
+        formatDetailedMessage(code, details) ??
         (Object.hasOwn(messages, code)
           ? t(messages[code]!)
           : code === "HTTP_ERROR"
@@ -183,8 +175,15 @@ const messages: Record<string, MessageKey> = {
   HOTLINK_DENIED: "errors.hotlinkDenied",
   FORBIDDEN: "ui.permissionDenied",
   DAILY_UPLOAD_LIMIT: "limits.reached",
+  EMPTY_FILE: "errors.uploadEmpty",
   TOO_LARGE: "ui.fileIsEmptyOrExceedsTheUpload",
-  INVALID_IMAGE: "ui.invalidImageOrPixelLimitExceeded",
+  PROCESSED_TOO_LARGE: "errors.uploadProcessedTooLargeBase",
+  STORAGE_FILE_TOO_LARGE: "errors.uploadStorageLimitBase",
+  INVALID_IMAGE: "errors.uploadCorruptImage",
+  UNSUPPORTED_IMAGE_FORMAT: "errors.uploadUnsupportedFormat",
+  PIXEL_LIMIT_EXCEEDED: "errors.uploadPixelLimitBase",
+  DIMENSION_LIMIT_EXCEEDED: "errors.uploadDimensionLimitBase",
+  FORMAT_NOT_ALLOWED: "errors.uploadFormatNotAllowedBase",
   RATE_LIMIT: "ui.tooManyRequestsTryAgainLater",
   UNSUPPORTED: "ui.unsupportedOperationAnimationOrTransparencyMayNot",
   INVALID_PARAMS: "ui.invalidParametersOrProcessingLimitExceeded",
@@ -273,7 +272,6 @@ export function decodeError(data: unknown, status: number) {
     value?.requestId,
     status,
     value?.fields ?? [],
-    value?.reason,
     value?.details,
   );
 }
