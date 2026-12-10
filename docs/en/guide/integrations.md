@@ -35,13 +35,11 @@ The examples below use `YOUR_UPLOAD_TOKEN` and `YOUR_PROFILE_ID` for these value
 
 ## PicGo
 
-1. Install the [web-uploader plugin](https://github.com/yuki-xin/picgo-plugin-web-uploader) in PicGo and open **Custom Web Image Uploader**.
-2. Fill in the fields below and set it as the default uploader (leave `customBody` blank to use your default upload profile):
+1. In PicGo **Plugin Settings**, search `@picloom/picgo-plugin-picloom` and install it (or run `picgo install @picloom/picgo-plugin-picloom`; see the [Picloom PicGo plugin README](https://github.com/llleixx/picgo-plugin-picloom) for Node-free manual installation and optional fields), then open **PicBed Settings → Picloom**.
+2. Fill in the fields below and set it as the default uploader (large files use chunked uploads automatically; you can also switch upload profiles or test the connection from the `picloom` menu in **Plugin Settings**):
 
 | Field | Value |
 | --- | --- |
-| API URL (`url`) | `https://pic.example.com/api/files` (replace with your site URL) |
-| POST param (`paramName`) | `file` |
-| JSON path (`jsonPath`) | `url` |
-| Custom headers (`customHeader`) | `{"Authorization":"Bearer YOUR_UPLOAD_TOKEN"}` |
-| Custom body (`customBody`) | `{"profileId":"YOUR_PROFILE_ID"}` |
+| Server URL (`serverUrl`) | `https://pic.example.com` (replace with your site root URL, without `/api`) |
+| Upload Token (`token`) | `YOUR_UPLOAD_TOKEN` (leave blank only when using guest uploads) |
+| Upload Profile ID (`profileId`) | `YOUR_PROFILE_ID` (leave blank to use your default upload profile) |

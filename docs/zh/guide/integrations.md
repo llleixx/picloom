@@ -35,13 +35,11 @@
 
 ## PicGo
 
-1. 在 PicGo 安装 [web-uploader 插件](https://github.com/yuki-xin/picgo-plugin-web-uploader)，打开 **自定义Web图床**。
-2. 按下表填写并设为默认图床（使用默认上传配置时，「自定义 Body」留空）：
+1. 在 PicGo **插件设置** 搜索 `@picloom/picgo-plugin-picloom` 安装（或执行 `picgo install @picloom/picgo-plugin-picloom`；无 Node.js 手动安装及更多可选配置见 [Picloom PicGo 插件说明](https://github.com/llleixx/picgo-plugin-picloom/blob/main/README.zh-CN.md)），打开 **图床设置 → Picloom**。
+2. 按下表填写并设为默认图床（大文件会自动分片上传；也可在 **插件设置** 的 `picloom` 菜单中切换上传配置或测试连接）：
 
 | 配置项 | 内容 |
 | --- | --- |
-| API 地址（`url`） | `https://pic.example.com/api/files`（替换为实际站点地址） |
-| POST 参数名（`paramName`） | `file` |
-| JSON 路径（`jsonPath`） | `url` |
-| 自定义请求头（`customHeader`） | `{"Authorization":"Bearer YOUR_UPLOAD_TOKEN"}` |
-| 自定义 Body（`customBody`） | `{"profileId":"YOUR_PROFILE_ID"}` |
+| 站点地址（`serverUrl`） | `https://pic.example.com`（替换为实际站点根地址，不含 `/api`） |
+| 上传令牌（`token`） | `YOUR_UPLOAD_TOKEN`（站点开启游客上传且以游客身份上传时可留空） |
+| 上传配置 ID（`profileId`） | `YOUR_PROFILE_ID`（使用默认上传配置时留空） |
