@@ -4,7 +4,11 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fixture } from "./helpers";
 import { entity } from "../src/persistence/port";
-import { publicPath } from "../src/infra/files";
+import { prefix, publicPath } from "../src/infra/files";
+import {
+  normalizePublicPrefix,
+  validatePublicPrefix,
+} from "../shared/web-routes";
 
 async function checkImage(
   f: Awaited<ReturnType<typeof fixture>>,
@@ -175,5 +179,27 @@ test("concurrent imports through nested prefixes count a collision without parti
     await checkImage(f, "/i/photos/shared.png");
   } finally {
     await f.close();
+  }
+});
+
+test("public prefix normalization and validation match backend rules", () => {
+  expect(normalizePublicPrefix("blog")).toBe("/blog/");
+  expect(normalizePublicPrefix("/xx/xy")).toBe("/xx/xy/");
+  expect(normalizePublicPrefix("xx/xy/")).toBe("/xx/xy/");
+  expect(normalizePublicPrefix(" / ")).toBe("/");
+  expect(normalizePublicPrefix("   ")).toBe("");
+
+  for (const valid of ["/i/", "/xx/xy/", "/api-docs/", "/app2/"]) {
+    expect(validatePublicPrefix(valid)).toBeNull();
+    expect(prefix(valid)).toBe(valid);
+  }
+  expect(validatePublicPrefix("/")).toBe("root");
+  for (const reserved of ["/api/", "/api/v1/", "/app/", "/login/", "/assets/"]) {
+    expect(validatePublicPrefix(reserved)).toBe("reserved");
+    expect(() => prefix(reserved)).toThrow();
+  }
+  for (const malformed of ["", "/xx", "xx/", "//", "/a//b/", "/a/../b/", "/a?b/", "/a:b/"]) {
+    expect(validatePublicPrefix(malformed)).toBe("format");
+    expect(() => prefix(malformed)).toThrow();
   }
 });

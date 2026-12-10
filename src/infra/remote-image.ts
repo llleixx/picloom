@@ -3,7 +3,7 @@ import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 import { request as http } from "node:http";
 import { request as https } from "node:https";
-import { AppError } from "../core/errors";
+import { AppError, uploadError } from "../core/errors";
 import packageJson from "../../package.json";
 const blocked = new BlockList();
 for (const [address, prefix] of [
@@ -48,6 +48,7 @@ interface RemoteDownloadPolicy {
   accept: string;
   onInvalid: () => AppError;
   onHttpError: (status: number) => AppError;
+  onTooLarge?: (size?: number) => AppError;
   tooLargeMessage: string;
 }
 
@@ -121,9 +122,14 @@ async function downloadPublicStream<T>(
         response.destroy();
         throw policy.onHttpError(code);
       }
-      if (Number(response.headers["content-length"]) > policy.limit) {
+      const contentLength = Number(response.headers["content-length"]);
+      if (contentLength > policy.limit) {
         response.destroy();
-        throw new AppError("TOO_LARGE", policy.tooLargeMessage, 413);
+        throw policy.onTooLarge
+          ? policy.onTooLarge(
+              Number.isSafeInteger(contentLength) ? contentLength : undefined,
+            )
+          : new AppError("TOO_LARGE", policy.tooLargeMessage, 413);
       }
       try {
         const name = decodeURIComponent(
@@ -137,7 +143,9 @@ async function downloadPublicStream<T>(
             transform(chunk, controller) {
               size += chunk.byteLength;
               if (size > policy.limit)
-                throw new AppError("TOO_LARGE", policy.tooLargeMessage, 413);
+                throw policy.onTooLarge
+                  ? policy.onTooLarge()
+                  : new AppError("TOO_LARGE", policy.tooLargeMessage, 413);
               controller.enqueue(chunk);
             },
             flush() {
@@ -181,6 +189,14 @@ export async function downloadImage<T>(
           "REMOTE_IMAGE_HTTP",
           "Image host rejected the download",
           400,
+        ),
+      onTooLarge: (size) =>
+        uploadError(
+          "TOO_LARGE",
+          "Remote image exceeds the upload limit",
+          413,
+          "FILE_TOO_LARGE",
+          size !== undefined ? { size, limit } : { limit },
         ),
       tooLargeMessage: "Remote image exceeds the upload limit",
     },

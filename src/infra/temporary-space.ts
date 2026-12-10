@@ -1,7 +1,8 @@
 import { mkdir, readdir, stat, rename } from "node:fs/promises";
 import { join } from "node:path";
 import type { Settings } from "../config";
-import { AppError } from "../core/errors";
+import type { UploadErrorReason } from "../../shared/api";
+import { AppError, uploadError } from "../core/errors";
 import { remove, writeStream } from "./files";
 
 /** One process owns this workspace. Account reservations before starting I/O. */
@@ -75,6 +76,7 @@ export class TemporarySpace {
     stream: ReadableStream<Uint8Array>,
     limit: number,
     signal?: AbortSignal,
+    tooLargeReason?: UploadErrorReason,
   ) {
     let received = 0;
     const accounted = stream.pipeThrough(
@@ -82,7 +84,15 @@ export class TemporarySpace {
         transform: (chunk, controller) => {
           received += chunk.byteLength;
           if (received > limit)
-            throw new AppError("TOO_LARGE", "File exceeds size limit", 413);
+            throw tooLargeReason
+              ? uploadError(
+                  "TOO_LARGE",
+                  "File exceeds size limit",
+                  413,
+                  tooLargeReason,
+                  { limit },
+                )
+              : new AppError("TOO_LARGE", "File exceeds size limit", 413);
           if (received > this.size(path)) this.reserve(path, received);
           controller.enqueue(chunk);
         },

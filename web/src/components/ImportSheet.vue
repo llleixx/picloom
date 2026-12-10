@@ -12,6 +12,11 @@ import {
 import { api, errorText, queryClient } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { importMimeTypes, type ImportResult } from "../../../shared/import";
+import {
+  normalizePublicPrefix,
+  validatePublicPrefix,
+} from "../../../shared/web-routes";
+import { publicPrefixMessage } from "@/lib/utils";
 import type { InstanceView } from "../../../shared/config";
 const props = defineProps<{ source: InstanceView }>();
 const emit = defineEmits<{ close: [] }>();
@@ -23,8 +28,19 @@ const open = ref(true),
   error = ref("");
 const scope = ref(""),
   publicPrefix = ref("/i/"),
+  prefixTouched = ref(false),
   stripDirectories = ref(0),
   types = ref<string[]>([...importMimeTypes]);
+const prefixError = computed(() => {
+  if (!prefixTouched.value) return "";
+  return publicPrefixMessage(
+    validatePublicPrefix(normalizePublicPrefix(publicPrefix.value)),
+  );
+});
+function blurPrefix() {
+  publicPrefix.value = normalizePublicPrefix(publicPrefix.value);
+  prefixTouched.value = Boolean(publicPrefix.value);
+}
 const tagIds = ref<string[]>([]),
   collectionIds = ref<string[]>([]);
 const MAX_ISSUES = 10000;
@@ -147,6 +163,9 @@ function exportIssuesCsv() {
 }
 async function start() {
   if (busy.value) return;
+  publicPrefix.value = normalizePublicPrefix(publicPrefix.value);
+  prefixTouched.value = true;
+  if (validatePublicPrefix(publicPrefix.value)) return;
   started.value = true;
   busy.value = true;
   stopping.value = false;
@@ -229,8 +248,20 @@ function close(value: boolean) {
           </p>
           <label class="field"
             >{{ t("ui.publicPrefix")
-            }}<Input v-model="publicPrefix" :disabled="busy" required
+            }}<Input
+              v-model="publicPrefix"
+              :disabled="busy"
+              :aria-invalid="!!prefixError"
+              aria-describedby="import-prefix-hint"
+              required
+              @blur="blurPrefix"
           /></label>
+          <p id="import-prefix-hint" class="subtle">
+            {{ t("ui.publicPrefixHint") }}
+          </p>
+          <p v-if="prefixError" class="text-sm text-destructive">
+            {{ prefixError }}
+          </p>
           <label class="field">
             {{ t("import.stripDirectories") }}
             <Input

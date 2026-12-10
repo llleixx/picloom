@@ -1,8 +1,14 @@
 import { isSiteAdmin } from "../../../shared/roles";
-import { t, type MessageKey } from "./i18n";
+import { t, formatNumber, type MessageKey } from "./i18n";
+import { size } from "./utils";
 import { QueryClient } from "@tanstack/vue-query";
 import { shallowRef, computed } from "vue";
-import type { ErrorResponse, SessionView } from "../../../shared/api";
+import type {
+  ErrorDetails,
+  ErrorResponse,
+  SessionView,
+  UploadErrorReason,
+} from "../../../shared/api";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -36,6 +42,98 @@ export function notify(message: DisplayMessage) {
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => (noticeSource.value = ""), 4000);
 }
+const mimeLabels: Record<string, string> = {
+  "image/jpeg": "JPEG",
+  "image/png": "PNG",
+  "image/webp": "WebP",
+  "image/svg+xml": "SVG",
+  "image/gif": "GIF",
+  "image/avif": "AVIF",
+  "image/tiff": "TIFF",
+};
+function formatReasonMessage(
+  reason?: UploadErrorReason,
+  details?: ErrorDetails,
+): string | null {
+  if (!reason) return null;
+  const num = (key: string) =>
+    typeof details?.[key] === "number" ? (details[key] as number) : undefined;
+  const str = (key: string) =>
+    typeof details?.[key] === "string" ? (details[key] as string) : undefined;
+  switch (reason) {
+    case "EMPTY_FILE":
+      return t("errors.uploadEmpty");
+    case "FILE_TOO_LARGE": {
+      const limit = num("limit");
+      if (limit === undefined) return null;
+      const bytes = num("size");
+      return bytes !== undefined
+        ? t("errors.uploadFileTooLarge", {
+            size: size(bytes),
+            limit: size(limit),
+          })
+        : t("errors.uploadFileExceedsLimit", { limit: size(limit) });
+    }
+    case "PROCESSED_TOO_LARGE": {
+      const limit = num("limit");
+      if (limit === undefined) return null;
+      const bytes = num("size");
+      return bytes !== undefined
+        ? t("errors.uploadProcessedTooLarge", {
+            size: size(bytes),
+            limit: size(limit),
+          })
+        : t("errors.uploadProcessedExceedsLimit", { limit: size(limit) });
+    }
+    case "STORAGE_FILE_LIMIT": {
+      const limit = num("limit");
+      if (limit === undefined) return null;
+      const bytes = num("size");
+      return bytes !== undefined
+        ? t("errors.uploadStorageLimit", {
+            size: size(bytes),
+            limit: size(limit),
+          })
+        : t("errors.uploadStorageExceedsLimit", { limit: size(limit) });
+    }
+    case "PIXEL_LIMIT": {
+      const limit = num("limit");
+      if (limit === undefined) return null;
+      return t("errors.uploadPixelLimit", {
+        limit: formatNumber(limit / 1_000_000, {
+          maximumFractionDigits: limit < 10_000 ? 6 : 2,
+        }),
+      });
+    }
+    case "DIMENSION_LIMIT": {
+      const width = num("width"),
+        height = num("height"),
+        limit = num("limit");
+      if (width === undefined || height === undefined || limit === undefined)
+        return null;
+      return t("errors.uploadDimensionLimit", {
+        width: formatNumber(width),
+        height: formatNumber(height),
+        limit: formatNumber(limit),
+      });
+    }
+    case "CORRUPT_IMAGE":
+      return t("errors.uploadCorruptImage");
+    case "UNSUPPORTED_FORMAT":
+      return t("errors.uploadUnsupportedFormat");
+    case "MIME_NOT_ALLOWED": {
+      const mimeType = str("mimeType");
+      if (!mimeType) return null;
+      return t("errors.uploadMimeNotAllowed", {
+        format:
+          mimeLabels[mimeType] ??
+          mimeType.replace(/^image\//, "").toUpperCase(),
+      });
+    }
+    default:
+      return null;
+  }
+}
 export class ApiError extends Error {
   constructor(
     public code: string,
@@ -43,17 +141,20 @@ export class ApiError extends Error {
     public requestId = "",
     public status = 0,
     public fields: Array<{ path: string; message: string }> = [],
+    public reason?: UploadErrorReason,
+    public details?: ErrorDetails,
   ) {
     super();
     // Preserve unknown/custom text; translate recognized codes when displayed.
     Object.defineProperty(this, "message", {
       configurable: true,
       get: () =>
-        Object.hasOwn(messages, code)
+        formatReasonMessage(reason, details) ??
+        (Object.hasOwn(messages, code)
           ? t(messages[code]!)
           : code === "HTTP_ERROR"
             ? t("errors.httpStatus", { status })
-            : message,
+            : message),
     });
   }
 }
@@ -171,8 +272,9 @@ export function decodeError(data: unknown, status: number) {
     value?.message ?? "",
     value?.requestId,
     status,
-    (value as { fields?: Array<{ path: string; message: string }> } | undefined)
-      ?.fields ?? [],
+    value?.fields ?? [],
+    value?.reason,
+    value?.details,
   );
 }
 export function errorText(e: unknown): string {

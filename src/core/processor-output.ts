@@ -1,4 +1,5 @@
 import type { OutputToken } from "../plugins/api";
+import type { UploadErrorReason } from "../../shared/api";
 import type { TemporarySpace } from "../infra/temporary-space";
 import { AppError } from "./errors";
 
@@ -25,6 +26,7 @@ export function processorOutputs(
   owned: Set<string>,
   maxBytes: number,
   signal: AbortSignal,
+  tooLargeReason?: UploadErrorReason,
 ) {
   let active = true;
   const created = new Map<OutputToken, string>();
@@ -41,7 +43,7 @@ export function processorOutputs(
       owned.add(path);
       const stream = toStream(source);
       const pending = temporary
-        .write(path, stream, maxBytes, signal)
+        .write(path, stream, maxBytes, signal, tooLargeReason)
         .then(() => {});
       writes.push(pending);
       void pending.catch(() => {});

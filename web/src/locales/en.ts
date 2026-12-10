@@ -1074,4 +1074,31 @@ export const en = {
     "Extension marketplace returned invalid data.",
   "errors.package_checksum_mismatch":
     "Downloaded package checksum mismatch. Installation aborted.",
+  "ui.publicPrefixHint":
+    "Starts and ends with / (e.g. /blog/); /, /api/, /app/, /login/, and /assets/ are reserved.",
+  "errors.prefixRoot":
+    "Root path / is not allowed. Enter a subpath such as /i/.",
+  "errors.prefixReserved":
+    "Reserved system paths (/api/, /app/, /login/, /assets/) are not allowed.",
+  "errors.prefixFormat":
+    "Must start and end with /, without //, ., .., or special characters (\\, ?, #, :).",
+  "errors.uploadEmpty": "File is empty.",
+  "errors.uploadFileTooLarge":
+    "File size ({size}) exceeds the upload limit ({limit}).",
+  "errors.uploadFileExceedsLimit": "File exceeds the upload limit ({limit}).",
+  "errors.uploadProcessedTooLarge":
+    "Processed file size ({size}) exceeds the upload limit ({limit}).",
+  "errors.uploadProcessedExceedsLimit":
+    "Processed file exceeds the upload limit ({limit}).",
+  "errors.uploadStorageLimit":
+    "File size ({size}) exceeds the storage source limit ({limit}).",
+  "errors.uploadStorageExceedsLimit":
+    "File exceeds the storage source limit ({limit}).",
+  "errors.uploadPixelLimit": "Image exceeds the pixel limit ({limit} MP).",
+  "errors.uploadDimensionLimit":
+    "Processed image dimensions ({width} × {height} px) exceed the output dimension limit ({limit} px).",
+  "errors.uploadCorruptImage": "Invalid image file, or file is corrupted.",
+  "errors.uploadUnsupportedFormat": "Unsupported image format.",
+  "errors.uploadMimeNotAllowed":
+    "Format {format} is not allowed by this upload profile.",
 } as const;

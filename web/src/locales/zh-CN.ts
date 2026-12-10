@@ -998,4 +998,28 @@ export const zhCN = {
   "errors.marketplace_unavailable": "无法连接扩展市场，请稍后重试。",
   "errors.marketplace_invalid": "扩展市场返回的数据无效。",
   "errors.package_checksum_mismatch": "安装包校验和不匹配，已中止安装。",
+  "ui.publicPrefixHint":
+    "以 / 开头和结尾（如 /blog/）；不可使用 /、/api/、/app/、/login/、/assets/。",
+  "errors.prefixRoot": "不能使用根路径 /，请填写子路径（如 /i/）。",
+  "errors.prefixReserved":
+    "不能使用系统保留路径（/api/、/app/、/login/、/assets/）。",
+  "errors.prefixFormat":
+    "须以 / 开头和结尾，且不能包含 //、.、.. 或 \\、?、#、: 等特殊字符。",
+  "errors.uploadEmpty": "文件为空。",
+  "errors.uploadFileTooLarge":
+    "文件大小（{size}）超过上传大小上限（{limit}）。",
+  "errors.uploadFileExceedsLimit": "文件超过上传大小上限（{limit}）。",
+  "errors.uploadProcessedTooLarge":
+    "处理后文件大小（{size}）超过上传大小上限（{limit}）。",
+  "errors.uploadProcessedExceedsLimit":
+    "处理后文件超过上传大小上限（{limit}）。",
+  "errors.uploadStorageLimit":
+    "文件大小（{size}）超过存储源单文件上限（{limit}）。",
+  "errors.uploadStorageExceedsLimit": "文件超过存储源单文件上限（{limit}）。",
+  "errors.uploadPixelLimit": "图片超过像素上限（{limit} MP）。",
+  "errors.uploadDimensionLimit":
+    "处理后图片尺寸（{width} × {height} px）超过输出尺寸上限（{limit} px）。",
+  "errors.uploadCorruptImage": "无法识别的图片文件，或文件已损坏。",
+  "errors.uploadUnsupportedFormat": "不支持该图片格式。",
+  "errors.uploadMimeNotAllowed": "当前上传配置不允许该格式（{format}）。",
 } satisfies Record<keyof typeof en, string>;

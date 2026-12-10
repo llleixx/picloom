@@ -40,7 +40,7 @@ import {
   type FileContext,
   type FileInput,
 } from "../plugins/api";
-import { AppError, Conflict, requireValue } from "./errors";
+import { AppError, Conflict, requireValue, uploadError } from "./errors";
 import { InFlight, Limiter } from "./concurrency";
 import {
   prefix,
@@ -220,7 +220,17 @@ export class Files {
       metadata.width! > this.config.maxDimension ||
       metadata.height! > this.config.maxDimension
     )
-      throw new AppError("INVALID_PARAMS", "Output exceeds dimension limit");
+      throw uploadError(
+        "INVALID_PARAMS",
+        "Output exceeds dimension limit",
+        400,
+        "DIMENSION_LIMIT",
+        {
+          width: metadata.width!,
+          height: metadata.height!,
+          limit: this.config.maxDimension,
+        },
+      );
     return metadata;
   }
   private async uploadPipeline(
@@ -247,6 +257,7 @@ export class Files {
         owned,
         this.config.maxUploadBytes,
         ctx.signal,
+        "PROCESSED_TOO_LARGE",
       );
       try {
         const runtime = item.runtime as UploadPlugin;
@@ -385,7 +396,7 @@ export class Files {
     bytes: number,
   ) {
     const eligible = [];
-    let blockedByMaxFileBytes = false;
+    const skippedFileLimits: number[] = [];
     for (const member of members) {
       const id = member.storage_instance_id;
       if (!this.plugins.isReady(id, "storage")) continue;
@@ -393,18 +404,25 @@ export class Files {
       if (!instance) continue;
       const maxFileBytes = this.plugins.maxFileBytes(instance);
       if (maxFileBytes !== undefined && bytes > maxFileBytes) {
-        blockedByMaxFileBytes = true;
+        skippedFileLimits.push(maxFileBytes);
         continue;
       }
       if (await storageHasCapacity(r, instance, bytes)) eligible.push(member);
     }
     if (eligible.length < replicaCount) {
-      if (blockedByMaxFileBytes)
-        throw new AppError(
+      if (skippedFileLimits.length) {
+        skippedFileLimits.sort((a, b) => b - a);
+        const index =
+          Math.min(replicaCount - eligible.length, skippedFileLimits.length) -
+          1;
+        throw uploadError(
           "TOO_LARGE",
           "Upload exceeds storage plugin file size limit",
           413,
+          "STORAGE_FILE_LIMIT",
+          { size: bytes, limit: skippedFileLimits[index]! },
         );
+      }
       throw new AppError(
         "STORAGE_UNAVAILABLE",
         "可用存储实例不足，无法满足副本数",
@@ -514,16 +532,23 @@ export class Files {
     await this.auth.checkUploadQuota(identity, size, guestIp);
     await this.auth.authorizeUpload(identity, profileId);
     const { profile } = await this.uploadPlan(profileId);
-    if (
-      !Number.isSafeInteger(size) ||
-      size <= 0 ||
-      size >
-        Math.min(
-          profile.max_upload_bytes ?? Infinity,
-          this.config.maxUploadBytes,
-        )
-    )
+    const limits = await this.auth.uploadLimits(identity);
+    const limit = Math.min(
+      profile.max_upload_bytes ?? Infinity,
+      limits.maxBytes,
+    );
+    if (!Number.isSafeInteger(size) || size < 0)
       throw new AppError("TOO_LARGE", "Invalid upload size", 413);
+    if (size === 0)
+      throw uploadError("TOO_LARGE", "File is empty", 413, "EMPTY_FILE");
+    if (size > limit)
+      throw uploadError(
+        "TOO_LARGE",
+        "File exceeds upload limit",
+        413,
+        "FILE_TOO_LARGE",
+        { size, limit },
+      );
   }
   async uploadOrganization(
     ownerId: string | null,
@@ -590,12 +615,21 @@ export class Files {
     await this.auth.authorizeUpload(identity, profileId);
     await this.auth.checkUploadQuota(identity, blob.size, guestIp);
     const plan = await this.uploadPlan(profileId, blob.size);
-    if (
-      blob.size === 0 ||
-      blob.size >
-        Math.min(plan.profile.max_upload_bytes ?? Infinity, maxUploadBytes)
-    )
-      throw new AppError("TOO_LARGE", "Invalid upload size", 413);
+    const limits = await this.auth.uploadLimits(identity);
+    const uploadLimit = Math.min(
+      plan.profile.max_upload_bytes ?? Infinity,
+      limits.maxBytes,
+    );
+    if (blob.size === 0)
+      throw uploadError("TOO_LARGE", "File is empty", 413, "EMPTY_FILE");
+    if (blob.size > uploadLimit)
+      throw uploadError(
+        "TOO_LARGE",
+        "File exceeds upload limit",
+        413,
+        "FILE_TOO_LARGE",
+        { size: blob.size, limit: uploadLimit },
+      );
     const ownerId = this.auth.uploadOwner(identity).ownerId;
     const initialOrganization = await this.uploadOrganization(
       ownerId,
@@ -644,15 +678,22 @@ export class Files {
         await this.temporary.write(
           temp,
           blob.stream(),
-          Math.min(plan.profile.max_upload_bytes ?? Infinity, maxUploadBytes),
+          uploadLimit,
           signal,
+          "FILE_TOO_LARGE",
         );
       }
       const current = await this.limit.run(async () => {
         signal.throwIfAborted();
         const metadata = await identify(temp, this.config.maxPixels, signal);
         if (!plan.profile.allowed_mime_types.includes(metadata.mimeType!))
-          throw new AppError("UNSUPPORTED", "Upload type not allowed", 415);
+          throw uploadError(
+            "UNSUPPORTED",
+            "Upload type not allowed",
+            415,
+            "MIME_NOT_ALLOWED",
+            { mimeType: metadata.mimeType! },
+          );
         return this.uploadPipeline(
           temp,
           metadata,
@@ -663,16 +704,25 @@ export class Files {
           initialRecord,
         );
       }, signal);
-      if (current.metadata.byteSize! > maxUploadBytes)
-        throw new AppError("TOO_LARGE", "Processed upload exceeds limit", 413);
-      if (
-        !plan.profile.allowed_mime_types.includes(current.metadata.mimeType!) ||
-        current.metadata.byteSize! > (plan.profile.max_upload_bytes ?? Infinity)
-      )
-        throw new AppError(
+      if (!plan.profile.allowed_mime_types.includes(current.metadata.mimeType!))
+        throw uploadError(
           "UNSUPPORTED",
-          "Final image exceeds upload policy",
+          "Processed image format is not allowed by upload profile",
           415,
+          "MIME_NOT_ALLOWED",
+          { mimeType: current.metadata.mimeType! },
+        );
+      const processedLimit = Math.min(
+        plan.profile.max_upload_bytes ?? Infinity,
+        maxUploadBytes,
+      );
+      if (current.metadata.byteSize! > processedLimit)
+        throw uploadError(
+          "TOO_LARGE",
+          "Processed upload exceeds limit",
+          413,
+          "PROCESSED_TOO_LARGE",
+          { size: current.metadata.byteSize!, limit: processedLimit },
         );
       const generated = await pathLease.runtime.generate(
         {

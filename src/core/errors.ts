@@ -1,4 +1,5 @@
 import { normalizePluginErrorCode } from "@picloom/plugin-sdk";
+import type { ErrorDetails, UploadErrorReason } from "../../shared/api";
 
 export function pluginErrorCode(code: string) {
   return `PLUGIN_${normalizePluginErrorCode(code)}`;
@@ -10,9 +11,20 @@ export class AppError extends Error {
     message: string,
     public status = 400,
     public fields?: Array<{ path: string; message: string }>,
+    public reason?: UploadErrorReason,
+    public details?: ErrorDetails,
   ) {
     super(message);
   }
+}
+export function uploadError(
+  code: string,
+  message: string,
+  status: number,
+  reason: UploadErrorReason,
+  details?: ErrorDetails,
+) {
+  return new AppError(code, message, status, undefined, reason, details);
 }
 export class Conflict extends AppError {
   constructor(message = "Record conflicts with current data") {

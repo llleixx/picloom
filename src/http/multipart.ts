@@ -1,7 +1,7 @@
 import Busboy, { type BusboyInstance } from "@fastify/busboy";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { AppError } from "../core/errors";
+import { AppError, uploadError } from "../core/errors";
 import type { TemporarySpace } from "../infra/temporary-space";
 
 const bufferBytes = 64 * 1024;
@@ -9,6 +9,14 @@ const fieldNames = new Set(["file", "profileId", "params", "organization"]);
 const invalid = () => new AppError("INVALID_INPUT", "Invalid multipart upload");
 const tooLarge = () =>
   new AppError("TOO_LARGE", "Upload exceeds size limit", 413);
+const fileTooLarge = (limit: number) =>
+  uploadError(
+    "TOO_LARGE",
+    "Upload exceeds size limit",
+    413,
+    "FILE_TOO_LARGE",
+    { limit },
+  );
 
 /** Owns the temporary file until the complete request has been received. */
 export async function receiveMultipart(
@@ -24,7 +32,8 @@ export async function receiveMultipart(
   const length =
     rawLength !== null && /^\d+$/.test(rawLength) ? Number(rawLength) : NaN;
   const knownLength = Number.isSafeInteger(length) && length >= 0;
-  if (knownLength && length > maximum + bufferBytes) throw tooLarge();
+  if (knownLength && length > maximum + bufferBytes)
+    throw fileTooLarge(maximum);
 
   let parser: BusboyInstance;
   try {
@@ -56,7 +65,10 @@ export async function receiveMultipart(
     highWaterMark: bufferBytes,
     transform(chunk: Buffer, _encoding, callback) {
       received += chunk.byteLength;
-      callback(received > maximum + bufferBytes ? tooLarge() : null, chunk);
+      callback(
+        received > maximum + bufferBytes ? fileTooLarge(maximum) : null,
+        chunk,
+      );
     },
   });
   function fail(error: Error) {
@@ -97,7 +109,7 @@ export async function receiveMultipart(
     // Parser errors are handled above; file read/write errors reach writing.catch.
     // Cancelling a failed writer can emit a secondary error before it rejects.
     file.on("error", () => {});
-    file.on("limit", () => fail(tooLarge()));
+    file.on("limit", () => fail(fileTooLarge(maximum)));
     if (failure) {
       file.destroy(failure);
       return;
@@ -123,10 +135,10 @@ export async function receiveMultipart(
       },
     }) as unknown as ReadableStream<Uint8Array>;
     writing = temporary
-      .write(path, stream, maximum, controller.signal)
+      .write(path, stream, maximum, controller.signal, "FILE_TOO_LARGE")
       .then((bytes) => {
         size = bytes;
-        if (file.truncated) fail(tooLarge());
+        if (file.truncated) fail(fileTooLarge(maximum));
       })
       .catch((error: Error) => {
         fail(error);

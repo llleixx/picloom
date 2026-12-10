@@ -286,3 +286,102 @@ test("cancelling an upload waiting for processing releases its temporary allocat
     await f.close();
   }
 });
+
+test("upload failures distinguish corrupt image, pixel limit, output dimension limit, disallowed format and processed size limit", async () => {
+  const f = await fixture();
+  try {
+    const corrupt = await f.upload(
+      undefined,
+      new TextEncoder().encode("not an image"),
+      "bad.png",
+    );
+    expect(corrupt.status).toBe(415);
+    expect((await corrupt.json()).error).toMatchObject({
+      code: "INVALID_IMAGE",
+      reason: "CORRUPT_IMAGE",
+    });
+
+    const big = await sharp({
+      create: {
+        width: 200,
+        height: 100,
+        channels: 3,
+        background: { r: 20, g: 40, b: 60 },
+      },
+    })
+      .webp({ quality: 20 })
+      .toBuffer();
+
+    f.app.config.maxPixels = 5_000;
+    const pixelLimited = await f.upload(undefined, big, "big.webp");
+    expect(pixelLimited.status).toBe(415);
+    expect((await pixelLimited.json()).error).toMatchObject({
+      code: "INVALID_IMAGE",
+      reason: "PIXEL_LIMIT",
+      details: { limit: 5_000 },
+    });
+    f.app.config.maxPixels = 40_000_000;
+
+    const chain = await f.app.configuration.savePipeline({
+      name: "Convert PNG",
+      kind: "upload",
+      steps: [
+        {
+          pluginId: "builtin.sharp",
+          version: "1.0.0",
+          config: { format: "png" },
+          onNotApplicable: "abort",
+        },
+      ],
+    });
+    const editor = await f.app.configuration.profileEditor(f.profileId);
+    await f.app.configuration.saveProfileEditor(
+      {
+        ...editor,
+        allowedMimeTypes: ["image/png"],
+        uploadPipelineId: chain.id,
+        expectedVersion: editor.configVersion,
+      },
+      editor.id,
+    );
+
+    const mimeBlocked = await f.upload(undefined, big, "big.webp");
+    expect(mimeBlocked.status).toBe(415);
+    expect((await mimeBlocked.json()).error).toMatchObject({
+      code: "UNSUPPORTED",
+      reason: "MIME_NOT_ALLOWED",
+      details: { mimeType: "image/webp" },
+    });
+
+    const latest = await f.app.configuration.profileEditor(f.profileId);
+    await f.app.configuration.saveProfileEditor(
+      {
+        ...latest,
+        allowedMimeTypes: ["image/webp", "image/png"],
+        maxUploadBytes: big.length,
+        expectedVersion: latest.configVersion,
+      },
+      latest.id,
+    );
+
+    f.app.config.maxDimension = 150;
+    const dimLimited = await f.upload(undefined, big, "big.webp");
+    expect(dimLimited.status).toBe(400);
+    expect((await dimLimited.json()).error).toMatchObject({
+      code: "INVALID_PARAMS",
+      reason: "DIMENSION_LIMIT",
+      details: { width: 200, height: 100, limit: 150 },
+    });
+    f.app.config.maxDimension = 8192;
+
+    const processedTooLarge = await f.upload(undefined, big, "big.webp");
+    expect(processedTooLarge.status).toBe(413);
+    expect((await processedTooLarge.json()).error).toMatchObject({
+      code: "TOO_LARGE",
+      reason: "PROCESSED_TOO_LARGE",
+      details: { limit: big.length },
+    });
+  } finally {
+    await f.close();
+  }
+});

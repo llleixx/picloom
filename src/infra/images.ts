@@ -1,9 +1,10 @@
 import sharp from "sharp";
 import { withAbortSignal } from "@picloom/plugin-sdk";
-import { AppError } from "../core/errors";
+import { AppError, uploadError } from "../core/errors";
 import type { Metadata } from "../plugins/api";
 // Temporary inputs must not remain open in libvips' operation cache on Windows.
 sharp.cache(false);
+class UnsupportedFormatError extends Error {}
 export async function identify(
   path: string,
   maxPixels: number,
@@ -26,7 +27,7 @@ export async function identify(
           ? "image/avif"
           : undefined
         : m.format && mime[m.format];
-    if (!type) throw new Error("Unsupported format");
+    if (!type) throw new UnsupportedFormatError("Unsupported format");
     // EXIF orientations 5–8 swap axes; use one frame for animated inputs.
     const swapAxes =
       m.orientation !== undefined && m.orientation >= 5 && m.orientation <= 8;
@@ -40,12 +41,28 @@ export async function identify(
       animated: (m.pages ?? 1) > 1,
       alpha: m.hasAlpha,
     };
-  } catch {
+  } catch (error) {
     signal?.throwIfAborted();
-    throw new AppError(
+    if (error instanceof UnsupportedFormatError)
+      throw uploadError(
+        "INVALID_IMAGE",
+        "Unsupported image format",
+        415,
+        "UNSUPPORTED_FORMAT",
+      );
+    if (error instanceof Error && /exceeds pixel limit/i.test(error.message))
+      throw uploadError(
+        "INVALID_IMAGE",
+        "Image exceeds pixel limit",
+        415,
+        "PIXEL_LIMIT",
+        { limit: maxPixels },
+      );
+    throw uploadError(
       "INVALID_IMAGE",
-      "Image is invalid or exceeds pixel limit",
+      "Unrecognized or corrupted image file",
       415,
+      "CORRUPT_IMAGE",
     );
   }
 }

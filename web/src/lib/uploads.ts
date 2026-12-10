@@ -87,9 +87,13 @@ export function enqueue(
       progress: 0,
       status:
         !file.size || file.size > profile.maxUploadBytes ? "failed" : "queued",
-      error:
-        !file.size || file.size > profile.maxUploadBytes
-          ? { key: "ui.fileIsEmptyOrExceedsTheUpload" }
+      error: !file.size
+        ? new ApiError("TOO_LARGE", "", "", 413, [], "EMPTY_FILE")
+        : file.size > profile.maxUploadBytes
+          ? new ApiError("TOO_LARGE", "", "", 413, [], "FILE_TOO_LARGE", {
+              size: file.size,
+              limit: profile.maxUploadBytes,
+            })
           : undefined,
     });
   pump();

@@ -186,6 +186,7 @@ export function handler(app: Application) {
                   stream,
                   profile.maxUploadBytes,
                   signal,
+                  "FILE_TOO_LARGE",
                 );
                 return name;
               },
@@ -1006,6 +1007,8 @@ export function handler(app: Application) {
             code,
             message: known ? error.message : "Operation failed",
             requestId,
+            ...(known && error.reason ? { reason: error.reason } : {}),
+            ...(known && error.details ? { details: error.details } : {}),
             ...(known && error.fields ? { fields: error.fields } : {}),
           },
         },

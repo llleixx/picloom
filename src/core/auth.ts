@@ -5,7 +5,7 @@ import {
   createHmac,
   timingSafeEqual,
 } from "node:crypto";
-import { AppError, requireValue } from "./errors";
+import { AppError, requireValue, uploadError } from "./errors";
 import {
   entity,
   type Persistence,
@@ -342,7 +342,13 @@ export class Auth {
     return this.db.read(async (r) => {
       const limits = await this.uploadLimits(identity, r);
       if (size > limits.maxBytes)
-        throw new AppError("TOO_LARGE", "File exceeds upload limit", 413);
+        throw uploadError(
+          "TOO_LARGE",
+          "File exceeds upload limit",
+          413,
+          "FILE_TOO_LARGE",
+          { size, limit: limits.maxBytes },
+        );
       const owner = this.uploadOwner(identity).ownerId;
       if (!owner && !guestIp)
         throw new AppError("INVALID_INPUT", "Guest IP is required");

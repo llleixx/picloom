@@ -37,6 +37,11 @@ import {
   type PackageView,
   type ProfileEditor as ProfileView,
 } from "../../../shared/config";
+import {
+  normalizePublicPrefix,
+  validatePublicPrefix,
+} from "../../../shared/web-routes";
+import { publicPrefixMessage } from "@/lib/utils";
 import type { UploadProfileView, UploadDefaults } from "../../../shared/api";
 const formats = [
   "image/jpeg",
@@ -112,6 +117,20 @@ const loadError = computed(
   () => profiles.error.value ?? groups.error.value ?? plugins.error.value,
 );
 const profile = ref<ProfileView>();
+const prefixTouched = ref(false);
+const prefixError = computed(() => {
+  if (!prefixTouched.value || !profile.value) return "";
+  return publicPrefixMessage(
+    validatePublicPrefix(normalizePublicPrefix(profile.value.publicPrefix)),
+  );
+});
+function blurPrefix() {
+  if (!profile.value) return;
+  profile.value.publicPrefix = normalizePublicPrefix(
+    profile.value.publicPrefix,
+  );
+  prefixTouched.value = Boolean(profile.value.publicPrefix);
+}
 const uploadLimitMiB = computed({
   get: () =>
     profile.value?.maxUploadBytes == null
@@ -125,6 +144,7 @@ const uploadLimitMiB = computed({
 });
 async function edit(id?: string) {
   conflict.value = false;
+  prefixTouched.value = false;
   error.value = "";
   fieldErrors.value = [];
   open.value = true;
@@ -164,13 +184,15 @@ async function edit(id?: string) {
   }
 }
 async function save() {
-  if (busy.value) return;
+  if (busy.value || !profile.value) return;
+  const p = profile.value;
+  p.publicPrefix = normalizePublicPrefix(p.publicPrefix);
+  prefixTouched.value = true;
+  if (validatePublicPrefix(p.publicPrefix)) return;
   error.value = "";
   fieldErrors.value = [];
   busy.value = true;
   try {
-    if (!profile.value) return;
-    const p = profile.value;
     const saved = await api<ProfileView>(
       "/api/upload-profiles" + (p.id ? "/" + p.id : ""),
       {
@@ -343,8 +365,19 @@ async function remove() {
                   maxlength="100" /></label
               ><label class="field"
                 >{{ t("ui.publicPrefix")
-                }}<Input v-model="profile.publicPrefix" required
-              /></label>
+                }}<Input
+                  v-model="profile.publicPrefix"
+                  :aria-invalid="!!prefixError"
+                  aria-describedby="profile-public-prefix-hint"
+                  required
+                  @blur="blurPrefix" /><span
+                  id="profile-public-prefix-hint"
+                  class="subtle"
+                  >{{ t("ui.publicPrefixHint") }}</span
+                ><span v-if="prefixError" class="text-sm text-destructive">{{
+                  prefixError
+                }}</span></label
+              >
               <div class="space-y-3">
                 <h3 class="text-sm font-medium">{{ t("ui.pathStrategy") }}</h3>
                 <PluginConfigurationEditor

@@ -69,3 +69,68 @@ test("HTTP, network and login errors translate without repeating requests", () =
     expect(errorText(login)).toBe(t("ui.incorrectUsernameOrPassword"));
   }
 });
+
+test("detailed upload failure reasons format limits reactively across languages", () => {
+  const pixel = decodeError(
+    {
+      error: {
+        code: "INVALID_IMAGE",
+        message: "Image exceeds pixel limit",
+        reason: "PIXEL_LIMIT",
+        details: { limit: 40_000_000 },
+      },
+    },
+    415,
+  );
+  const dimension = decodeError(
+    {
+      error: {
+        code: "INVALID_PARAMS",
+        message: "Output exceeds dimension limit",
+        reason: "DIMENSION_LIMIT",
+        details: { width: 1200, height: 10000, limit: 8192 },
+      },
+    },
+    400,
+  );
+  const mime = decodeError(
+    {
+      error: {
+        code: "UNSUPPORTED",
+        message: "Upload type not allowed",
+        reason: "MIME_NOT_ALLOWED",
+        details: { mimeType: "image/avif" },
+      },
+    },
+    415,
+  );
+  const storage = decodeError(
+    {
+      error: {
+        code: "TOO_LARGE",
+        message: "Upload exceeds storage plugin file size limit",
+        reason: "STORAGE_FILE_LIMIT",
+        details: { size: 25 * 1024 ** 2, limit: 20 * 1024 ** 2 },
+      },
+    },
+    413,
+  );
+
+  setLocale("zh-CN");
+  expect(errorText(pixel)).toBe("图片超过像素上限（40 MP）。");
+  expect(errorText(dimension)).toContain("8,192 px");
+  expect(errorText(mime)).toBe("当前上传配置不允许该格式（AVIF）。");
+  expect(errorText(storage)).toBe(
+    "文件大小（25.0 MB）超过存储源单文件上限（20.0 MB）。",
+  );
+
+  setLocale("en-US");
+  expect(errorText(pixel)).toBe("Image exceeds the pixel limit (40 MP).");
+  expect(errorText(dimension)).toContain("8,192 px");
+  expect(errorText(mime)).toBe(
+    "Format AVIF is not allowed by this upload profile.",
+  );
+  expect(errorText(storage)).toBe(
+    "File size (25.0 MB) exceeds the storage source limit (20.0 MB).",
+  );
+});

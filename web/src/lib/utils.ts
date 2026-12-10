@@ -1,8 +1,15 @@
 import { t, formatDate, formatNumber } from "./i18n";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import type { PublicPrefixIssue } from "../../../shared/web-routes";
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+export function publicPrefixMessage(issue: PublicPrefixIssue | null) {
+  if (!issue) return "";
+  if (issue === "root") return t("errors.prefixRoot");
+  if (issue === "reserved") return t("errors.prefixReserved");
+  return t("errors.prefixFormat");
 }
 export function size(n: number | null | undefined) {
   if (n == null) return t("ui.unknown");
