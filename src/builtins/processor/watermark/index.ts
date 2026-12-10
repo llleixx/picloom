@@ -391,7 +391,7 @@ function stage(): StageModule<UploadPlugin & AccessPlugin> & {
           : undefined;
       if (asset) {
         const metadata = await sharp(asset, {
-          limitInputPixels: 16_000_000,
+          limitInputPixels: false,
         }).metadata();
         if (
           !["png", "jpeg", "webp"].includes(metadata.format ?? "") ||

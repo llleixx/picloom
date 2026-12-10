@@ -74,6 +74,6 @@ With `watermarkText` and `watermarkOpacity` enabled on the step, pass `params={"
 
 Supports static JPEG, PNG and WebP inputs; processed outputs preserve the input format, apply EXIF orientation automatically, encode JPEG/WebP at quality `90` (PNG lossless), and return `replace`. Processing returns `pass` when effective `opacity` is `0`, or in text mode when effective `text` is missing or whitespace-only (leave step `text` blank and enable `watermarkText` for on-demand URL watermarks).
 
-In image mode, `imagePath` must point to a readable static PNG, JPEG or WebP on the server up to 16 megapixels (`16,000,000` pixels). Relative `fontSizePercent` and `marginPercent` scale against the base image's shorter side; `widthPercent` scales against the base image's width.
+In image mode, `imagePath` must point to a readable static PNG, JPEG or WebP on the server; base and watermark image decoding follow the site's `maxPixels` setting. Relative `fontSizePercent` and `marginPercent` scale against the base image's shorter side; `widthPercent` scales against the base image's width.
 
 Post-save steps use fixed configuration only (no request parameters). A `replace` result publishes a new image record under the existing public URL; unsupported input fails the background task and keeps the current image. See the [pipeline guide](https://llleixx.github.io/picloom/guide/pipelines.html) for publication and failure rules.
