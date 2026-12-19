@@ -1,6 +1,6 @@
 {
   "name": "picloom",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "private": true,
   "engines": {
     "bun": ">=1.5.0"
