@@ -4,7 +4,7 @@
 
 ## 准备环境
 
-需要安装 **Git**、**Bun（1.4.5+）** 以及 **Node.js**（供主仓前端 `vue-tsc` 类型检查使用）。
+需要安装 **Git**、**Bun（1.5.0+）** 以及 **Node.js**（供主仓前端 `vue-tsc` 类型检查使用）。
 
 ```sh
 git clone https://github.com/llleixx/picloom.git
@@ -57,6 +57,7 @@ bun run dev:web
 | 后端业务逻辑 | `bun test ./tests`（或指定测试文件，如 `bun test tests/task-scheduling.test.ts`） |
 | 数据访问或初始表结构 | 按[数据访问与初始化](./persistence.md#必要验证)验证 SQLite 与 PostgreSQL |
 | 前端界面与交互 | `bun run build:web`、`bun run test:web` |
+| 生产镜像与打包入口 | `bun run test:docker`（使用 Docker Compose 验证 SQLite 和 PostgreSQL 部署） |
 | 内置插件示例 | `bun run build:examples && bun test tests/examples.test.ts` |
 | 文档站 | 按[文档站维护](./docs.md)构建预览 |
 

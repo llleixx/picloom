@@ -1,7 +1,9 @@
-import sharp from "sharp";
 import { withAbortSignal } from "@picloom/plugin-sdk";
 import { AppError, detailedError } from "../core/errors";
 import type { Metadata } from "../plugins/api";
+
+// The CommonJS entry lets the compiled host bundle the native Sharp addon.
+export const sharp: typeof import("sharp").default = require("sharp");
 // Temporary inputs must not remain open in libvips' operation cache on Windows.
 sharp.cache(false);
 class UnsupportedFormatError extends Error {}

@@ -12,6 +12,8 @@ Picloom 核心负责协调文件上传、公开访问、副本调度与清理，
 
 ## 启动流程
 
+开发时，`bun run dev` 直接监视并运行 `src/main.ts`。生产镜像用 `bun build --compile --no-aot --trim` 打包为 `/app/picloom`，保留 JIT 供外置插件及其 Worker 使用。镜像内的健康检查和离线命令共用这个可执行文件。
+
 ```mermaid
 flowchart TD
   main[main.ts：进程入口] --> runtime[runtime.ts：运行期协调]
@@ -25,6 +27,7 @@ flowchart TD
 
 | 入口 | 职责 |
 | --- | --- |
+| `src/release.ts` | 将镜像启动、`healthcheck` 和离线命令分派到对应入口 |
 | `src/main.ts` | 启动 Bun HTTP 服务，解析可信代理地址，监听停机信号 |
 | `src/runtime.ts` | 驱动应用组装与首次初始化，协调在线请求、定时维护、备份恢复与优雅停机 |
 | `src/bootstrap.ts` | 打开持久化层、组装核心服务、加载插件与主题、恢复未完成文件与分片会话 |

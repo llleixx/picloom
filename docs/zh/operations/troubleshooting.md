@@ -20,7 +20,7 @@
 
 ```sh
 docker compose stop picloom
-docker compose run --rm picloom bun src/cli.ts reset-owner-password
+docker compose run --rm picloom /app/picloom reset-owner-password
 docker compose up -d
 ```
 

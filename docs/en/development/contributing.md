@@ -4,7 +4,7 @@ Local development runs the Bun backend and Vue frontend directly. SQLite is used
 
 ## Prerequisites
 
-Install **Git**, **Bun (1.4.5+)**, and **Node.js** (required by `vue-tsc` for frontend type checking in the main repository).
+Install **Git**, **Bun (1.5.0+)**, and **Node.js** (required by `vue-tsc` for frontend type checking in the main repository).
 
 ```sh
 git clone https://github.com/llleixx/picloom.git
@@ -57,6 +57,7 @@ Locate the entry point from [Architecture & Codebase](./architecture.md) and run
 | Backend business logic | `bun test ./tests` (or a specific test file, e.g., `bun test tests/task-scheduling.test.ts`) |
 | Data access or initial schema | Verify both SQLite and PostgreSQL per [Required Verification](./persistence.md#required-verification) |
 | Frontend UI and interactions | `bun run build:web`, `bun run test:web` |
+| Production image and executable | `bun run test:docker` checks SQLite and PostgreSQL deployments with Docker Compose |
 | Built-in plugin examples | `bun run build:examples && bun test tests/examples.test.ts` |
 | Documentation site | Build and preview per [Documentation Maintenance](./docs.md) |
 

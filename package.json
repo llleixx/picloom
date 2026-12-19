@@ -2,6 +2,9 @@
   "name": "picloom",
   "version": "1.4.2",
   "private": true,
+  "engines": {
+    "bun": ">=1.5.0"
+  },
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -44,7 +47,7 @@
     "@playwright/test": "1.65.2",
     "@tailwindcss/vite": "4.3.5",
     "@tanstack/vue-query": "5.108.4",
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "@types/pg": "8.23.1",
     "@vitejs/plugin-vue": "6.1.1",
     "@vueuse/core": "15.1.0",

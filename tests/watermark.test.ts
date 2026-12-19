@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import sharp from "sharp";
+import { sharp } from "../src/infra/images";
 import { join } from "node:path";
 import { definePlugin, type OutputToken } from "@picloom/plugin-sdk";
 import { createTestServices } from "@picloom/plugin-sdk/testing";

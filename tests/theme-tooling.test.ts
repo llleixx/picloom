@@ -207,13 +207,8 @@ toolingTest(
         heading: { "en-US": "Seed", "zh-CN": "初始" },
         rows: ["seed"],
       });
-      await writeFile(
-        join(project, "dev/config.json"),
-        JSON.stringify({ heading: { "en-US": "" }, rows: [] }),
-      );
-      await browserExpect(page.getByTestId("upload-input")).toHaveCount(1);
+      // Let Vite invalidate the preview module before it reloads the page.
       await writeFile(join(project, "dev/config.json"), '{"rows":42}');
-      await page.reload();
       await browserExpect(page.locator("vite-error-overlay")).toHaveCount(1);
       expect(await readFile(join(project, "dev/config.json"), "utf8")).toBe(
         '{"rows":42}',
@@ -223,6 +218,7 @@ toolingTest(
         JSON.stringify({ heading: { "en-US": "" }, rows: [] }),
       );
       await browserExpect(page.locator("vite-error-overlay")).toHaveCount(0);
+      await browserExpect(page.getByTestId("upload-input")).toHaveCount(1);
 
       await writeFile(
         entryPath,

@@ -4,7 +4,7 @@ Picloom 插件本质上就是一个 TypeScript 文件：用 `definePlugin({...})
 
 ## 准备环境
 
-- **Bun 1.4.5+**：创建项目、类型检查和打包都由 Bun 完成，不需要 Node.js 或系统 `zip` 命令。
+- **Bun 1.5.0+**：创建项目、类型检查和打包都由 Bun 完成，不需要 Node.js 或系统 `zip` 命令。
 - **一台 Picloom 测试实例**及 Owner 账号，用来安装和验证插件（本地部署见 [Docker 快速开始](../guide/quick-start.md)）。
 
 ## 1. 创建项目

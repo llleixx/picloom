@@ -1,3 +1,4 @@
+import blockedImagePath from "./assets/blocked.webp" with { type: "file" };
 import { organizationRequest } from "./organization";
 import { themeRequest } from "./themes";
 import { pluginErrorCode } from "../core/errors";
@@ -21,9 +22,7 @@ import { webPage } from "./static";
 import { configurationRequest } from "./configuration";
 import { readMultipartPackage } from "./package-upload";
 import { createStructuredLogger } from "../plugins/manager";
-const blockedImage = Bun.file(
-  new URL("./assets/blocked.webp", import.meta.url),
-);
+const blockedImage = Bun.file(blockedImagePath);
 
 const jsonResponse = (
   value: unknown,

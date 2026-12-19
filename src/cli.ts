@@ -8,7 +8,7 @@ import { promptOwnerPassword } from "./cli-password";
 const command = process.argv[2];
 if (!["init-db", "init-dev", "reset-owner-password"].includes(command ?? ""))
   throw new Error(
-    "Usage: bun src/cli.ts init-db|init-dev|reset-owner-password",
+    "Expected one of init-db, init-dev, reset-owner-password",
   );
 if (command === "reset-owner-password") {
   console.info(

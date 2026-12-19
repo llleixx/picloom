@@ -2,7 +2,7 @@ import { realpathSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, parse, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import sharp from "sharp";
+import { sharp } from "../infra/images";
 import {
   assetPath,
   DeclarationError,

@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
+import { demoManifest, demoPackage } from "../tests/package-fixtures";
 
 // Bun loads the developer's .env; do not let it override the isolated Compose env file.
 const composeKeys = new Set([
@@ -134,6 +135,16 @@ PUBLISH_ADDRESS=127.0.0.1
     assert.equal((await request("/")).status, 200);
     assert.equal((await request("/app/images")).status, 200);
     await login();
+    const plugin = new FormData();
+    plugin.set("file", new File([new Uint8Array(demoPackage())], "plugin.zip"));
+    const inspected = await request("/api/plugins/inspect", "POST", plugin);
+    assert.equal(inspected.status, 200, await inspected.clone().text());
+    const installed = await request("/api/plugins/install", "POST", {
+      ticket: (await inspected.json()).ticket,
+      confirmTrusted: true,
+    });
+    assert.equal(installed.status, 201, await installed.clone().text());
+    assert.equal((await installed.json()).status, "loaded");
     const png = await sharp({
       create: { width: 320, height: 160, channels: 3, background: "#42b883" },
     })
@@ -144,15 +155,32 @@ PUBLISH_ADDRESS=127.0.0.1
     const uploaded = await request("/api/files", "POST", form);
     assert.equal(uploaded.status, 201, await uploaded.clone().text());
     const file = await uploaded.json();
+    const thumbnail = await request(`/api/files/${file.id}/thumbnail`);
+    assert.equal(thumbnail.status, 200);
+    const metadata = await sharp(await thumbnail.arrayBuffer()).metadata();
+    assert.equal(metadata.format, "webp");
     const path = new URL(file.url).pathname;
     assert.deepEqual(
       Buffer.from(await (await request(path)).arrayBuffer()),
       png,
     );
+    // The offline CLI must open the existing database with the server stopped.
+    await compose("stop", "picloom");
+    assert.match(
+      await compose("run", "--rm", "--no-deps", "picloom", "/app/picloom", "init-db"),
+      /Database initialized/,
+    );
     // Recreate containers and their networks, retaining the test volumes.
     await compose("down");
     await compose("up", "-d", "--no-build", "--wait", "--wait-timeout", "180");
     await login();
+    const plugins = await (await request("/api/plugins")).json();
+    assert.ok(
+      plugins.some(
+        (p: { id: string; status: string }) =>
+          p.id === demoManifest.id && p.status === "loaded",
+      ),
+    );
     assert.equal(
       (await (await request("/api/files/" + file.id)).json()).id,
       file.id,
@@ -162,7 +190,7 @@ PUBLISH_ADDRESS=127.0.0.1
       png,
     );
     console.log(
-      `${backend}: healthy startup, Owner login, default upload, original access and recreated-container persistence passed`,
+      `${backend}: startup, login, upload, thumbnail, original, offline CLI and plugin reload passed`,
     );
   } finally {
     // Only this test's isolated project and temporary directories are disposable.

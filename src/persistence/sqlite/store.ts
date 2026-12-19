@@ -1,3 +1,4 @@
+import initialSchemaPath from "./001_initial.sql" with { type: "file" };
 import { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -17,10 +18,7 @@ export async function openSQLite(path: string): Promise<SqlStore> {
       db.exec(
         "CREATE TABLE IF NOT EXISTS schema_info(id INTEGER PRIMARY KEY CHECK(id=1),checksum TEXT NOT NULL)",
       );
-      const sql = readFileSync(
-        new URL("./001_initial.sql", import.meta.url),
-        "utf8",
-      );
+      const sql = readFileSync(initialSchemaPath, "utf8");
       const checksum = createHash("sha256").update(sql).digest("hex");
       const existing = db
         .query("SELECT checksum FROM schema_info WHERE id=1")

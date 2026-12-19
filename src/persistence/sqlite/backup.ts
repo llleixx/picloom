@@ -1,3 +1,4 @@
+import initialSchemaPath from "./001_initial.sql" with { type: "file" };
 import { writePointer } from "../../../shared/config";
 import { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
@@ -16,7 +17,7 @@ export function prepareRestoredDatabase(
   const db = new Database(path, { readwrite: true, create: false });
   try {
     const checksum = createHash("sha256")
-      .update(readFileSync(new URL("./001_initial.sql", import.meta.url)))
+      .update(readFileSync(initialSchemaPath))
       .digest("hex");
     const schema = db
       .query("SELECT checksum FROM schema_info WHERE id=1")

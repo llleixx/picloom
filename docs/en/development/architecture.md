@@ -12,6 +12,8 @@ Both the main application and official extensions depend on the toolchain via pa
 
 ## Startup Flow
 
+During development, `bun run dev` watches and runs `src/main.ts` directly. The production image builds `/app/picloom` with `bun build --compile --no-aot --trim`, keeping the JIT available to external plugins and their workers. Health checks and offline commands use the same executable.
+
 ```mermaid
 flowchart TD
   main["main.ts: Process entry"] --> runtime["runtime.ts: Runtime orchestration"]
@@ -25,6 +27,7 @@ flowchart TD
 
 | Entry Point | Responsibility |
 | --- | --- |
+| `src/release.ts` | Routes container startup, `healthcheck`, and offline commands to their entry points |
 | `src/main.ts` | Starts the Bun HTTP server, parses trusted proxy addresses, and handles shutdown signals |
 | `src/runtime.ts` | Drives app assembly and initial setup, and coordinates live requests, periodic maintenance, backup/restore, and graceful shutdown |
 | `src/bootstrap.ts` | Opens persistence, assembles core services, loads plugins and themes, and recovers unfinished files and upload sessions |

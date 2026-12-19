@@ -4,7 +4,7 @@ Picloom themes replace the public **home page** and **login page** (the admin da
 
 ## Prerequisites
 
-- **Bun 1.4.5+**
+- **Bun 1.5.0+**
 - **A Picloom test instance** with an Owner account for final installation testing.
 
 ## 1. Create a Project and Start Preview

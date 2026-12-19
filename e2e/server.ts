@@ -6,7 +6,7 @@ import { handler } from "../src/http/app";
 import type { PublicHttpsFetcher } from "../src/infra/remote-image";
 import { demoCode, demoManifest, zip } from "../tests/package-fixtures";
 import { themePackage } from "../tests/theme-fixtures";
-import sharp from "sharp";
+import { sharp } from "../src/infra/images";
 const scenario = process.env.E2E_SCENARIO;
 if (scenario === "backup") {
   await import("./backup-server");

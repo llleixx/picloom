@@ -4,7 +4,7 @@ This page is for core developers maintaining `picloom`, `picloom-tooling`, and `
 
 ## Package Structure & Responsibilities
 
-Shared SDKs, validation rules, and project scaffolds live in the `picloom-tooling` repository (Bun 1.4.5+):
+Shared SDKs, validation rules, and project scaffolds live in the `picloom-tooling` repository (Bun 1.5.0+):
 
 | Directory | npm Package | Responsibility |
 | --- | --- | --- |

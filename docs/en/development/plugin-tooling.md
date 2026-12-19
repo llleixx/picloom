@@ -4,7 +4,7 @@ A Picloom plugin is essentially a single TypeScript file: you declare metadata, 
 
 ## Prerequisites
 
-- **Bun 1.4.5+**: Used for scaffolding, typechecking, and bundling—no Node.js or system `zip` command is needed.
+- **Bun 1.5.0+**: Used for scaffolding, typechecking, and bundling—no Node.js or system `zip` command is needed.
 - **A Picloom test instance** with an Owner account to install and test your plugin (for local setup, see [Quick Start](../guide/quick-start.md)).
 
 ## 1. Create a Project

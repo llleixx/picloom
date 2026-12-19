@@ -1,8 +1,7 @@
 import { test, expect, spyOn } from "bun:test";
-import sharp from "sharp";
 import { createTestServices } from "@picloom/plugin-sdk/testing";
 import { fixture } from "./helpers";
-import { identify, thumbnail } from "../src/infra/images";
+import { identify, sharp, thumbnail } from "../src/infra/images";
 import { scopedInput } from "../src/infra/files";
 import { sharpProcessor } from "../src/builtins/processor/sharp/index";
 import { pipelineData } from "../src/core/pipeline-data";
