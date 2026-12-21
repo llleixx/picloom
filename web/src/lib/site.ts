@@ -3,7 +3,7 @@ import { computed } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import type { ClientSettings } from "../../../shared/api";
 import { api } from "./api";
-import { t, locale } from "./i18n";
+import { locale } from "./i18n";
 
 export function useSite() {
   const query = useQuery({

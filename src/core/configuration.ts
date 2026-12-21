@@ -1,4 +1,3 @@
-import { pointer } from "../../shared/config";
 import {
   entity,
   type Persistence,

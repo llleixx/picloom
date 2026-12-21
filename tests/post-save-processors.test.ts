@@ -78,7 +78,7 @@ for (const [definition, config, noop] of [
   [watermark, watermarkConfig, { type: "text", text: "" }],
 ] as const) {
   test(`${definition.manifest.id} processes fixed post-save configuration and rejects unsupported content`, async () => {
-    const stageManifest = definition.manifest.stages?.post_save!;
+    const stageManifest = definition.manifest.stages!.post_save!;
     const stage = definition.module.stages.post_save!;
     expect(stageManifest).not.toHaveProperty("paramsSchema");
     const runtime = await stage.createInstance({

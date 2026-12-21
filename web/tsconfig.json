@@ -27,5 +27,13 @@
     "../shared/**/*.ts",
     "../themes/default/src/**/*.ts",
     "../themes/default/src/**/*.vue"
+  ],
+  "contentMappers": [
+    {
+      "package": "vize",
+      "extensions": [
+        ".vue"
+      ]
+    }
   ]
 }

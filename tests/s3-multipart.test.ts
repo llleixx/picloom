@@ -13,7 +13,7 @@ test("S3 multipart batches, conditional completion, retries and abort cleanup", 
     peak = 0,
     aborts = 0,
     puts = 0;
-  let cancellation = new AbortController();
+  const cancellation = new AbortController();
   const xml = (text: string, status = 200) =>
     new Response(text, {
       status,

@@ -5,7 +5,6 @@ import type { Config } from "../plugins/api";
 import type {
   SecretEdit,
   GroupView,
-  ProfileView,
   OperationsView,
 } from "../../shared/config";
 const json = (value: unknown, status = 200) =>

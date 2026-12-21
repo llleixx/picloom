@@ -149,7 +149,6 @@ test("failed-write cleanup runs as a bounded deletion while unrelated tasks cont
   let recoveryLease:
     | ReturnType<typeof f.app.plugins.acquire<"storage">>
     | undefined;
-  let cleaning: Promise<void> | undefined;
   try {
     f.app.config.deleteConcurrency = 2;
     const a = await upload(f),
@@ -232,7 +231,6 @@ test("failed-write cleanup runs as a bounded deletion while unrelated tasks cont
     expect(await f.app.db.read((r) => r.file(a.file.id))).toBeNull();
   } finally {
     blocked.release();
-    await cleaning;
     await f.app.files.tasks.drain();
     recovery?.mockRestore();
     deletion?.mockRestore();

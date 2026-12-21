@@ -318,6 +318,7 @@ toolingTest(
       expect(missing.code).not.toBe(0);
       expect(missing.err).toContain("Missing theme resource: assets/missing.css");
       await writeFile(entryPath, updatedEntry);
+      await run(["bun", "run", "typecheck"], project);
       await run(["bun", "run", "check"], project);
       await run(["bun", "run", "build"], project);
 
@@ -431,7 +432,7 @@ toolingTest(
           /id: "[^"]+",/,
           'id: "example.default", author: " ",',
         ),
-        updatedEntry.replace(/pages:\s*\{[\s\S]*?\n  \},/, "pages: {},"),
+        updatedEntry.replace(/pages:\s*\{[\s\S]*?\n {2}\},/, "pages: {},"),
       ]) {
         await writeFile(archivePath, "stale ZIP");
         await writeFile(entryPath, badPatch);

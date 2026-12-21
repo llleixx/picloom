@@ -138,6 +138,7 @@ toolingTest(
       );
       await Bun.write(packagePath, JSON.stringify(pkg));
       await run(["bun", "install", "--ignore-scripts"], project);
+      await run(["bun", "run", "typecheck"], project);
       await run(["bun", "run", "check"], project);
       await run(["bun", "run", "build"], project);
 
@@ -325,7 +326,6 @@ toolingTest(
           type: "module",
           devDependencies: {
             "@picloom/theme-sdk": "file:./theme-sdk.tgz",
-            typescript: "5.9.3",
           },
         }),
       );
@@ -352,22 +352,21 @@ export default defineTheme({
 });
 `,
       );
+      await writeFile(
+        join(root, "tsconfig.json"),
+        JSON.stringify({
+          compilerOptions: {
+            strict: true,
+            noEmit: true,
+            moduleResolution: "Bundler",
+            module: "ESNext",
+            target: "ES2022",
+            lib: ["ES2022", "DOM"],
+          },
+        }),
+      );
       await runCommand(
-        [
-          "bun",
-          "run",
-          "--bun",
-          "tsc",
-          "--noEmit",
-          "--strict",
-          "--moduleResolution",
-          "bundler",
-          "--module",
-          "esnext",
-          "--target",
-          "es2022",
-          "index.ts",
-        ],
+        ["bun", "check", "--no-script", "index.ts"],
         root,
         true,
         path,

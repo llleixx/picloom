@@ -1,4 +1,3 @@
-import sharp from "sharp";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test, expect } from "bun:test";

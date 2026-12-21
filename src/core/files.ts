@@ -30,7 +30,6 @@ import {
   type Repositories,
   type FileRecord,
   type Step,
-  type Task,
 } from "../persistence/port";
 import {
   type Context,

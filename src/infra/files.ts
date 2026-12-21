@@ -267,7 +267,7 @@ export async function workLock(root: string) {
       }
       try {
         process.kill(saved.pid, 0);
-        throw new Error("Data directory is already in use");
+        throw new Error("Data directory is already in use", { cause: e });
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== "ESRCH") throw err;
       }

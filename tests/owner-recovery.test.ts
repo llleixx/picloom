@@ -93,7 +93,7 @@ test("Owner recovery refuses missing or ambiguous Owner accounts", async () => {
   for (const owners of [[], [{}, {}]]) {
     let changed = false;
     const db = {
-      transaction: async (fn: Function) =>
+      transaction: async (fn: (r: unknown) => unknown) =>
         fn({
           owners: async () => owners,
           changePassword: async () => {

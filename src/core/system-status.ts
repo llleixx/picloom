@@ -67,7 +67,7 @@ export class SystemMonitor {
     return {
       ...summary,
       failures: summary.failures.map((f) => {
-        let error: string | null = null;
+        let error: string | null;
         try {
           error = taskFailure(f.error).code;
         } catch {

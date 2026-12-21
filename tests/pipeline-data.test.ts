@@ -168,7 +168,7 @@ test("all stages share data within an attempt; failed actions release sources an
       },
       post.id,
     );
-    let access = (await f.app.configuration.pipelines()).find(
+    const access = (await f.app.configuration.pipelines()).find(
       (p) => p.kind === "access",
     )!;
     await f.app.configuration.savePipeline(

@@ -6,7 +6,6 @@ import sharp from "sharp";
 import {
   bootstrap,
   initializeDevelopment,
-  type Application,
 } from "../src/bootstrap";
 import { handler } from "../src/http/app";
 import type { Faults } from "../src/core/files";

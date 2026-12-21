@@ -1,4 +1,3 @@
-import sharp from "sharp";
 import { expect, test } from "bun:test";
 import {
   PluginError,

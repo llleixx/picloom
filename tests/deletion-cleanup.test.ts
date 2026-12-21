@@ -210,7 +210,7 @@ test.each(["delete", "detach", "terminate"] as const)(
           error: null,
         });
       });
-      const staleJob = (await f.app.db.read((r) => r.cleanupJob(job.id)))!;
+      expect(await f.app.db.read((r) => r.cleanupJob(job.id))).not.toBeNull();
       if (mode === "delete") {
         await expect(
           f.app.db.transaction(async (r) => {

@@ -25,7 +25,7 @@ Build, typecheck, and test in `picloom-tooling`, then sync all 7 packages to adj
 ```sh
 cd ../picloom-tooling
 bun install --frozen-lockfile
-bun run build && bun run typecheck && bun test ./tests
+bun run build && bun run lint && bun run typecheck && bun run test
 bun run dev:sync -- ../picloom ../picloom-extensions
 ```
 

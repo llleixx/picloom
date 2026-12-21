@@ -4,7 +4,7 @@
 
 ## 准备环境
 
-需要安装 **Git**、**Bun（1.5.0+）** 以及 **Node.js**（供主仓前端 `vue-tsc` 类型检查使用）。
+需要安装 **Git** 与 **Bun（1.5.0+）**（运行 Playwright 浏览器端到端测试 `bun run test:web` 时另需 **Node.js**）。
 
 ```sh
 git clone https://github.com/llleixx/picloom.git
@@ -53,8 +53,8 @@ bun run dev:web
 
 | 改动范围 | 验证命令 |
 | --- | --- |
-| TypeScript 类型与接口 | `bun run typecheck` |
-| 后端业务逻辑 | `bun test ./tests`（或指定测试文件，如 `bun test tests/task-scheduling.test.ts`） |
+| 类型、静态检查与代码格式 | `bun run typecheck`、`bun run lint`、`bun run fmt:check` |
+| 后端业务逻辑 | `bun run test`（并行执行全量测试，或指定单文件如 `bun test tests/task-scheduling.test.ts`） |
 | 数据访问或初始表结构 | 按[数据访问与初始化](./persistence.md#必要验证)验证 SQLite 与 PostgreSQL |
 | 前端界面与交互 | `bun run build:web`、`bun run test:web` |
 | 生产镜像与打包入口 | `bun run test:docker`（使用 Docker Compose 验证 SQLite 和 PostgreSQL 部署） |

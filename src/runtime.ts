@@ -21,7 +21,7 @@ export async function startRuntime(
 ) {
   const base = settings(overrides);
   const unlock = await workLock(base.root);
-  let app: Application;
+  let app!: Application;
   try {
     app = await bootstrap(base, {}, { lock: false });
     if (!(await app.db.read((r) => r.userCount())))
@@ -37,7 +37,7 @@ export async function startRuntime(
       );
     }
   } catch (e) {
-    await app!?.close();
+    await (app as Application | undefined)?.close();
     await unlock();
     throw e;
   }

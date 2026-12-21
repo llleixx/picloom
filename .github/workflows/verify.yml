@@ -21,15 +21,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
+      - run: bun run fmt:check
+      - run: bun run lint
       - run: bun run typecheck
-      - run: bun test ./tests
+      - run: bun run test
 
   image:
     # Releases test the actual amd64 and arm64 images before pushing them.
@@ -60,15 +59,12 @@ jobs:
       TEST_POSTGRES_URL: postgresql://picloom:test-password@127.0.0.1:5432/picloom_test
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - run: bun run test:postgres
-      - run: bun test tests/import.test.ts tests/replacement.test.ts tests/concurrent-uploads.test.ts tests/user-deletion.test.ts
+      - run: bun test --parallel=4 --no-orphans tests/import.test.ts tests/replacement.test.ts tests/concurrent-uploads.test.ts tests/user-deletion.test.ts
         env:
           TEST_FIXTURE_POSTGRES_URL: ${{ env.TEST_POSTGRES_URL }}
 

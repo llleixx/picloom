@@ -278,7 +278,7 @@ test("removed steps are deleted immediately and pending pipelines use current st
     },
   });
   try {
-    let p = await f.app.configuration.profileEditor(f.profileId);
+    const p = await f.app.configuration.profileEditor(f.profileId);
     const chain = await f.app.configuration.savePipeline({
       name: "Notify",
       kind: "post_save",
@@ -290,7 +290,7 @@ test("removed steps are deleted immediately and pending pipelines use current st
         },
       ],
     });
-    p = await f.app.configuration.saveProfileEditor(
+    await f.app.configuration.saveProfileEditor(
       { ...p, postSavePipelineId: chain.id, expectedVersion: p.configVersion },
       p.id,
     );
@@ -350,13 +350,13 @@ test("removing a running action deletes configuration immediately while the acqu
     { source: "external" },
   );
   try {
-    let p = await f.app.configuration.profileEditor(f.profileId);
+    const p = await f.app.configuration.profileEditor(f.profileId);
     const chain = await f.app.configuration.savePipeline({
       name: "Notify",
       kind: "post_save",
       steps: [{ pluginId: "test.running-action", version: "1.0.0", config: {} }],
     });
-    p = await f.app.configuration.saveProfileEditor(
+    await f.app.configuration.saveProfileEditor(
       { ...p, postSavePipelineId: chain.id, expectedVersion: p.configVersion },
       p.id,
     );

@@ -95,7 +95,7 @@ test("parameterless access executes; lazy reads share a source; untouched chains
     expect(cached.headers.get("etag")).toBeTruthy();
     expect(cached.headers.get("cache-control")).toContain("public");
     await cached.arrayBuffer();
-    access = await f.app.configuration.savePipeline(
+    await f.app.configuration.savePipeline(
       {
         ...access,
         expectedVersion: access.configVersion,

@@ -1,6 +1,5 @@
 import type { FileOrigin, OrganizationItem } from "./organization";
 import type { SiteLocalization } from "./locales";
-import type { Config } from "./config";
 import type { UserRole } from "./roles";
 import type { RuntimeSettings } from "./runtime-settings";
 /** Browser-safe HTTP contracts. No persistence or runtime dependencies. */
