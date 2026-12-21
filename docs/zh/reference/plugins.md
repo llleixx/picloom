@@ -17,6 +17,7 @@
 | [本地存储](./plugins/local.md)     | `builtin.local`  |
 | [S3 兼容存储](./plugins/s3.md)     | `builtin.s3`     |
 | [WebDAV 存储](./plugins/webdav.md) | `builtin.webdav` |
+| [FTP 存储](./plugins/ftp.md)       | `builtin.ftp`    |
 
 ## 处理插件
 

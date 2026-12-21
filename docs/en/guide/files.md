@@ -48,7 +48,7 @@ If a replica shows **Delete failed**, administrators can inspect the error in **
 
 ## Import Existing Images {#import-existing-images}
 
-**Local Storage**, **S3-Compatible Storage**, [WebDAV](../reference/plugins/webdav.md), and [OpenList](https://github.com/llleixx/picloom-extensions/blob/main/plugins/openlist/README.md) support registering existing files in place without moving or copying them.
+**Local Storage**, **S3-Compatible Storage**, [WebDAV](../reference/plugins/webdav.md), [FTP](../reference/plugins/ftp.md), and [OpenList](https://github.com/llleixx/picloom-extensions/blob/main/plugins/openlist/README.md) support registering existing files in place without moving or copying them.
 
 In **Configuration → Storage Sources**, open **… → Import** on the target source, fill in the fields below, click **Start import**, and keep the page open until the scan completes:
 

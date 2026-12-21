@@ -17,6 +17,7 @@ Built-in plugins ship with Picloom; official external plugins can be installed a
 | [Local Storage](./plugins/local.md)      | `builtin.local`  |
 | [S3-Compatible Storage](./plugins/s3.md) | `builtin.s3`     |
 | [WebDAV Storage](./plugins/webdav.md)    | `builtin.webdav` |
+| [FTP Storage](./plugins/ftp.md)          | `builtin.ftp`    |
 
 ## Processor Plugins
 

@@ -25,6 +25,7 @@ import { Files, type Faults } from "./core/files";
 import { entity, type Persistence } from "./persistence/port";
 import { telegramNotification } from "./builtins/processor/telegram-notification/index";
 import { webdavStorage } from "./builtins/storage/webdav/index";
+import { ftpStorage } from "./builtins/storage/ftp/index";
 import { s3Storage } from "./builtins/storage/s3/index";
 import { Configuration } from "./core/configuration";
 import { Marketplace } from "./core/marketplace";
@@ -100,6 +101,9 @@ export async function bootstrap(
     });
     plugins.register(webdavStorage, {
       packageRoot: builtinRoot("./builtins/storage/webdav"),
+    });
+    plugins.register(ftpStorage, {
+      packageRoot: builtinRoot("./builtins/storage/ftp"),
     });
     const packages = new PluginPackages(
       join(config.root, "plugins"),

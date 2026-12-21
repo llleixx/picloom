@@ -36,14 +36,15 @@
     "@aws-sdk/client-s3": "3.1184.0",
     "@aws-sdk/s3-request-presigner": "3.1184.0",
     "@fastify/busboy": "3.2.7",
+    "@picloom/package-rules": "0.2.0",
+    "@picloom/plugin-sdk": "0.4.0",
+    "basic-ftp": "6.2.6",
     "hash-wasm": "4.13.0",
     "kysely": "0.29.9",
     "kysely-bun-worker": "2.0.1",
     "saxes": "6.0.0",
     "sharp": "0.35.6",
-    "tar": "8.1.2",
-    "@picloom/plugin-sdk": "0.4.0",
-    "@picloom/package-rules": "0.2.0"
+    "tar": "8.1.2"
   },
   "devDependencies": {
     "@picloom/plugin-tools": "0.2.1",

@@ -133,6 +133,7 @@ const reference = [
           { text: "Local Storage", link: "/reference/plugins/local" },
           { text: "S3-Compatible Storage", link: "/reference/plugins/s3" },
           { text: "WebDAV Storage", link: "/reference/plugins/webdav" },
+          { text: "FTP Storage", link: "/reference/plugins/ftp" },
           {
             text: "OpenList Storage",
             link: "https://github.com/llleixx/picloom-extensions/blob/main/plugins/openlist/README.md",

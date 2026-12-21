@@ -48,7 +48,7 @@
 
 ## 导入已有图片
 
-本地存储、S3 兼容存储、[WebDAV](../reference/plugins/webdav.md) 和 [OpenList](https://github.com/llleixx/picloom-extensions/blob/main/plugins/openlist/README.zh-CN.md) 支持直接登记存储内已有图片，不移动或复制文件。
+本地存储、S3 兼容存储、[WebDAV](../reference/plugins/webdav.md)、[FTP](../reference/plugins/ftp.md) 和 [OpenList](https://github.com/llleixx/picloom-extensions/blob/main/plugins/openlist/README.zh-CN.md) 支持直接登记存储内已有图片，不移动或复制文件。
 
 在 **配置 → 存储源** 打开目标项的 **… → 导入**，填写以下字段后点击「开始导入」并保持页面打开直至完成：
 

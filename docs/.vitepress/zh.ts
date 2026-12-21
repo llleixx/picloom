@@ -103,6 +103,7 @@ const reference = [
           { text: "本地存储", link: "/zh/reference/plugins/local" },
           { text: "S3 兼容存储", link: "/zh/reference/plugins/s3" },
           { text: "WebDAV 存储", link: "/zh/reference/plugins/webdav" },
+          { text: "FTP 存储", link: "/zh/reference/plugins/ftp" },
           {
             text: "OpenList 存储",
             link: "https://github.com/llleixx/picloom-extensions/blob/main/plugins/openlist/README.zh-CN.md",
