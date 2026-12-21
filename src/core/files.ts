@@ -902,36 +902,39 @@ export class Files {
       }
     });
   }
+  private async loadReadPlan(r: Repositories, file: FileRecord) {
+    const ready = (await r.replicas(file.id)).filter(
+      (replica) => replica.status === "ready",
+    );
+    if (!ready.length)
+      throw new AppError("UNAVAILABLE", "No ready replica", 503);
+    const group = file.storage_group_id
+      ? await r.group(file.storage_group_id)
+      : null;
+    const members = group ? await r.members(group.id) : [];
+    const byInstance = new Map(
+      members.map((member) => [member.storage_instance_id, member]),
+    );
+    return {
+      strategy: group?.selection_strategy ?? "weighted_random",
+      remaining: ready.map((replica) => ({
+        replica,
+        priority:
+          byInstance.get(replica.storage_instance_id)?.priority ??
+          Number.MAX_SAFE_INTEGER,
+        weight: byInstance.get(replica.storage_instance_id)?.weight ?? 1,
+      })),
+    };
+  }
   private async read(
     file: FileRecord,
     mode: "auto" | "stream",
     ctx: Context,
     consume?: (stream: ReadableStream<Uint8Array>) => Promise<void>,
+    preloaded?: Awaited<ReturnType<Files["loadReadPlan"]>>,
   ) {
-    const { remaining, strategy } = await this.db.read(async (r) => {
-      const ready = (await r.replicas(file.id)).filter(
-        (r) => r.status === "ready",
-      );
-      if (!ready.length)
-        throw new AppError("UNAVAILABLE", "No ready replica", 503);
-      const group = file.storage_group_id
-        ? await r.group(file.storage_group_id)
-        : null;
-      const members = group ? await r.members(group.id) : [];
-      const byInstance = new Map(
-        members.map((member) => [member.storage_instance_id, member]),
-      );
-      return {
-        strategy: group?.selection_strategy ?? "weighted_random",
-        remaining: ready.map((replica) => ({
-          replica,
-          priority:
-            byInstance.get(replica.storage_instance_id)?.priority ??
-            Number.MAX_SAFE_INTEGER,
-          weight: byInstance.get(replica.storage_instance_id)?.weight ?? 1,
-        })),
-      };
-    });
+    const { remaining, strategy } =
+      preloaded ?? (await this.db.read((r) => this.loadReadPlan(r, file)));
     while (remaining.length) {
       ctx.signal.throwIfAborted();
       const selected = selectStorage(remaining, strategy, this.random);
@@ -1077,10 +1080,23 @@ export class Files {
     const release = this.inFlight.enter(file.id);
     let transferred = false;
     try {
-      file = await this.ready(file.id);
+      const snapshot = await this.db.read(async (r) => {
+        const f = requireValue(await r.file(file.id));
+        if (f.status !== "ready")
+          throw new AppError("NOT_FOUND", "Image not available", 404);
+        const p = await r.accessPipeline();
+        const rawSteps = p ? await r.steps(p.id) : [];
+        const plan = rawSteps.length
+          ? undefined
+          : await this.loadReadPlan(r, f);
+        return { f, rawSteps, plan };
+      });
+      file = snapshot.f;
       const ctx = this.context(signal);
-      const original = async () => {
-        const result = await this.read(file, "auto", ctx);
+      const original = async (
+        plan?: Awaited<ReturnType<Files["loadReadPlan"]>>,
+      ) => {
+        const result = await this.read(file, "auto", ctx, undefined, plan);
         try {
           await this.ready(file.id);
         } catch (error) {
@@ -1120,13 +1136,7 @@ export class Files {
         });
       };
 
-      const steps = this.acquireSteps(
-        await this.db.read(async (r) => {
-          const p = await r.accessPipeline();
-          return p ? r.steps(p.id) : [];
-        }),
-        "access",
-      );
+      const steps = this.acquireSteps(snapshot.rawSteps, "access");
       try {
         const effective = steps.map((item) =>
           requestParameters(
@@ -1135,7 +1145,7 @@ export class Files {
             params,
           ),
         );
-        if (!steps.length) return await original();
+        if (!steps.length) return await original(snapshot.plan);
         const useCache = steps.every(
           (s) => this.plugins.descriptor(s.record).cacheable !== false,
         );
