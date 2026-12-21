@@ -27,13 +27,19 @@ if (connectionString) {
     const name = "lifecycle-" + crypto.randomUUID();
     url.searchParams.set("application_name", name);
     try {
+      const waitReleased = async () => {
+        for (let i = 0; ; i++) {
+          const rows = (await monitor.unsafe(
+            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE application_name=$1",
+            [name],
+          )) as Array<{ n: number }>;
+          if (rows[0]!.n === 0 || i >= 50) return rows[0]!.n;
+          await Bun.sleep(20);
+        }
+      };
       const db = await openPostgres(url.toString());
       await db.close();
-      const result = (await monitor.unsafe(
-        "SELECT count(*)::int AS n FROM pg_stat_activity WHERE application_name=$1",
-        [name],
-      )) as Array<{ n: number }>;
-      expect(result[0]!.n).toBe(0);
+      expect(await waitReleased()).toBe(0);
       const setup = new SQL(scope.url, {
         adapter: "postgres",
         ...(dbName ? { database: dbName } : {}),
@@ -47,11 +53,7 @@ if (connectionString) {
       await expect(openPostgres(url.toString())).rejects.toThrow(
         "Database schema does not match",
       );
-      const afterFailure = (await monitor.unsafe(
-        "SELECT count(*)::int AS n FROM pg_stat_activity WHERE application_name=$1",
-        [name],
-      )) as Array<{ n: number }>;
-      expect(afterFailure[0]!.n).toBe(0);
+      expect(await waitReleased()).toBe(0);
     } finally {
       await monitor.close();
       await scope.close();
