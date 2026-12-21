@@ -15,11 +15,10 @@ RUN bun run build:web
 FROM dependencies AS backend
 COPY shared ./shared
 COPY src ./src
-COPY docker/healthcheck.ts ./docker/healthcheck.ts
-# Keep JIT for runtime plugin Workers. Sharp links libvips beside the executable.
+COPY docker/healthcheck.ts docker/build-backend.ts ./docker/
+# Keep JIT for runtime plugin Workers while trimming build/CLI subsystems. Sharp links libvips beside the executable.
 RUN mkdir -p /out \
-    && bun build --compile --no-aot --trim --external '@img/sharp-libvips-*' \
-      src/release.ts --outfile /out/picloom \
+    && bun docker/build-backend.ts /out/picloom \
     && cp node_modules/@img/sharp-libvips-linux-*/lib/libvips-cpp.so* /out/
 
 FROM base AS notices
