@@ -102,7 +102,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: llleixx/picloom-tooling
-          ref: d4b271608dcab3402b277256183b5d6ea492eec7
+          ref: ffc476fdcbe9012785771bed9f7a74bcf5c66b01
           path: picloom-tooling
       - uses: actions/setup-node@v7
         with:
