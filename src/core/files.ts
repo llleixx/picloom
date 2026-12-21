@@ -6,7 +6,6 @@ import { TemporarySpace } from "../infra/temporary-space";
 import { isPluginError } from "@picloom/plugin-sdk";
 import { sanitizePlainMessage } from "@picloom/package-rules";
 import { createStructuredLogger, type PluginManager } from "../plugins/manager";
-import { isSiteAdmin } from "../../shared/roles";
 import { DerivedImages } from "./derived-images";
 import { imageMimeFromKey } from "../../shared/import";
 import {
@@ -56,7 +55,12 @@ import {
 import { identify } from "../infra/images";
 import { cacheKey, ImageCache } from "./cache";
 import type { UploadProfileView } from "../../shared/api";
-import type { Auth, Identity, UploadIdentity } from "./auth";
+import {
+  isAdminSession,
+  type Auth,
+  type Identity,
+  type UploadIdentity,
+} from "./auth";
 export interface Faults {
   beforeWrite?(): Promise<void>;
   afterWrite?(): Promise<void>;
@@ -486,8 +490,7 @@ export class Files {
   async uploadProfiles(
     identity: Identity | null,
   ): Promise<UploadProfileView[]> {
-    const admin =
-      identity?.kind === "session" && isSiteAdmin(identity.user.role);
+    const admin = isAdminSession(identity);
     const profiles = await this.auth.allowedProfiles(identity);
     const limits = await this.auth.uploadLimits(identity);
     return Promise.all(
@@ -1386,9 +1389,13 @@ export class Files {
     identity: Identity,
   ) {
     return this.db.transaction(async (r) => {
-      const current = await this.auth.verify(r, identity.kind, identity.hash);
-      if (current.kind !== "session")
-        throw new AppError("FORBIDDEN", "Session required", 403);
+      const current = await this.auth.verify(
+        r,
+        identity.kind,
+        identity.hash,
+        "files:upload",
+        "files:delete",
+      );
       const old = requireValue(await r.file(id));
       const next = requireValue(await r.file(replacementId));
       this.auth.assertFile(current, old);
@@ -1439,7 +1446,16 @@ export class Files {
   async delete(id: string, identity?: Identity) {
     await this.db.transaction(async (r) => {
       const f = requireValue(await r.file(id));
-      if (identity) this.auth.assertFile(identity, f);
+      const current =
+        identity?.kind === "token"
+          ? await this.auth.verify(
+              r,
+              identity.kind,
+              identity.hash,
+              "files:delete",
+            )
+          : identity;
+      if (current) this.auth.assertFile(current, f);
       if (f.status === "deleted" || f.status === "deleting") return;
       if (f.status === "delete_failed")
         throw new Conflict(

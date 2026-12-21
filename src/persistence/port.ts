@@ -2,6 +2,7 @@ import type {
   OrganizationSelection,
   OrganizationQuery,
 } from "../../shared/organization";
+import type { TokenScope } from "../../shared/api";
 import type { UserRole } from "../../shared/roles";
 import type { Config, Kind, Locator } from "../plugins/api";
 export interface Entity {
@@ -28,6 +29,7 @@ export interface Credential extends Entity {
   revoked_at: number | null;
   name?: string;
   token_hint?: string;
+  scopes?: TokenScope[];
   allowed_profile_ids?: string[] | null;
 }
 export interface Instance extends Entity {

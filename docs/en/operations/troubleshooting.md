@@ -4,7 +4,7 @@ When troubleshooting, record the UI error code, request timestamp, and `requestI
 
 | Symptom                                        | Check first                                                                                                                                                                                                                               |
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No upload profiles available                   | Whether an upload profile has been created and enabled, and whether the current user, upload token, or guest is permitted to use it                                                                                                       |
+| No upload profiles available                   | Whether an upload profile has been created and enabled, and whether the current user, API token, or guest is permitted to use it                                                                                                          |
 | Storage source not ready                       | Storage settings, credentials, and read/write permissions on local directories; after fixing, click **Retry initialization** on the Storage Sources page                                                                                  |
 | Upload returns 413                             | Global, user, upload profile, and reverse proxy size limits (such as `client_max_body_size`); use chunked upload for large files                                                                                                          |
 | Temporary cache full or usage stays high       | Unfinished chunked sessions, source files retained by pending or running background tasks, or low free disk space; never delete files inside the active temp directory manually—cancel uploads or delete files in the UI to reclaim quota |
@@ -24,4 +24,4 @@ docker compose run --rm picloom /app/picloom reset-owner-password
 docker compose up -d
 ```
 
-Enter a new password of at least 6 characters when prompted. Resetting the password invalidates all existing Owner login sessions while preserving upload tokens.
+Enter a new password of at least 6 characters when prompted. Resetting the password invalidates all existing Owner login sessions while preserving API tokens.

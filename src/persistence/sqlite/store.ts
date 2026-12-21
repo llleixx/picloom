@@ -1,10 +1,7 @@
-import initialSchemaPath from "./001_initial.sql" with { type: "file" };
+import { migrateSQLite, pendingSQLite } from "./migrations";
 import { Database } from "bun:sqlite";
-import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { Kysely, CompiledQuery } from "kysely";
 import { BunSqliteDialect } from "kysely-bun-worker/normal";
-import { AppError } from "../../core/errors";
 import { SqlStore } from "../store";
 import type { Schema } from "../repositories";
 export async function openSQLite(path: string): Promise<SqlStore> {
@@ -18,23 +15,10 @@ export async function openSQLite(path: string): Promise<SqlStore> {
       db.exec(
         "CREATE TABLE IF NOT EXISTS schema_info(id INTEGER PRIMARY KEY CHECK(id=1),checksum TEXT NOT NULL)",
       );
-      const sql = readFileSync(initialSchemaPath, "utf8");
-      const checksum = createHash("sha256").update(sql).digest("hex");
       const existing = db
         .query("SELECT checksum FROM schema_info WHERE id=1")
         .get() as { checksum: string } | null;
-      if (existing && existing.checksum !== checksum)
-        throw new AppError(
-          "SCHEMA_MISMATCH",
-          "Database schema does not match",
-          500,
-        );
-      if (!existing) {
-        db.exec(sql);
-        db.query("INSERT INTO schema_info(id,checksum) VALUES(1,?)").run(
-          checksum,
-        );
-      }
+      migrateSQLite(db, pendingSQLite(existing?.checksum));
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");

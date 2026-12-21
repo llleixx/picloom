@@ -23,10 +23,10 @@ Editing or disabling an upload profile applies only to future uploads; public pa
 
 Upload requests that omit `profileId` use the default upload profile:
 
-| Scope            | Configured At                                                                                             | Precedence                                                                                                               |
-| ---------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Personal default | **Default upload profile** on **Library → Upload Tokens**                                                 | Used first by the current user and their upload tokens; selecting **Follow site default** falls back to the site default |
-| Site default     | **… → Set as site default** (or **Clear site default**) on an item in **Configuration → Upload Profiles** | Used by guests and users without a personal default                                                                      |
+| Scope            | Configured At                                                                                             | Precedence                                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Personal default | **Default upload profile** on **Library → API Tokens**                                                    | Used first by the current user and their API tokens; selecting **Follow site default** falls back to the site default |
+| Site default     | **… → Set as site default** (or **Clear site default**) on an item in **Configuration → Upload Profiles** | Used by guests and users without a personal default                                                                   |
 
 Default profiles do not expand a user's, guest's, or token's permissions. If the resolved default profile is disabled, deleted, outside allowed permissions, or otherwise unavailable, an upload omitting `profileId` fails immediately; if no default is set, a profile must be specified explicitly.
 

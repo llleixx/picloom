@@ -32,7 +32,7 @@ features:
     link: /zh/guide/themes
     linkText: 使用主题
   - title: 外部工具与 API
-    details: 通过限定权限的上传令牌接入 ShareX、PicGo 或脚本，支持链接拉取与大文件分片上传。
+    details: 通过限定权限的 API 令牌接入 ShareX、PicGo 或脚本，支持链接拉取与大文件分片上传。
     link: /zh/guide/integrations
     linkText: 接入工具
   - title: 插件扩展与开发

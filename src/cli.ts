@@ -20,7 +20,7 @@ if (command === "reset-owner-password") {
     const password = await promptOwnerPassword();
     const username = await new Auth(db, config).recoverOwnerPassword(password);
     console.info(
-      `Owner password reset for ${username}; existing sessions signed out. Upload tokens retained.`,
+      `Owner password reset for ${username}; existing sessions signed out. API tokens retained.`,
     );
   } finally {
     await db?.close();

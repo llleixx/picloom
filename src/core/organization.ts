@@ -1,4 +1,3 @@
-import { isSiteAdmin } from "../../shared/roles";
 import {
   normalizeOrganizationName,
   validOrganizationDescription,
@@ -18,7 +17,7 @@ import {
   type Collection,
   type FileFilter,
 } from "../persistence/port";
-import type { Identity } from "./auth";
+import { isAdminSession, verifyCredential, type Identity } from "./auth";
 import { AppError, Conflict, requireValue } from "./errors";
 
 const invalid = (message = "Invalid organization") =>
@@ -95,11 +94,7 @@ const view = (value: Tag): TagView => ({
   updatedAt: value.updated_at,
 });
 const assertOwner = (actor: Identity, ownerId: string | null) => {
-  if (
-    ownerId === null ||
-    actor.kind !== "session" ||
-    (!isSiteAdmin(actor.user.role) && actor.user.id !== ownerId)
-  )
+  if (ownerId === null || (actor.user.id !== ownerId && !isAdminSession(actor)))
     throw new AppError("FORBIDDEN", "Organization scope is not permitted", 403);
 };
 function normalizedName(value: unknown, kind: "tag" | "collection") {
@@ -296,6 +291,13 @@ export class Organization {
       return (await this.collectionViews(r, [value]))[0]!;
     });
   }
+  private mutate<T>(actor: Identity, write: (r: Repositories) => Promise<T>) {
+    return this.db.transaction(async (r) => {
+      if (actor.kind === "token")
+        await verifyCredential(r, actor.kind, actor.hash, "files:organize");
+      return write(r);
+    });
+  }
   async createTag(actor: Identity, input: Record<string, unknown>) {
     if (Object.keys(input).some((k) => !["name", "ownerId"].includes(k)))
       throw invalid();
@@ -310,7 +312,7 @@ export class Organization {
       owner_id: ownerId,
       ...normalizedName(input.name, "tag"),
     };
-    await this.db.transaction(async (r) => {
+    await this.mutate(actor, async (r) => {
       requireValue(await r.user(ownerId), "User not found");
       await r.insertTag(value);
     });
@@ -336,7 +338,7 @@ export class Organization {
       description:
         input.description === undefined ? "" : description(input.description),
     };
-    return this.db.transaction(async (r) => {
+    return this.mutate(actor, async (r) => {
       requireValue(await r.user(ownerId), "User not found");
       await r.insertCollection(value);
       return (await this.collectionViews(r, [value]))[0]!;
@@ -345,7 +347,7 @@ export class Organization {
   async updateTag(actor: Identity, id: string, input: Record<string, unknown>) {
     if (Object.keys(input).some((k) => k !== "name") || !("name" in input))
       throw invalid();
-    return this.db.transaction(async (r) => {
+    return this.mutate(actor, async (r) => {
       const value = requireValue(await r.tag(id));
       assertOwner(actor, value.owner_id);
       Object.assign(value, normalizedName(input.name, "tag"), {
@@ -365,7 +367,7 @@ export class Organization {
       Object.keys(input).some((k) => !["name", "description"].includes(k))
     )
       throw invalid();
-    return this.db.transaction(async (r) => {
+    return this.mutate(actor, async (r) => {
       const value = requireValue(await r.collection(id));
       assertOwner(actor, value.owner_id);
       if ("name" in input)
@@ -378,7 +380,7 @@ export class Organization {
     });
   }
   async delete(actor: Identity, kind: "tag" | "collection", id: string) {
-    await this.db.transaction(async (r) => {
+    await this.mutate(actor, async (r) => {
       const value = requireValue(
         kind === "tag" ? await r.tag(id) : await r.collection(id),
       );
@@ -428,7 +430,7 @@ export class Organization {
     const results = [];
     for (const id of ids as string[]) {
       try {
-        await this.db.transaction(async (r) => {
+        await this.mutate(actor, async (r) => {
           const file = requireValue(await r.file(id));
           assertOwner(actor, file.owner_id);
           if (file.owner_id !== ownerId)
@@ -480,6 +482,10 @@ export class Organization {
           : []),
       ];
       let ownerId = filter.ownerId;
+      if (actor.kind === "token") {
+        if (ownerId !== undefined) assertOwner(actor, ownerId);
+        ownerId = actor.user.id;
+      }
       for (const target of targets) {
         if (!target) throw invalid("Organization filter not found");
         assertOwner(actor, target.owner_id);

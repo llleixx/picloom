@@ -2,10 +2,10 @@
 
 ## Prepare a Token and Profile ID
 
-1. In **Library → Upload Tokens**, [create a token](./access.md#upload-tokens) with the target upload profile included in its upload access.
+1. In **Library → API Tokens**, [create a token](./access.md#api-tokens), select **Upload** (`files:upload`), and allow the target upload profile.
 2. If you want to target a specific upload profile, open **… → Copy ID** on that profile in **Configuration → Upload Profiles** (or query it via the [HTTP API](../reference/http-api.md#upload-an-image)). You can omit `profileId` when a usable [default upload profile](./profiles.md#set-default-upload-profiles) is set.
 
-The examples below use `YOUR_UPLOAD_TOKEN` and `YOUR_PROFILE_ID` for these values.
+The examples below use `YOUR_API_TOKEN` and `YOUR_PROFILE_ID` for these values.
 
 ## ShareX
 
@@ -18,7 +18,7 @@ The examples below use `YOUR_UPLOAD_TOKEN` and `YOUR_PROFILE_ID` for these value
   "RequestMethod": "POST",
   "RequestURL": "https://pic.example.com/api/files",
   "Headers": {
-    "Authorization": "Bearer YOUR_UPLOAD_TOKEN"
+    "Authorization": "Bearer YOUR_API_TOKEN"
   },
   "Body": "MultipartFormData",
   "Arguments": {
@@ -41,5 +41,5 @@ The examples below use `YOUR_UPLOAD_TOKEN` and `YOUR_PROFILE_ID` for these value
 | Field                           | Value                                                                       |
 | ------------------------------- | --------------------------------------------------------------------------- |
 | Server URL (`serverUrl`)        | `https://pic.example.com` (replace with your site root URL, without `/api`) |
-| Upload Token (`token`)          | `YOUR_UPLOAD_TOKEN` (leave blank only when using guest uploads)             |
+| API Token (`token`)             | `YOUR_API_TOKEN` (leave blank only when using guest uploads)                |
 | Upload Profile ID (`profileId`) | `YOUR_PROFILE_ID` (leave blank to use your default upload profile)          |

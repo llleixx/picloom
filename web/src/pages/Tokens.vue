@@ -11,10 +11,12 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import type {
-  TokenView,
-  UploadProfileView,
-  UploadDefaults,
+import {
+  TOKEN_SCOPES,
+  type TokenScope,
+  type TokenView,
+  type UploadProfileView,
+  type UploadDefaults,
 } from "../../../shared/api";
 import { api, errorText, copy, queryClient } from "@/lib/api";
 import { date } from "@/lib/utils";
@@ -72,7 +74,12 @@ async function saveDefault() {
 }
 const duration = ref("90"),
   customExpiry = ref(""),
-  scope = ref("all"),
+  scopes = ref<TokenScope[]>(["files:upload"]),
+  canUpload = computed(() => scopes.value.includes("files:upload")),
+  profileScope = ref("all"),
+  restrictProfiles = computed(
+    () => canUpload.value && profileScope.value === "selected",
+  ),
   profileIds = ref<string[]>([]);
 const name = ref(""),
   secret = ref(""),
@@ -81,7 +88,7 @@ const name = ref(""),
   revokeId = ref("");
 onUnmounted(() => (secret.value = ""));
 async function create() {
-  if (busy.value) return;
+  if (busy.value || !scopes.value.length) return;
   busy.value = true;
   error.value = "";
   try {
@@ -98,7 +105,7 @@ async function create() {
       error.value = t("tokens.futureExpiry");
       return;
     }
-    if (scope.value === "selected" && !profileIds.value.length) {
+    if (restrictProfiles.value && !profileIds.value.length) {
       error.value = t("tokens.selectProfiles");
       return;
     }
@@ -107,11 +114,15 @@ async function create() {
       body: JSON.stringify({
         name: name.value,
         expiresAt,
-        profileIds: scope.value === "all" ? null : profileIds.value,
+        scopes: scopes.value,
+        profileIds: restrictProfiles.value ? profileIds.value : null,
       }),
     });
     secret.value = value.token;
     name.value = "";
+    scopes.value = ["files:upload"];
+    profileScope.value = "all";
+    profileIds.value = [];
     await tokens.refetch();
   } catch (e) {
     error.value = errorText(e);
@@ -138,9 +149,9 @@ async function revoke() {
   <div class="max-w-2xl">
     <header class="page-header">
       <div class="min-w-0">
-        <h1 class="page-heading">{{ t("ui.uploadTokens") }}</h1>
+        <h1 class="page-heading">{{ t("ui.apiTokens") }}</h1>
         <p class="mt-2 subtle">
-          {{ t("ui.uploadOnlyAccessForScriptsAndApps") }}
+          {{ t("tokens.description") }}
         </p>
       </div>
     </header>
@@ -229,15 +240,40 @@ async function revoke() {
           >{{ t("tokens.expiryDate")
           }}<Input v-model="customExpiry" type="datetime-local" required
         /></label>
-        <label class="field"
-          >{{ t("tokens.profileScope") }}
-          <select v-model="scope" class="native-select">
-            <option value="all">{{ t("tokens.allProfiles") }}</option>
-            <option value="selected">{{ t("tokens.selectedProfiles") }}</option>
-          </select>
-        </label>
       </div>
-      <fieldset v-if="scope === 'selected'" class="space-y-2">
+      <fieldset>
+        <legend class="mb-2 text-sm font-medium">
+          {{ t("tokens.scopes") }}
+        </legend>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label
+            v-for="scope in TOKEN_SCOPES"
+            :key="scope"
+            class="flex cursor-pointer items-start gap-2 text-sm"
+          >
+            <input
+              v-model="scopes"
+              type="checkbox"
+              class="mt-1"
+              :value="scope"
+            />
+            <span>
+              <span class="font-medium">{{ t(`tokens.${scope}`) }}</span>
+              <span class="block text-xs text-muted-foreground">{{
+                t(`tokens.${scope}.hint`)
+              }}</span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
+      <label v-if="canUpload" class="field"
+        >{{ t("tokens.profileScope") }}
+        <select v-model="profileScope" class="native-select">
+          <option value="all">{{ t("tokens.allProfiles") }}</option>
+          <option value="selected">{{ t("tokens.selectedProfiles") }}</option>
+        </select>
+      </label>
+      <fieldset v-if="restrictProfiles" class="space-y-2">
         <legend class="mb-2 text-sm">{{ t("tokens.allowedProfiles") }}</legend>
         <p v-if="profiles.isPending.value" role="status" class="subtle">
           {{ t("ui.loading") }}
@@ -269,7 +305,10 @@ async function revoke() {
           }}
         </label>
       </fieldset>
-      <Button type="submit" :loading="busy && !revokeId" :disabled="busy"
+      <Button
+        type="submit"
+        :loading="busy && !revokeId"
+        :disabled="busy || !scopes.length"
         ><Plus v-if="!(busy && !revokeId)" />{{
           busy && !revokeId ? t("ui.creating") : t("ui.createToken")
         }}</Button
@@ -294,7 +333,7 @@ async function revoke() {
     <div v-else-if="!tokens.data.value?.length" class="py-16 text-center">
       <KeyRound class="mx-auto mb-4 text-muted-foreground" :size="28" />
       <p>{{ t("ui.noTokensYet") }}</p>
-      <p class="mt-2 subtle">{{ t("ui.createATokenForYourUploadTool") }}</p>
+      <p class="mt-2 subtle">{{ t("tokens.emptyHint") }}</p>
     </div>
     <div v-else class="divide-y border-y">
       <div
@@ -312,7 +351,18 @@ async function revoke() {
                 : t("tokens.expires", { date: date(token.expiresAt) })
             }}
           </p>
-          <p class="mt-1 text-xs text-muted-foreground">
+          <div class="mt-2 flex flex-wrap gap-1">
+            <span
+              v-for="scope in token.scopes"
+              :key="scope"
+              class="rounded bg-muted px-2 py-0.5 text-xs"
+              >{{ t(`tokens.${scope}`) }}</span
+            >
+          </div>
+          <p
+            v-if="token.scopes.includes('files:upload')"
+            class="mt-1 text-xs text-muted-foreground"
+          >
             {{
               token.profileIds === null
                 ? t("tokens.allProfiles")
@@ -376,9 +426,7 @@ async function revoke() {
       "
       ><DialogContent :busy="busy"
         ><DialogTitle>{{ t("ui.revokeToken") }}</DialogTitle
-        ><DialogDescription>{{
-          t("ui.appsUsingThisTokenWillLoseUpload")
-        }}</DialogDescription>
+        ><DialogDescription>{{ t("tokens.revokeHint") }}</DialogDescription>
         <p v-if="error" role="alert" class="error-box">{{ error }}</p>
         <div class="flex justify-end gap-2">
           <Button

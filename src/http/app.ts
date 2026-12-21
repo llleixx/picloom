@@ -7,7 +7,7 @@ import { normalizeGuestIp } from "./guest-ip";
 import { isPluginError } from "@picloom/plugin-sdk";
 import { downloadImage } from "../infra/remote-image";
 import { isWebRequest } from "../../shared/web-routes";
-import { isSiteAdmin } from "../../shared/roles";
+import { isAdminSession } from "../core/auth";
 import { imageHeaders } from "../core/image-response";
 import { checkHotlink } from "./hotlink";
 import { resolveRequestOrigin } from "./origin";
@@ -16,7 +16,7 @@ import { AppError, requireValue } from "../core/errors";
 import { parseQuery, parseUploadParams } from "../core/request-params";
 import type { FileRecord } from "../persistence/port";
 import type { FileFilter } from "../persistence/port";
-import type { FileView, ClientSettings } from "../../shared/api";
+import type { FileView, ClientSettings, TokenScope } from "../../shared/api";
 import { publicPath, publicPathKey } from "../infra/files";
 import { webPage } from "./static";
 import { configurationRequest } from "./configuration";
@@ -80,6 +80,50 @@ const view = (f: FileRecord, origin: string): FileView => ({
   error: f.last_error,
   url: origin + publicPath(f.public_prefix, f.logical_key),
 });
+// Protected endpoints require a session unless explicitly opened to tokens.
+function workspaceAccess(path: string, method: string): true | TokenScope[] {
+  if (path === "/api/files/owners" || path === "/api/files/batch-detach")
+    return true;
+  if (
+    method === "GET" &&
+    ([
+      "/api/files",
+      "/api/tags",
+      "/api/collections",
+      "/api/access-parameters",
+    ].includes(path) ||
+      /^\/api\/(files|collections)\/[^/]+$/.test(path))
+  )
+    return ["files:read"];
+  if (
+    ["GET", "HEAD"].includes(method) &&
+    /^\/api\/files\/[^/]+\/thumbnail$/.test(path)
+  )
+    return ["files:read"];
+  if (method === "POST") {
+    if (/^\/api\/files\/[^/]+\/replace$/.test(path))
+      return ["files:upload", "files:delete"];
+    if (path === "/api/files/batch-delete") return ["files:delete"];
+    if (
+      [
+        "/api/tags",
+        "/api/collections",
+        "/api/files/batch-tags",
+        "/api/files/batch-collections",
+      ].includes(path)
+    )
+      return ["files:organize"];
+  }
+  if (
+    ["PATCH", "DELETE"].includes(method) &&
+    /^\/api\/(tags|collections)\/[^/]+$/.test(path)
+  )
+    return ["files:organize"];
+  if (method === "DELETE" && /^\/api\/files\/[^/]+$/.test(path))
+    return ["files:delete"];
+  return true;
+}
+
 export function handler(app: Application) {
   return async (req: Request, client = "127.0.0.1"): Promise<Response> => {
     const requestId = crypto.randomUUID();
@@ -129,6 +173,8 @@ export function handler(app: Application) {
       )
         throw new AppError("ORIGIN", "Origin not allowed", 403);
       if (path === "/api/auth/login" && method === "POST") {
+        if (req.headers.get("authorization")?.startsWith("Bearer "))
+          throw new AppError("FORBIDDEN", "Login requires a password", 403);
         const b = await body(req);
         const result = await app.auth.login(
           field(b, "username"),
@@ -151,7 +197,7 @@ export function handler(app: Application) {
       }
       if (path.startsWith("/api/")) {
         if (path === "/api/files/from-url" && method === "POST") {
-          const auth = await app.auth.optional(req);
+          const auth = await app.auth.optionalUpload(req);
           const guestIp = auth ? null : normalizeGuestIp(client);
           const input = await body(req);
           if (typeof input.url !== "string" || input.url.length > 8192)
@@ -239,7 +285,7 @@ export function handler(app: Application) {
           throw new AppError("METHOD", "Method not allowed", 405);
         }
         if (upload || (path === "/api/uploads" && method === "POST")) {
-          const auth = await app.auth.optional(req);
+          const auth = await app.auth.optionalUpload(req);
           const guestIp = auth ? null : normalizeGuestIp(client);
           if (path === "/api/uploads")
             return json(
@@ -310,11 +356,11 @@ export function handler(app: Application) {
         }
         if (path === "/api/upload-defaults" && method === "GET")
           return json(
-            await app.auth.uploadDefaults(await app.auth.optional(req)),
+            await app.auth.uploadDefaults(await app.auth.optionalUpload(req)),
           );
         if (path === "/api/upload-profiles" && method === "GET")
           return json(
-            await app.files.uploadProfiles(await app.auth.optional(req)),
+            await app.files.uploadProfiles(await app.auth.optionalUpload(req)),
           );
         if (path === "/api/client-settings" && method === "GET") {
           const site = app.delivery.get();
@@ -336,7 +382,11 @@ export function handler(app: Application) {
           };
           return json(limits);
         }
-        const auth = await app.auth.authenticate(req, true);
+        const auth = await app.auth.authenticate(
+          req,
+          workspaceAccess(path, method),
+        );
+        const adminSession = isAdminSession(auth);
         if (
           path === "/api/theme" ||
           path === "/api/themes" ||
@@ -473,7 +523,7 @@ export function handler(app: Application) {
               },
             ),
           );
-        const configuration = isSiteAdmin(auth.user.role)
+        const configuration = adminSession
           ? await configurationRequest(
               app,
               path,
@@ -552,6 +602,7 @@ export function handler(app: Application) {
               field(b, "name"),
               b.expiresAt,
               b.profileIds,
+              b.scopes,
             ),
             201,
           );
@@ -564,6 +615,7 @@ export function handler(app: Application) {
               hint: t.token_hint,
               expiresAt: t.expires_at,
               revokedAt: t.revoked_at,
+              scopes: t.scopes,
               profileIds: t.allowed_profile_ids ?? null,
             })),
           );
@@ -607,7 +659,18 @@ export function handler(app: Application) {
             if (!filter.storageInstanceId)
               throw new AppError("INVALID_INPUT", "Invalid storage source");
           }
-          if (!isSiteAdmin(auth.user.role)) filter.ownerId = auth.user.id;
+          if (
+            auth.kind === "token" &&
+            url.searchParams
+              .getAll("owner")
+              .some((id) => id !== "me" && id !== auth.user.id)
+          )
+            throw new AppError(
+              "FORBIDDEN",
+              "Only your own images are accessible",
+              403,
+            );
+          if (!adminSession) filter.ownerId = auth.user.id;
           else if (url.searchParams.has("owner")) {
             const owner = url.searchParams.get("owner")!;
             filter.ownerId =
@@ -701,7 +764,7 @@ export function handler(app: Application) {
           filter = await app.organization.fileFilter(auth, filter);
           const result = await app.db.read(async (r) => {
             const files = await r.files(limit, offset, filter);
-            const ownerNames = isSiteAdmin(auth.user.role)
+            const ownerNames = adminSession
               ? new Map(
                   await Promise.all(
                     [
@@ -768,8 +831,8 @@ export function handler(app: Application) {
         ) {
           const detach = path.endsWith("batch-detach");
           const { ids, sourceId, includeLast, confirm } = await body(req);
+          if (detach || sourceId !== undefined) app.auth.requireAdmin(auth);
           if (detach) {
-            app.auth.requireAdmin(auth);
             if (confirm !== true)
               throw new AppError(
                 "INVALID_INPUT",
@@ -792,7 +855,6 @@ export function handler(app: Application) {
           if (includeLast !== undefined && typeof includeLast !== "boolean")
             throw new AppError("INVALID_INPUT", "Invalid includeLast");
           if (sourceId !== undefined) {
-            app.auth.requireAdmin(auth);
             if (typeof sourceId !== "string" || !sourceId.trim())
               throw new AppError("INVALID_INPUT", "Invalid deletion scope");
           }
@@ -938,7 +1000,7 @@ export function handler(app: Application) {
               result.backgroundPending = tasks.some((task) =>
                 ["pending", "running"].includes(task.status),
               );
-              if (isSiteAdmin(auth.user.role)) {
+              if (adminSession) {
                 result.guestIp = f.guest_ip;
                 result.processingResults = f.processing_results_json;
                 result.ownerName = f.owner_id

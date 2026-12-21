@@ -27,7 +27,7 @@ Backup limits: `5 GiB` maximum compressed archive size, `50 GiB` maximum expande
 
 ## Restore from a Built-in Backup
 
-Restoring requires the backup to match the running Picloom version and database schema checksum.
+The backup must match the running Picloom version. Restore checks the database schema and upgrades recognized older schemas automatically. Existing tokens keep their original upload access.
 
 1. Under **System → Maintenance → Backup & Restore**, click **Restore Backup** to upload a `.tar.gz` archive (this only adds it to the list without overwriting data), or pick an existing backup in the list.
 2. Click **Restore** next to the target backup, confirm **Restore** in the dialog, and sign in again after completion.
@@ -37,7 +37,7 @@ Restoring requires the backup to match the running Picloom version and database 
 | Database and application data | Replaced as a complete set with the backup contents; previous data is moved to a sibling `app.before-restore-<random-id>` directory (delete it manually once verified)                                       |
 | Local images                  | Migrated into `DATA_DIR/originals/<storage-source-id>` with storage source paths updated automatically; not written back to original external mount paths, and original external directories are not deleted |
 | Plugin credentials            | Decrypted using the key stored in the backup and re-encrypted with the current deployment's `ENCRYPTION_KEY`; no need to edit the target `.env` key                                                          |
-| Accounts and credentials      | Restored to the backed-up accounts and passwords; existing browser sessions are invalidated while upload tokens are preserved                                                                                |
+| Accounts and credentials      | Restored to the backed-up accounts and passwords; existing browser sessions are invalidated while API tokens are preserved                                                                                   |
 
 ## PostgreSQL & Manual Backups
 
@@ -60,4 +60,4 @@ docker compose up -d
 
 Keep your existing data directories, mount paths, and `.env` across upgrades. When deploying from source, update by following [Build from Source](./deploy.md#build-from-source).
 
-If the database schema does not match the image, startup fails with `SCHEMA_MISMATCH`. Switching back to an older image alone will not revert database changes—to roll back, run the previous image version alongside a backup from that version.
+Startup automatically upgrades recognized older schemas. An unknown checksum stops startup with `SCHEMA_MISMATCH`. Switching back to an older image alone will not revert database changes—to roll back, run the previous image version alongside a backup from that version.

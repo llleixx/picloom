@@ -1,16 +1,34 @@
 import { test, expect, login, expandDetails } from "./fixtures";
 import sharp from "sharp";
 
-test("upload tokens can be created and revoked", async ({ page, service }) => {
+test("API tokens can be created and revoked", async ({ page, service }) => {
   await login(page, service.url);
-  await page.getByRole("link", { name: "Upload Tokens", exact: true }).click();
+  await page.getByRole("link", { name: "API Tokens", exact: true }).click();
   await page.getByLabel("Token name").fill("Blog");
+  const upload = page.getByRole("checkbox", { name: /^Upload/ });
+  await expect(upload).toBeChecked();
+  await page
+    .getByRole("combobox", { name: "Upload profiles" })
+    .selectOption("selected");
+  await upload.uncheck();
+  await expect(
+    page.getByRole("combobox", { name: "Upload profiles" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Create token" }),
+  ).toBeDisabled();
+  await page.getByRole("checkbox", { name: /^Read/ }).check();
+  await page.getByRole("checkbox", { name: /^Organize/ }).check();
   await page.getByRole("button", { name: "Create token" }).click();
   const token = await page.getByLabel("New token").inputValue();
   expect(token.length).toBeGreaterThan(30);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.reload();
   await expect(page.getByLabel("New token")).toHaveCount(0);
+  const row = page.getByText("Blog", { exact: true }).locator("..");
+  await expect(row.getByText("Read", { exact: true })).toBeVisible();
+  await expect(row.getByText("Organize", { exact: true })).toBeVisible();
+  await expect(row.getByText(/upload profiles/i)).toHaveCount(0);
   await page.getByRole("button", { name: "Revoke", exact: true }).click();
   await page.getByRole("button", { name: "Revoke token", exact: true }).click();
   await expect(page.getByText("Revoked", { exact: true })).toBeVisible();

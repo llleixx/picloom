@@ -1,3 +1,4 @@
+import { TOKEN_SCOPES, type TokenScope } from "../../shared/api";
 import { isSiteAdmin, canManageUser } from "../../shared/roles";
 import {
   randomBytes,
@@ -26,6 +27,31 @@ export type UploadIdentity =
 export const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 const normalize = (name: string) => name.trim().toLowerCase();
+export const isAdminSession = (identity: Identity | null) =>
+  identity?.kind === "session" && isSiteAdmin(identity.user.role);
+
+export async function verifyCredential(
+  r: Repositories,
+  kind: Identity["kind"],
+  digest: string,
+  ...scopes: TokenScope[]
+): Promise<Identity> {
+  const cred = await r.credential(kind, digest);
+  const user = cred ? await r.user(cred.user_id) : null;
+  if (
+    !cred ||
+    !user ||
+    cred.revoked_at !== null ||
+    (cred.expires_at !== null && cred.expires_at <= Date.now()) ||
+    (kind === "session" && cred.auth_version !== user.auth_version) ||
+    user.status !== "active"
+  )
+    throw new AppError("UNAUTHORIZED", "Authentication required", 401);
+  if (kind === "token" && scopes.some((scope) => !cred.scopes?.includes(scope)))
+    throw new AppError("FORBIDDEN", "Token scope required", 403);
+  return { user, credential: cred, kind, hash: digest };
+}
+
 export class Auth {
   private rate = new Map<string, { count: number; until: number }>();
   constructor(
@@ -109,25 +135,8 @@ export class Auth {
     });
     return { secret, user };
   }
-  async verify(
-    r: Repositories,
-    kind: Identity["kind"],
-    digest: string,
-  ): Promise<Identity> {
-    const cred = await r.credential(kind, digest);
-    const user = cred ? await r.user(cred.user_id) : null;
-    if (
-      !cred ||
-      !user ||
-      cred.revoked_at !== null ||
-      (cred.expires_at !== null && cred.expires_at <= Date.now()) ||
-      (kind === "session" && cred.auth_version !== user.auth_version) ||
-      user.status !== "active"
-    )
-      throw new AppError("UNAUTHORIZED", "Authentication required", 401);
-    return { user, credential: cred, kind, hash: digest };
-  }
-  async authenticate(req: Request, sessionOnly = false) {
+  readonly verify = verifyCredential;
+  async authenticate(req: Request, access: boolean | TokenScope[] = false) {
     const bearer = req.headers.get("authorization");
     const cookie = req.headers
       .get("cookie")
@@ -141,10 +150,15 @@ export class Auth {
       (!bearer ? cookie : undefined);
     if (!secret)
       throw new AppError("UNAUTHORIZED", "Authentication required", 401);
-    if (sessionOnly && kind === "token")
+    if (access === true && kind === "token")
       throw new AppError("FORBIDDEN", "Session required", 403);
     const identity = await this.db.read((r) =>
-      this.verify(r, kind, hash(secret)),
+      this.verify(
+        r,
+        kind,
+        hash(secret),
+        ...(Array.isArray(access) ? access : []),
+      ),
     );
     if (kind === "session" && !["GET", "HEAD"].includes(req.method)) {
       const actual = req.headers.get("x-csrf-token") ?? "";
@@ -174,18 +188,18 @@ export class Auth {
         }
       : (identity ?? { ownerId: null, sourceTokenId: null });
   }
-  async optional(req: Request, sessionOnly = false) {
+  async optionalUpload(req: Request) {
     const hasCredentials =
       req.headers.has("authorization") ||
       /(?:^|;\s*)session=/.test(req.headers.get("cookie") ?? "");
-    return hasCredentials ? this.authenticate(req, sessionOnly) : null;
+    return hasCredentials ? this.authenticate(req, ["files:upload"]) : null;
   }
   requireAdmin(identity: Identity) {
-    if (!isSiteAdmin(identity.user.role) || identity.kind !== "session")
+    if (!isAdminSession(identity))
       throw new AppError("FORBIDDEN", "Administrator session required", 403);
   }
   assertFile(identity: Identity, file: FileRecord) {
-    if (!isSiteAdmin(identity.user.role) && file.owner_id !== identity.user.id)
+    if (file.owner_id !== identity.user.id && !isAdminSession(identity))
       throw new AppError("NOT_FOUND", "File not found", 404);
   }
   private async permittedProfiles(r: Repositories, identity: Identity | null) {
@@ -203,7 +217,7 @@ export class Auth {
   async allowedProfiles(identity: Identity | null) {
     return this.db.read(async (r) => {
       const current = identity
-        ? await this.verify(r, identity.kind, identity.hash)
+        ? await this.verify(r, identity.kind, identity.hash, "files:upload")
         : null;
       return this.permittedProfiles(r, current);
     });
@@ -213,7 +227,7 @@ export class Auth {
   ): Promise<import("../../shared/api").UploadDefaults> {
     return this.db.read(async (r) => {
       const current = identity
-        ? await this.verify(r, identity.kind, identity.hash)
+        ? await this.verify(r, identity.kind, identity.hash, "files:upload")
         : null;
       const visible = await this.permittedProfiles(r, current);
       const site = (await r.profiles()).find((p) => p.is_default);
@@ -297,9 +311,10 @@ export class Auth {
           !token ||
           token.user_id !== user.id ||
           token.revoked_at !== null ||
+          !token.scopes?.includes("files:upload") ||
           (token.expires_at !== null && token.expires_at <= Date.now())
         )
-          throw new AppError("FORBIDDEN", "Upload token unavailable", 403);
+          throw new AppError("FORBIDDEN", "API token unavailable", 403);
         if (
           token.allowed_profile_ids !== null &&
           token.allowed_profile_ids !== undefined &&
@@ -541,7 +556,22 @@ export class Auth {
     name: string,
     expiresAt: unknown = Date.now() + 90 * 86400000,
     profileIds: unknown = null,
+    requestedScopes: unknown = ["files:upload"],
   ) {
+    if (identity.kind !== "session")
+      throw new AppError("FORBIDDEN", "Session required", 403);
+    if (!Array.isArray(requestedScopes) || !requestedScopes.length)
+      throw new AppError("INVALID_INPUT", "Select at least one token scope");
+    const scopes = TOKEN_SCOPES.filter((scope) =>
+      requestedScopes.includes(scope),
+    );
+    if (scopes.length !== requestedScopes.length)
+      throw new AppError("INVALID_INPUT", "Unknown or duplicate token scope");
+    if (profileIds !== null && !scopes.includes("files:upload"))
+      throw new AppError(
+        "INVALID_INPUT",
+        "Upload profiles require files:upload",
+      );
     if (
       expiresAt !== null &&
       (typeof expiresAt !== "number" ||
@@ -573,6 +603,7 @@ export class Auth {
       user_id: identity.user.id,
       token_hash: hash(secret),
       expires_at: expiresAt,
+      scopes,
       allowed_profile_ids: profileIds as string[] | null,
       revoked_at: null,
       name,

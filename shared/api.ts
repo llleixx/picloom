@@ -80,7 +80,15 @@ export interface SessionView {
   user: { id: string; username: string; role: UserRole };
   csrfToken: string;
 }
+export const TOKEN_SCOPES = [
+  "files:upload",
+  "files:read",
+  "files:organize",
+  "files:delete",
+] as const;
+export type TokenScope = (typeof TOKEN_SCOPES)[number];
 export interface TokenView {
+  scopes: TokenScope[];
   profileIds: string[] | null;
   id: string;
   name?: string;

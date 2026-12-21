@@ -11,7 +11,7 @@ const json = (
     status,
     headers: { "cache-control": "no-store", ...headers },
   });
-/** The caller authenticates a session and checks CSRF before dispatch. */
+/** The caller checks API scopes or session credentials and CSRF before dispatch. */
 export async function organizationRequest(
   app: { organization: Organization },
   auth: Identity,

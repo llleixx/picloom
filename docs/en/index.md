@@ -32,7 +32,7 @@ features:
     link: /guide/themes
     linkText: Customize themes
   - title: Upload Tools & API
-    details: Connect ShareX, PicGo, or scripts using scoped upload tokens, remote URL fetching, and chunked large-file uploads.
+    details: Connect ShareX, PicGo, or scripts using scoped API tokens, remote URL fetching, and chunked large-file uploads.
     link: /guide/integrations
     linkText: Connect tools
   - title: Plugins & Extension SDKs

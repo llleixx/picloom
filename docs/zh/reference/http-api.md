@@ -1,25 +1,37 @@
 # HTTP API
 
-脚本上传使用上传令牌；图片、账户与站点配置管理使用登录会话；分片上传在创建会话后使用会话专属密钥。
+脚本可使用 API 令牌上传和管理本人图库。账户和站点管理需要登录会话。
 
 ## 认证方式
 
 | 凭证     | 用途                                                                                             | 携带方式                                                    |
 | -------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| 上传令牌 | 查询可用与默认上传配置、普通上传、URL 上传、创建分片会话                                         | `Authorization: Bearer <token>`                             |
+| API 令牌 | 按授权范围上传、查询、归类、替换或删除本人图片                                                   | `Authorization: Bearer <token>`                             |
 | 登录会话 | 全部管理操作，也可直接用于上传                                                                   | `session` Cookie；非 `GET`/`HEAD` 请求须携带 `X-CSRF-Token` |
 | 分片密钥 | 上传分片、查询进度、完成或取消对应分片会话                                                       | `X-Upload-Key: <uploadKey>`                                 |
 | 无凭证   | 公开图片与主题资源、`/api/client-settings`、`/api/theme`，以及匿名查询上传配置和已开放的游客上传 | 不携带认证头或会话 Cookie                                   |
 
-`GET /api/upload-profiles` 与 `GET /api/upload-defaults` 同时接受上传令牌、登录会话或匿名请求；令牌仅返回账号权限与令牌授权范围的交集，无效凭证直接返回 `401`（不会降级为游客）。API 请求若携带 `Origin` 头，且站点已配置 `publicOrigin`，则必须与 `publicOrigin` 完全一致。
+### API 令牌权限
+
+| 权限                            | 允许的请求                                                                                                                                                                                                             |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `files:upload`                  | `GET /api/upload-profiles`、`GET /api/upload-defaults`、`POST /api/files`、`POST /api/files/from-url`、`POST /api/uploads`                                                                                             |
+| `files:read`                    | `GET /api/files`、`GET /api/files/:id`、`GET /api/files/by-path?path=...`、`GET` 或 `HEAD /api/files/:id/thumbnail`、`GET /api/tags`、`GET /api/collections`、`GET /api/collections/:id`、`GET /api/access-parameters` |
+| `files:organize`                | 在 `/api/tags`、`/api/collections` 上用 `POST` 创建，在对应的 `/:id` 上用 `PATCH` 修改或 `DELETE` 删除。批量归类用 `POST /api/files/batch-tags` 或 `POST /api/files/batch-collections`                                 |
+| `files:delete`                  | `DELETE /api/files/:id`、`POST /api/files/batch-delete`（仅整图删除，不能传 `sourceId`）                                                                                                                               |
+| `files:upload` + `files:delete` | `POST /api/files/:id/replace`，新图的上传配置必须在授权范围内                                                                                                                                                          |
+
+即使令牌由 Owner 或 Admin 创建，也只能访问本人名下的图片、标签和集合。访问他人或访客图片返回 `404`。其他受保护的接口需要登录会话，包括令牌管理、审核和副本管理。
+
+缺少权限返回 `403 FORBIDDEN`。上传及查询上传配置时，凭证无效返回 `401`，缺少 `files:upload` 返回 `403`，两者都不会降级为游客。仅可使用账户和令牌共同允许的上传配置。API 请求若携带 `Origin` 头，且站点已配置 `publicOrigin`，两者必须完全一致。
 
 ## 上传一张图片
 
-先创建 [上传令牌](../guide/access.md#上传令牌)。在 Bash 中查询当前令牌可用的上传配置：
+先[创建 API 令牌](../guide/access.md#api-令牌)并勾选「上传」。在 Bash 中查询可用的上传配置：
 
 ```sh
 export PICLOOM_URL='https://pic.example.com'
-export PICLOOM_TOKEN='YOUR_UPLOAD_TOKEN'
+export PICLOOM_TOKEN='YOUR_API_TOKEN'
 curl --fail-with-body "$PICLOOM_URL/api/upload-profiles" \
   -H "Authorization: Bearer $PICLOOM_TOKEN"
 ```
@@ -44,7 +56,7 @@ curl --fail-with-body "$PICLOOM_URL/api/files" \
 | `organization` | 否   | 初始归类 JSON 字符串，如 `{"tagIds":["TAG_ID"],"collectionIds":["COLLECTION_ID"]}` |
 | `params`       | 否   | 请求参数 JSON 字符串（≤ 8192 字符），对应参数须已在上传处理链步骤中勾选开放        |
 
-multipart 文本字段单项不超过 64 KiB。`organization` 仅适用于注册用户与上传令牌（限定调用者名下已有分类，访客上传不支持归类）；上传处理链与保存后处理链可继续调整注册用户图片的归类。若分片传输或导入期间某个目标分类被删除，发布时跳过该关联；初始提交无效或越权分类直接报错。
+multipart 文本字段单项不超过 64 KiB。`organization` 可关联本人已有的标签和集合，令牌仅需 `files:upload`。访客上传不支持归类；上传处理链与保存后处理链可继续调整注册用户图片的归类。若分片传输或导入期间某个目标分类被删除，发布时跳过该关联；初始提交无效或越权分类直接报错。
 
 上传成功返回 HTTP `201`：
 
@@ -62,7 +74,7 @@ multipart 文本字段单项不超过 64 KiB。`organization` 仅适用于注册
 请求参数由处理插件的 `paramsSchema` 声明，并由管理员在上传处理链或访问处理链步骤中逐项开放。未声明或未开放的参数会被忽略；未传入的参数保持缺失，服务端不补入 Schema `default`。
 
 - **上传 `params`**：使用真实 JSON 标量（如 `{"w":1600,"enabled":false}`），数值和布尔值不能传成字符串。
-- **访问查询参数**：附加在图片 URL 查询字符串中（如 `?w=1600&enabled=false`），按声明类型解析，布尔值只接受 `true` 或 `false`，同一标量参数不可重复出现。可通过 `GET /api/access-parameters`（需登录会话）查询当前全局访问处理链已开放的参数定义。
+- **访问查询参数**：附加在图片 URL 查询字符串中（如 `?w=1600&enabled=false`），按声明类型解析，布尔值只接受 `true` 或 `false`，同一标量参数不可重复出现。可通过 `GET /api/access-parameters`（登录会话或 `files:read`）查询当前全局访问处理链已开放的参数定义。
 
 ## 从 URL 上传
 
@@ -95,7 +107,7 @@ jq -n --arg profile "$PICLOOM_PROFILE_ID" \
 | 完成上传 | `POST /api/uploads/:id/complete`    | 返回 `200` `{ id, url }`（最终文件 ID 与公开链接）                                                                                             |
 | 取消会话 | `DELETE /api/uploads/:id`           | 返回 `200` `{ "ok": true }`                                                                                                                    |
 
-创建后的四个接口仅需 `X-Upload-Key` 请求头。以下顺序分片示例适用于 Bash、jq 与 GNU `split`：
+创建后的四个接口仅需 `X-Upload-Key` 请求头。完成上传时会复核来源令牌仍有效、具备 `files:upload` 且允许使用该配置。以下顺序分片示例适用于 Bash、jq 与 GNU `split`：
 
 ```sh
 set -euo pipefail
@@ -164,26 +176,28 @@ PICLOOM_CSRF=$(jq -r '.csrfToken' "$PICLOOM_AUTH_DIR/session.json")
 
 除 `POST /api/auth/login` 外，以下接口均要求登录会话，写请求须带 `X-CSRF-Token`：
 
-| 请求                           | 权限     | 输入与结果                                                                                                                                                                              |
-| ------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/auth/login`         | 公开     | JSON `{ username, password }`；设置 `session` Cookie 并返回 `{ user }`                                                                                                                  |
-| `GET /api/auth/session`        | 登录会话 | 返回 `{ user: { id, username, role }, csrfToken }`                                                                                                                                      |
-| `POST /api/auth/logout`        | 登录会话 | 撤销当前会话并清除 Cookie，返回 `{ "ok": true }`                                                                                                                                        |
-| `POST /api/auth/password`      | 登录会话 | JSON `{ oldPassword, password }`（新密码 ≥ 6 字符）；修改密码并使所有会话失效，保留上传令牌                                                                                             |
-| `GET /api/tokens`              | 登录会话 | 列出当前用户的令牌（`id`、`name`、`hint`、`expiresAt`、`revokedAt`、`profileIds`）                                                                                                      |
-| `POST /api/tokens`             | 登录会话 | JSON `{ name, expiresAt?, profileIds? }`（`expiresAt` 默认 90 天后毫秒时间戳，`null` 永不过期；`profileIds` 传数组限定配置或 `null` 不额外限制）；`201` 返回 `{ id, token, expiresAt }` |
-| `DELETE /api/tokens/:id`       | 登录会话 | 撤销当前用户的指定令牌，返回 `{ "ok": true }`                                                                                                                                           |
-| `GET /api/users`               | 管理员   | 查询 `limit`（默认 30，1–100）、`offset`（默认 0）、`q`（≤ 64 字符）、`status`（`active` \| `disabled`），返回 `{ items, total }`                                                       |
-| `POST /api/users`              | 管理员   | JSON `{ username, password, role, status?, profileIds?, maxUploadBytes?, dailyUploadLimit? }`（`role` 为 `admin` \| `member`）；`201` 返回 `{ id }`                                     |
-| `PUT /api/users/:id`           | 管理员   | JSON `{ role, status?, profileIds?, maxUploadBytes?, dailyUploadLimit? }`，返回 `{ id }`；设为 `disabled` 会撤销其全部会话与令牌                                                        |
-| `POST /api/users/:id/password` | 管理员   | JSON `{ password }`（≥ 6 字符），重置目标用户密码（登录会话失效，上传令牌保留），返回 `{ "ok": true }`                                                                                  |
-| `DELETE /api/users/:id`        | 管理员   | 删除用户账户、凭据、标签与集合，图片和公开链接保留，返回 `{ "ok": true }`                                                                                                               |
+| 请求                           | 权限     | 输入与结果                                                                                                                                          |
+| ------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/auth/login`         | 公开     | JSON `{ username, password }`；设置 `session` Cookie 并返回 `{ user }`                                                                              |
+| `GET /api/auth/session`        | 登录会话 | 返回 `{ user: { id, username, role }, csrfToken }`                                                                                                  |
+| `POST /api/auth/logout`        | 登录会话 | 撤销当前会话并清除 Cookie，返回 `{ "ok": true }`                                                                                                    |
+| `POST /api/auth/password`      | 登录会话 | JSON `{ oldPassword, password }`（新密码 ≥ 6 字符）；修改密码并使所有会话失效，保留 API 令牌                                                        |
+| `GET /api/tokens`              | 登录会话 | 列出当前用户的令牌（`id`、`name`、`hint`、`expiresAt`、`revokedAt`、`scopes`、`profileIds`）                                                        |
+| `POST /api/tokens`             | 登录会话 | JSON `{ name, expiresAt?, scopes?, profileIds? }`，`expiresAt` 为毫秒时间戳，默认 90 天后，`null` 永不过期。`201` 返回 `{ id, token, expiresAt }`   |
+| `DELETE /api/tokens/:id`       | 登录会话 | 撤销当前用户的指定令牌，返回 `{ "ok": true }`                                                                                                       |
+| `GET /api/users`               | 管理员   | 查询 `limit`（默认 30，1–100）、`offset`（默认 0）、`q`（≤ 64 字符）、`status`（`active` \| `disabled`），返回 `{ items, total }`                   |
+| `POST /api/users`              | 管理员   | JSON `{ username, password, role, status?, profileIds?, maxUploadBytes?, dailyUploadLimit? }`（`role` 为 `admin` \| `member`）；`201` 返回 `{ id }` |
+| `PUT /api/users/:id`           | 管理员   | JSON `{ role, status?, profileIds?, maxUploadBytes?, dailyUploadLimit? }`，返回 `{ id }`；设为 `disabled` 会撤销其全部会话与令牌                    |
+| `POST /api/users/:id/password` | 管理员   | JSON `{ password }`（≥ 6 字符），重置目标用户密码（登录会话失效，API 令牌保留），返回 `{ "ok": true }`                                              |
+| `DELETE /api/users/:id`        | 管理员   | 删除用户账户、凭据、标签与集合，图片和公开链接保留，返回 `{ "ok": true }`                                                                           |
+
+创建令牌时，`scopes` 须为非空数组，取值限上表四项权限且不能重复。省略时默认 `["files:upload"]`，旧令牌也仅保留上传权限。`profileIds` 只限制上传配置，可传非空且无重复的配置 ID 数组。未授予上传权限时只能省略该字段或传 `null`。非法组合返回 `400 INVALID_INPUT`。
 
 Owner 可管理 `admin` 与 `member`，Admin 仅可管理 `member`；Owner 账户本身不可通过 `/api/users*` 修改、重置密码或删除。
 
 ## 图片、分类与存储管理
 
-普通成员仅可管理自己的图片与分类；管理员可管理全站图片与配置。
+登录会话按角色授权。普通成员仅可管理自己的图片与分类，管理员可管理全站图片与配置。令牌查询不返回 `ownerName`、`guestIp` 或 `processingResults`。
 
 ### 文件列表与删除
 
@@ -200,8 +214,8 @@ curl --fail-with-body "$PICLOOM_URL/api/files?limit=20&offset=0&status=ready" \
 | `status`                        | `preparing`、`ready`、`blocked`、`failed`、`deleting`、`delete_failed`、`deleted`，或 `attention`（已屏蔽、整图删除失败，或存在尚未处理的最终失败后台任务） |
 | `mimeType` / `q`                | 按 MIME 类型或文件 ID／逻辑路径关键词筛选                                                                                                                   |
 | `createdFrom` / `createdBefore` | 上传毫秒时间戳范围（前闭后开）                                                                                                                              |
-| `owner`                         | 管理员按用户 ID、`me` 或 `guest` 筛选                                                                                                                       |
-| `source`                        | 管理员按存储源 ID 筛选存在未终结副本的图片                                                                                                                  |
+| `owner`                         | 管理员会话可按用户 ID、`me` 或 `guest` 筛选。令牌默认查本人，仅可传 `me` 或本人 ID，其他值返回 `403`                                                        |
+| `source`                        | 仅管理员会话可按存储源 ID 筛选存在未终结副本的图片                                                                                                          |
 | `tag` / `tagMode`               | 标签 ID（可重复传多个），匹配 `all`（默认）或 `any`                                                                                                         |
 | `collection`                    | 集合 ID                                                                                                                                                     |
 | `untagged` / `uncollected`      | `true` 或 `false`，筛选未打标签或未加入集合的图片                                                                                                           |
@@ -284,11 +298,11 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
 | 请求                                                                                              | 用途                                                                                                                                                                                                                                                  |
 | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/client-settings`                                                                        | 公开可读；返回前端所需的站点语言、品牌信息与上传／分片／像素限制                                                                                                                                                                                      |
-| `GET /api/access-parameters`                                                                      | 登录会话可读；返回全局访问处理链已开放的参数定义                                                                                                                                                                                                      |
-| `GET /api/files/:id/thumbnail`                                                                    | 登录会话可读（支持 `HEAD` 与 `If-None-Match`）；返回后台缩略图                                                                                                                                                                                        |
+| `GET /api/access-parameters`                                                                      | 登录会话或 `files:read` 可读；返回全局访问处理链已开放的参数定义                                                                                                                                                                                      |
+| `GET /api/files/:id/thumbnail`                                                                    | 登录会话或 `files:read` 可读（支持 `HEAD` 与 `If-None-Match`）；返回后台缩略图                                                                                                                                                                        |
 | `GET /api/files/:id/preview`                                                                      | 管理员读取原图内容流（支持 `HEAD`），可查看已屏蔽图片                                                                                                                                                                                                 |
 | `GET /api/files/owners`                                                                           | 查询图片归属筛选项（含仍有图片的已删除用户 ID），支持 `q`（≤ 64 字符）与 `limit`（默认 30，1–100）                                                                                                                                                    |
-| `GET /api/files/:id`、`GET /api/files/by-path?path=...`                                           | 登录会话读取文件详情                                                                                                                                                                                                                                  |
+| `GET /api/files/:id`、`GET /api/files/by-path?path=...`                                           | 登录会话或 `files:read` 读取文件详情                                                                                                                                                                                                                  |
 | `GET /api/files/:id/operations`                                                                   | 查看文件的副本列表与后台任务详情                                                                                                                                                                                                                      |
 | `DELETE /api/files/:id/replicas/:replicaId`                                                       | 删除单个副本，可选查询参数 `?includeLast=false`（默认 `true`）                                                                                                                                                                                        |
 | `POST /api/files/:id/replicas/:replicaId/terminate`                                               | JSON `{ "confirm": true }`；将无运行中任务的 `delete_failed` 副本人工标记为 `deleted`                                                                                                                                                                 |

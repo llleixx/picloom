@@ -1,25 +1,37 @@
 # HTTP API
 
-Use upload tokens for scripted uploads, login sessions for managing images, accounts, and site settings, and per-session upload keys after starting a chunked upload session.
+Use an API token to upload and manage images in your own library. Account and site management require a login session.
 
 ## Authentication
 
 | Credential      | Used for                                                                                                                   | How to send                                                             |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Upload token    | Querying available/default upload profiles, standard uploads, URL uploads, creating chunked sessions                       | `Authorization: Bearer <token>`                                         |
+| API token       | Upload, read, organize, replace or delete your own images within the granted scopes                                        | `Authorization: Bearer <token>`                                         |
 | Login session   | All management operations; can also upload directly                                                                        | `session` cookie; non-`GET`/`HEAD` requests must include `X-CSRF-Token` |
 | Upload key      | Uploading chunks, checking progress, completing or canceling a chunked session                                             | `X-Upload-Key: <uploadKey>`                                             |
 | Unauthenticated | Public images and theme assets, `/api/client-settings`, `/api/theme`, anonymous profile queries, and enabled guest uploads | No auth header or session cookie                                        |
 
-`GET /api/upload-profiles` and `GET /api/upload-defaults` accept upload tokens, login sessions, or anonymous requests. Tokens return only the intersection of the user's permissions and the token's allowed profiles; invalid credentials return `401` rather than falling back to guest access. If an API request includes an `Origin` header and `publicOrigin` is configured, `Origin` must match `publicOrigin` exactly.
+### API Token Scopes
+
+| Required scope                  | Allowed requests                                                                                                                                                                                                           |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `files:upload`                  | `GET /api/upload-profiles`, `GET /api/upload-defaults`, `POST /api/files`, `POST /api/files/from-url`, `POST /api/uploads`                                                                                                 |
+| `files:read`                    | `GET /api/files`, `GET /api/files/:id`, `GET /api/files/by-path?path=...`, `GET` or `HEAD /api/files/:id/thumbnail`, `GET /api/tags`, `GET /api/collections`, `GET /api/collections/:id`, `GET /api/access-parameters`     |
+| `files:organize`                | Use `POST` on `/api/tags` or `/api/collections` to create, and `PATCH` or `DELETE` on their `/:id` routes to edit or delete. Change associations with `POST /api/files/batch-tags` or `POST /api/files/batch-collections`. |
+| `files:delete`                  | `DELETE /api/files/:id`, `POST /api/files/batch-delete` (whole images only, omit `sourceId`)                                                                                                                               |
+| `files:upload` + `files:delete` | `POST /api/files/:id/replace` requires access to the replacement image’s upload profile.                                                                                                                                   |
+
+Tokens can access only images, tags and collections owned by their creator, even for Owner and Admin accounts. Accessing another user’s or a guest’s image returns `404`. Other protected endpoints require a login session, including token management, moderation and replica management.
+
+Missing scopes return `403 FORBIDDEN`. For uploads and profile queries, invalid credentials return `401` and a token without `files:upload` returns `403`. Neither falls back to guest access. Both the account and token must allow the upload profile. If a request includes an `Origin` header and the site has a configured `publicOrigin`, they must match exactly.
 
 ## Upload an Image {#upload-an-image}
 
-First create an [upload token](../guide/access.md#upload-tokens). In Bash, list the upload profiles available to your token:
+Create an [API token](../guide/access.md#api-tokens) with **Upload** enabled. Run this Bash command to list the available profiles.
 
 ```sh
 export PICLOOM_URL='https://pic.example.com'
-export PICLOOM_TOKEN='YOUR_UPLOAD_TOKEN'
+export PICLOOM_TOKEN='YOUR_API_TOKEN'
 curl --fail-with-body "$PICLOOM_URL/api/upload-profiles" \
   -H "Authorization: Bearer $PICLOOM_TOKEN"
 ```
@@ -44,7 +56,7 @@ curl --fail-with-body "$PICLOOM_URL/api/files" \
 | `organization` | No       | JSON string for initial organization, e.g. `{"tagIds":["TAG_ID"],"collectionIds":["COLLECTION_ID"]}` |
 | `params`       | No       | JSON string of request parameters (≤ 8192 characters); keys must be exposed in Upload Pipeline steps |
 
-Each multipart text field must not exceed 64 KiB. `organization` applies only to registered users and upload tokens (restricted to existing tags/collections owned by the caller; guest uploads do not support organization). Upload and Post-Save Pipelines may further adjust organization for registered users' images. If a target tag or collection is deleted during chunked transfer or import, that association is skipped on publish; submitting invalid or unauthorized IDs initially fails immediately.
+Each multipart text field must not exceed 64 KiB. `organization` can attach existing tags and collections owned by the caller with just `files:upload`. Guest uploads cannot use this field. Upload and Post-Save Pipelines may further adjust organization for registered users' images. If a target tag or collection is deleted during chunked transfer or import, that association is skipped on publish; submitting invalid or unauthorized IDs initially fails immediately.
 
 A successful upload returns HTTP `201`:
 
@@ -62,7 +74,7 @@ At return time, at least one replica has been written and the public path is pub
 Request parameters are declared by processor plugins via `paramsSchema` and exposed selectively by administrators on Upload Pipeline or Access Pipeline steps. Undeclared or unexposed parameters are ignored; omitted parameters remain absent without the server injecting schema `default` values.
 
 - **Upload `params`**: Pass native JSON scalars (e.g. `{"w":1600,"enabled":false}`); do not send numbers or booleans as strings.
-- **Access query parameters**: Append to the image URL query string (e.g. `?w=1600&enabled=false`). Values are parsed according to the declared schema type; booleans accept only `true` or `false`, and scalar parameters cannot be repeated. Call `GET /api/access-parameters` (requires a login session) to inspect parameters currently exposed by the global Access Pipeline.
+- **Access query parameters**: Append to the image URL query string (e.g. `?w=1600&enabled=false`). Values are parsed according to the declared schema type; booleans accept only `true` or `false`, and scalar parameters cannot be repeated. Call `GET /api/access-parameters` (login session or `files:read`) to inspect parameters currently exposed by the global Access Pipeline.
 
 ## Upload from URL
 
@@ -95,7 +107,7 @@ Once all chunks are uploaded and merged, the file enters the standard pipeline a
 | Complete upload | `POST /api/uploads/:id/complete`    | Returns `200` `{ id, url }` (final file ID and public URL)                                                                                               |
 | Cancel session  | `DELETE /api/uploads/:id`           | Returns `200` `{ "ok": true }`                                                                                                                           |
 
-The four endpoints after session creation require only the `X-Upload-Key` header. The sequential chunk example below uses Bash, `jq`, and GNU `split`:
+The four endpoints after session creation require only the `X-Upload-Key` header. At completion, the server checks that the original token is still valid and permits `files:upload` with the chosen profile. The sequential chunk example below uses Bash, `jq`, and GNU `split`:
 
 ```sh
 set -euo pipefail
@@ -164,26 +176,28 @@ PICLOOM_CSRF=$(jq -r '.csrfToken' "$PICLOOM_AUTH_DIR/session.json")
 
 Except for `POST /api/auth/login`, all endpoints below require a login session, and write requests must include `X-CSRF-Token`:
 
-| Request                        | Access        | Input and response                                                                                                                                                                                                        |
-| ------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/auth/login`         | Public        | JSON `{ username, password }`; sets `session` cookie and returns `{ user }`                                                                                                                                               |
-| `GET /api/auth/session`        | Login session | Returns `{ user: { id, username, role }, csrfToken }`                                                                                                                                                                     |
-| `POST /api/auth/logout`        | Login session | Revokes current session, clears cookie, returns `{ "ok": true }`                                                                                                                                                          |
-| `POST /api/auth/password`      | Login session | JSON `{ oldPassword, password }` (new password ≥ 6 chars); updates password and invalidates all sessions while keeping upload tokens                                                                                      |
-| `GET /api/tokens`              | Login session | Lists the current user's tokens (`id`, `name`, `hint`, `expiresAt`, `revokedAt`, `profileIds`)                                                                                                                            |
-| `POST /api/tokens`             | Login session | JSON `{ name, expiresAt?, profileIds? }` (`expiresAt` defaults to 90 days ahead in ms, `null` for never; `profileIds` restricts to an array or `null` for no extra restriction); `201` returns `{ id, token, expiresAt }` |
-| `DELETE /api/tokens/:id`       | Login session | Revokes the specified token owned by the current user; returns `{ "ok": true }`                                                                                                                                           |
-| `GET /api/users`               | Admin         | Query `limit` (default 30, 1–100), `offset` (default 0), `q` (≤ 64 chars), `status` (`active` \| `disabled`); returns `{ items, total }`                                                                                  |
-| `POST /api/users`              | Admin         | JSON `{ username, password, role, status?, profileIds?, maxUploadBytes?, dailyUploadLimit? }` (`role`: `admin` \| `member`); `201` returns `{ id }`                                                                       |
-| `PUT /api/users/:id`           | Admin         | JSON `{ role, status?, profileIds?, maxUploadBytes?, dailyUploadLimit? }`, returns `{ id }`; setting `disabled` revokes all sessions and tokens                                                                           |
-| `POST /api/users/:id/password` | Admin         | JSON `{ password }` (≥ 6 chars); resets target user's password (invalidates login sessions, preserves upload tokens), returns `{ "ok": true }`                                                                            |
-| `DELETE /api/users/:id`        | Admin         | Deletes the user account, credentials, tags, and collections while keeping images and public links; returns `{ "ok": true }`                                                                                              |
+| Request                        | Access        | Input and response                                                                                                                                                                            |
+| ------------------------------ | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/auth/login`         | Public        | JSON `{ username, password }`; sets `session` cookie and returns `{ user }`                                                                                                                   |
+| `GET /api/auth/session`        | Login session | Returns `{ user: { id, username, role }, csrfToken }`                                                                                                                                         |
+| `POST /api/auth/logout`        | Login session | Revokes current session, clears cookie, returns `{ "ok": true }`                                                                                                                              |
+| `POST /api/auth/password`      | Login session | JSON `{ oldPassword, password }` (new password ≥ 6 chars); updates password and invalidates all sessions while keeping API tokens                                                             |
+| `GET /api/tokens`              | Login session | Lists the current user's tokens (`id`, `name`, `hint`, `expiresAt`, `revokedAt`, `scopes`, `profileIds`)                                                                                      |
+| `POST /api/tokens`             | Login session | JSON `{ name, expiresAt?, scopes?, profileIds? }`. `expiresAt` is a timestamp in ms, defaulting to 90 days from now. Use `null` for no expiry. Returns `201` with `{ id, token, expiresAt }`. |
+| `DELETE /api/tokens/:id`       | Login session | Revokes the specified token owned by the current user; returns `{ "ok": true }`                                                                                                               |
+| `GET /api/users`               | Admin         | Query `limit` (default 30, 1–100), `offset` (default 0), `q` (≤ 64 chars), `status` (`active` \| `disabled`); returns `{ items, total }`                                                      |
+| `POST /api/users`              | Admin         | JSON `{ username, password, role, status?, profileIds?, maxUploadBytes?, dailyUploadLimit? }` (`role`: `admin` \| `member`); `201` returns `{ id }`                                           |
+| `PUT /api/users/:id`           | Admin         | JSON `{ role, status?, profileIds?, maxUploadBytes?, dailyUploadLimit? }`, returns `{ id }`; setting `disabled` revokes all sessions and tokens                                               |
+| `POST /api/users/:id/password` | Admin         | JSON `{ password }` (≥ 6 chars); resets target user's password (invalidates login sessions, preserves API tokens), returns `{ "ok": true }`                                                   |
+| `DELETE /api/users/:id`        | Admin         | Deletes the user account, credentials, tags, and collections while keeping images and public links; returns `{ "ok": true }`                                                                  |
+
+When creating a token, supply a nonempty `scopes` array of distinct scope names from the four above. Omitting it defaults to `["files:upload"]`. Existing tokens retain upload access only. To restrict uploads, set `profileIds` to a nonempty array of distinct profile IDs. Without `files:upload`, omit `profileIds` or set it to `null`. Invalid combinations return `400 INVALID_INPUT`.
 
 The Owner can manage both `admin` and `member` accounts; Admins can manage only `member` accounts. The Owner account cannot be modified, password-reset, or deleted via `/api/users*`.
 
 ## Images, Organization & Storage Management
 
-Members can manage only their own images and organization; Admins can manage all site images and settings.
+With a login session, members manage their own images and organization, while admins can manage all images and settings. Token responses omit `ownerName`, `guestIp` and `processingResults`.
 
 ### Listing & Deleting Files
 
@@ -200,8 +214,8 @@ The response body is an array of `FileView` objects, with the total count in the
 | `status`                        | `preparing`, `ready`, `blocked`, `failed`, `deleting`, `delete_failed`, `deleted`, or `attention` (blocked, whole-image delete failed, or unresolved terminal background failures) |
 | `mimeType` / `q`                | Filter by MIME type or search by file ID / logical path                                                                                                                            |
 | `createdFrom` / `createdBefore` | Upload timestamp range in milliseconds (`[createdFrom, createdBefore)`)                                                                                                            |
-| `owner`                         | Admin filter by user ID, `me`, or `guest`                                                                                                                                          |
-| `source`                        | Admin filter by storage source ID for images with unterminated replicas                                                                                                            |
+| `owner`                         | Admin sessions accept a user ID, `me` or `guest`. Tokens default to the current user and accept only `me` or that user’s ID. Other values return `403`.                            |
+| `source`                        | Admin session required to filter by storage source ID for images with unterminated replicas                                                                                        |
 | `tag` / `tagMode`               | Tag ID (repeatable), matching `all` (default) or `any`                                                                                                                             |
 | `collection`                    | Collection ID                                                                                                                                                                      |
 | `untagged` / `uncollected`      | `true` or `false`; filters images without tags or not in any collection                                                                                                            |
@@ -284,11 +298,11 @@ Unless noted otherwise, the endpoints below require an admin session (write requ
 | Request                                                                                           | Purpose                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET /api/client-settings`                                                                        | Public; returns site locales, branding, and upload/chunk/pixel limits for the frontend                                                                                                                                                                                               |
-| `GET /api/access-parameters`                                                                      | Login session; returns parameter definitions exposed by the global Access Pipeline                                                                                                                                                                                                   |
-| `GET /api/files/:id/thumbnail`                                                                    | Login session (supports `HEAD` and `If-None-Match`); returns admin thumbnail                                                                                                                                                                                                         |
+| `GET /api/access-parameters`                                                                      | Login session or `files:read`; returns parameter definitions exposed by the global Access Pipeline                                                                                                                                                                                   |
+| `GET /api/files/:id/thumbnail`                                                                    | Login session or `files:read` (supports `HEAD` and `If-None-Match`); returns image thumbnail                                                                                                                                                                                         |
 | `GET /api/files/:id/preview`                                                                      | Admin; streams original image content (supports `HEAD`), including `blocked` images                                                                                                                                                                                                  |
 | `GET /api/files/owners`                                                                           | Lists image owner filter options (including deleted users who still have images); supports `q` (≤ 64 chars) and `limit` (default 30, 1–100)                                                                                                                                          |
-| `GET /api/files/:id`, `GET /api/files/by-path?path=...`                                           | Login session; reads file details                                                                                                                                                                                                                                                    |
+| `GET /api/files/:id`, `GET /api/files/by-path?path=...`                                           | Login session or `files:read`; reads file details                                                                                                                                                                                                                                    |
 | `GET /api/files/:id/operations`                                                                   | Returns a file's replica list and background task details                                                                                                                                                                                                                            |
 | `DELETE /api/files/:id/replicas/:replicaId`                                                       | Deletes a single replica; optional query `?includeLast=false` (default `true`)                                                                                                                                                                                                       |
 | `POST /api/files/:id/replicas/:replicaId/terminate`                                               | JSON `{ "confirm": true }`; manually marks a `delete_failed` replica with no running tasks as `deleted`                                                                                                                                                                              |

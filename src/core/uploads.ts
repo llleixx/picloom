@@ -266,12 +266,13 @@ export class Uploads {
     try {
       return await this.exclusive(id, async () => {
         const session = await this.owned(id, key);
-        if (session.status === "completed") return this.result(session);
         const identity = {
           ownerId: session.owner_id,
           sourceTokenId: session.source_token_id,
         };
-        await this.auth.authorizeUpload(identity, session.profile_id);
+        if (session.status !== "completed" || session.source_token_id !== null)
+          await this.auth.authorizeUpload(identity, session.profile_id);
+        if (session.status === "completed") return this.result(session);
         if (session.status !== "pending")
           throw new AppError(
             "UPLOAD_CLOSED",

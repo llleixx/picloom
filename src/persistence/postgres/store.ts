@@ -1,6 +1,6 @@
 import initialSchemaPath from "./001_initial.sql" with { type: "file" };
-import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import scopesPath from "./002_api_token_scopes.sql" with { type: "file" };
+import { pendingMigrations } from "../migrations";
 import { SQL, type ReservedSQL } from "bun";
 import {
   Kysely,
@@ -192,22 +192,19 @@ export async function openPostgres(
       await conn.unsafe(
         "CREATE TABLE IF NOT EXISTS schema_info(id BIGINT PRIMARY KEY CHECK(id=1),checksum TEXT NOT NULL)",
       );
-      const sql = readFileSync(initialSchemaPath, "utf8");
-      const checksum = createHash("sha256").update(sql).digest("hex");
+      await conn.unsafe("LOCK TABLE schema_info IN EXCLUSIVE MODE");
       const rows = (await conn.unsafe(
         "SELECT checksum FROM schema_info WHERE id=1",
       )) as Array<{ checksum: string }>;
-      if (rows[0] && rows[0].checksum !== checksum)
-        throw new AppError(
-          "SCHEMA_MISMATCH",
-          "Database schema does not match",
-          500,
+      for (const step of pendingMigrations(
+        [initialSchemaPath, scopesPath],
+        rows[0]?.checksum,
+      )) {
+        await conn.unsafe(step.sql);
+        await conn.unsafe(
+          "INSERT INTO schema_info(id,checksum) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET checksum=excluded.checksum",
+          [step.checksum],
         );
-      if (!rows.length) {
-        await conn.unsafe(sql);
-        await conn.unsafe("INSERT INTO schema_info(id,checksum) VALUES(1,$1)", [
-          checksum,
-        ]);
       }
       await conn.unsafe("COMMIT");
     } catch (error) {

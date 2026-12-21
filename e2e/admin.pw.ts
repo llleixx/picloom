@@ -179,9 +179,7 @@ test.describe("upload queue", () => {
     );
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page
-      .getByRole("link", { name: "Upload Tokens", exact: true })
-      .click();
+    await page.getByRole("link", { name: "API Tokens", exact: true }).click();
     await expect
       .poll(
         async () =>

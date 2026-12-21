@@ -42,6 +42,7 @@ const jsonKeys = [
   "params_json",
   "organization_json",
   "allowed_profile_ids",
+  "scopes",
   "config_json",
   "enabled_params",
   "init_error_json",
@@ -74,6 +75,7 @@ export interface Schema {
       Credential,
       | "name"
       | "token_hint"
+      | "scopes"
       | "allowed_profile_ids"
       | "auth_version"
       | "expires_at"
@@ -582,8 +584,14 @@ export class SqlRepositories implements Repositories {
     );
   }
   async insertCredential(kind: "session" | "token", v: Credential) {
-    const { auth_version, name, token_hint, allowed_profile_ids, ...common } =
-      v;
+    const {
+      auth_version,
+      name,
+      token_hint,
+      allowed_profile_ids,
+      scopes,
+      ...common
+    } = v;
     if (kind === "session") {
       if (auth_version === undefined || common.expires_at === null)
         throw new Conflict("Invalid session");
@@ -603,6 +611,7 @@ export class SqlRepositories implements Repositories {
             ...common,
             name,
             token_hint,
+            scopes,
             allowed_profile_ids: allowed_profile_ids ?? null,
           }),
         )

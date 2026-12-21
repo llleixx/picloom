@@ -1,8 +1,6 @@
-import initialSchemaPath from "./001_initial.sql" with { type: "file" };
+import { migrateSQLite, pendingSQLite } from "./migrations";
 import { writePointer } from "../../../shared/config";
 import { Database } from "bun:sqlite";
-import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { logicalKey } from "@picloom/plugin-sdk";
 import { Secrets } from "../../infra/secrets";
 import { AppError } from "../../core/errors";
@@ -16,14 +14,12 @@ export function prepareRestoredDatabase(
 ) {
   const db = new Database(path, { readwrite: true, create: false });
   try {
-    const checksum = createHash("sha256")
-      .update(readFileSync(initialSchemaPath))
-      .digest("hex");
     const schema = db
       .query("SELECT checksum FROM schema_info WHERE id=1")
       .get() as { checksum: string } | null;
+    const steps = schema && pendingSQLite(schema.checksum);
     if (
-      schema?.checksum !== checksum ||
+      !steps ||
       JSON.stringify(db.query("PRAGMA integrity_check").values()) !==
         '[["ok"]]' ||
       db.query("PRAGMA foreign_key_check").all().length ||
@@ -43,6 +39,7 @@ export function prepareRestoredDatabase(
       target = new Secrets(newKey);
     db.exec("BEGIN IMMEDIATE");
     try {
+      migrateSQLite(db, steps);
       const instances = db
         .query(
           "SELECT id, config_json, secrets_encrypted FROM plugin_instances",
@@ -79,12 +76,19 @@ export function prepareRestoredDatabase(
         if (file.temp_path.includes("/"))
           throw new AppError("BACKUP_INVALID", "Invalid temporary file path");
       }
-      // Restored passwords and upload tokens remain valid; browser sessions must sign in again.
+      // Restored passwords and API tokens remain valid; browser sessions must sign in again.
       db.exec("DELETE FROM sessions; COMMIT; PRAGMA wal_checkpoint(TRUNCATE)");
     } catch (e) {
       db.exec("ROLLBACK");
       throw e;
     }
+  } catch (e) {
+    if (e instanceof AppError && e.code === "SCHEMA_MISMATCH")
+      throw new AppError(
+        "BACKUP_INVALID",
+        "Backup database is incompatible or invalid",
+      );
+    throw e;
   } finally {
     db.close();
   }
