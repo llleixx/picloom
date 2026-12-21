@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | `ENCRYPTION_KEY` | 必填，64 位十六进制 | 加密插件凭据与会话 CSRF 摘要；已保存数据的部署不可直接更换此值 |
 | `DATA_DIR` | 源码 `./data`；Docker `/var/lib/picloom/app` | 应用数据根目录，保存 SQLite 数据库、设置、插件、主题与临时缓存，也是插件本地目录相对路径的解析基准 |
-| `DATABASE_URL` | 空 | 空值使用 `DATA_DIR/database.sqlite`；非空时使用 `postgres://` 或 `postgresql://` 连接指定数据库 |
+| `DATABASE_URL` | 空 | 空值使用 `DATA_DIR/database.sqlite`；非空时使用 `postgres://` 或 `postgresql://` 连接指定数据库（支持 `sslmode`，经事务连接池如 PgBouncer 连接时可附加 `prepare=false`） |
 | `HOST` / `PORT` | `127.0.0.1` / `7425`（端口 1–65535） | 进程监听地址与端口；Docker 镜像内固定 `HOST=0.0.0.0`、`PORT=7425`，宿主机映射由 `PUBLISH_ADDRESS` 与 `HTTP_PORT` 控制 |
 | `INITIAL_OWNER_USERNAME` | `admin` | 仅数据库尚无用户时生效；去首尾空白并转小写，1–64 位 `a-z0-9_.-`，非法值会阻止首次启动 |
 | `INITIAL_OWNER_PASSWORD` | 空；指定时至少 6 字符 | 仅首次创建 Owner 时生效；留空时随机生成并打印一次 |

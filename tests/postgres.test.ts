@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import { SQL } from "bun";
 import { test, expect } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -16,34 +16,76 @@ if (process.env.REQUIRE_POSTGRES_TEST === "1" && !connectionString)
 if (connectionString) {
   test("PostgreSQL immediate close and schema mismatch release their pools", async () => {
     const scope = await isolated();
-    const monitor = new Pool({ connectionString });
+    const parsed = new URL(connectionString);
+    const dbName = decodeURIComponent(parsed.pathname.replace(/^\//, ""));
+    const monitor = new SQL(connectionString, {
+      adapter: "postgres",
+      ...(dbName ? { database: dbName } : {}),
+      max: 1,
+    });
     const url = new URL(scope.url);
     const name = "lifecycle-" + crypto.randomUUID();
     url.searchParams.set("application_name", name);
     try {
       const db = await openPostgres(url.toString());
       await db.close();
-      const result = await monitor.query(
+      const result = (await monitor.unsafe(
         "SELECT count(*)::int AS n FROM pg_stat_activity WHERE application_name=$1",
         [name],
-      );
-      expect(result.rows[0].n).toBe(0);
-      const setup = new Pool({ connectionString: scope.url });
+      )) as Array<{ n: number }>;
+      expect(result[0]!.n).toBe(0);
+      const setup = new SQL(scope.url, {
+        adapter: "postgres",
+        ...(dbName ? { database: dbName } : {}),
+        max: 1,
+      });
       try {
-        await setup.query("UPDATE schema_info SET checksum='invalid'");
+        await setup.unsafe("UPDATE schema_info SET checksum='invalid'");
       } finally {
-        await setup.end();
+        await setup.close();
       }
       await expect(openPostgres(url.toString())).rejects.toThrow(
         "Database schema does not match",
       );
-      const afterFailure = await monitor.query(
+      const afterFailure = (await monitor.unsafe(
         "SELECT count(*)::int AS n FROM pg_stat_activity WHERE application_name=$1",
         [name],
-      );
-      expect(afterFailure.rows[0].n).toBe(0);
+      )) as Array<{ n: number }>;
+      expect(afterFailure[0]!.n).toBe(0);
     } finally {
-      await monitor.end();
+      await monitor.close();
+      await scope.close();
+    }
+  });
+
+  test("PostgreSQL honors prepare=false URL parameter and isolates database name from PGDATABASE", async () => {
+    const scope = await isolated();
+    const url = new URL(scope.url);
+    url.searchParams.set("prepare", "false");
+    const prevPgDb = process.env.PGDATABASE;
+    process.env.PGDATABASE = "nonexistent_override_db";
+    let db: Awaited<ReturnType<typeof openPostgres>> | undefined;
+    try {
+      db = await openPostgres(url.toString());
+      const user = {
+        ...entity(),
+        username: "unprepared",
+        password_hash: "hash",
+        role: "member" as const,
+        status: "active" as const,
+        max_upload_bytes: null,
+        daily_upload_limit: null,
+        auth_version: 1,
+      };
+      await db.transaction((r) => r.insertUser(user));
+      expect((await db.read((r) => r.user(user.id)))?.username).toBe(
+        "unprepared",
+      );
+      expect(await db.read((r) => r.userCount())).toBe(1);
+    } finally {
+      if (prevPgDb === undefined) delete process.env.PGDATABASE;
+      else process.env.PGDATABASE = prevPgDb;
+      await db?.close();
       await scope.close();
     }
   });

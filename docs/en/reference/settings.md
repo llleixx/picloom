@@ -17,7 +17,7 @@ Runtime settings are persisted on first startup, so modify existing deployments 
 | --- | --- | --- |
 | `ENCRYPTION_KEY` | Required, 64 hex characters | Encrypts plugin credentials and session CSRF digests; never change this directly on a deployment with existing data |
 | `DATA_DIR` | Source `./data`; Docker `/var/lib/picloom/app` | Root directory for application data (SQLite database, settings, plugins, themes, temp cache) and the base path for resolving relative local directories in plugins |
-| `DATABASE_URL` | Empty | Uses `DATA_DIR/database.sqlite` when empty; connects to PostgreSQL via `postgres://` or `postgresql://` when set |
+| `DATABASE_URL` | Empty | Uses `DATA_DIR/database.sqlite` when empty; connects to PostgreSQL via `postgres://` or `postgresql://` when set (supports `sslmode`; append `prepare=false` behind transaction poolers such as PgBouncer) |
 | `HOST` / `PORT` | `127.0.0.1` / `7425` (port 1–65535) | Process listen address and port; inside the Docker image these are fixed to `HOST=0.0.0.0` and `PORT=7425`, while host mapping is controlled by `PUBLISH_ADDRESS` and `HTTP_PORT` |
 | `INITIAL_OWNER_USERNAME` | `admin` | Applied only when the database has no users; trimmed and lowercased, 1–64 chars matching `a-z0-9_.-`; invalid values block initial startup |
 | `INITIAL_OWNER_PASSWORD` | Empty; at least 6 chars when set | Applied only when creating the initial Owner; if empty, a random password is generated and printed once |

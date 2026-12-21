@@ -1536,19 +1536,35 @@ export class SqlRepositories implements Repositories {
     );
   }
   async insertFile(v: FileRecord) {
-    if (!(await this.insertFileIfPathFree(v)))
-      throw new Conflict("Public path already exists");
-  }
-  async insertFileIfPathFree(v: FileRecord) {
     const result = await this.db
       .insertInto("files")
       .values({
         ...encode(v),
         public_path: publicPathKey(publicPath(v.public_prefix, v.logical_key)),
       })
-      .onConflict((oc) => oc.column("public_path").doNothing())
+      .onConflict((oc) => oc.doNothing())
       .executeTakeFirstOrThrow();
-    return result.numInsertedOrUpdatedRows === 1n;
+    if (result.numInsertedOrUpdatedRows !== 1n)
+      throw new Conflict("Public path already exists");
+  }
+  async insertFileIfPathFree(v: FileRecord) {
+    const path = publicPathKey(publicPath(v.public_prefix, v.logical_key));
+    const result = await this.db
+      .insertInto("files")
+      .values({ ...encode(v), public_path: path })
+      .onConflict((oc) => oc.doNothing())
+      .executeTakeFirstOrThrow();
+    if (result.numInsertedOrUpdatedRows === 1n) return true;
+    if (
+      this.dialect === "postgres" &&
+      !(await this.fileByPath(path)) &&
+      !(await this.file(v.id))
+    ) {
+      throw Object.assign(new Error("Serialization failure"), {
+        code: "40001",
+      });
+    }
+    return false;
   }
   async deleteFile(id: string) {
     const items = await this.db
