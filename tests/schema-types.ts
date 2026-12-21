@@ -54,8 +54,10 @@ function _schemaDeclarations() {
     // @ts-expect-error Request parameters have no cross-parameter conditions.
     if: { required: ["width"] },
   };
-  // @ts-expect-error Defaults belong to static fields, including in nested branches.
-  const _branch: SchemaConstraint = { properties: { width: { default: 1280 } } };
+  const _branch: SchemaConstraint = {
+    // @ts-expect-error Defaults belong to static fields, including in nested branches.
+    properties: { width: { default: 1280 } },
+  };
   // @ts-expect-error A field with defaults cannot be reused as a constraint branch.
   const _reused: SchemaConstraint = config.properties.width;
   const storedText = { type: "string" as const, "x-sensitive": true };

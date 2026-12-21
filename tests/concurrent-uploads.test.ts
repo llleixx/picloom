@@ -165,7 +165,8 @@ test("one failed target does not prevent publication and retries with the same o
   const spy = spyOn(leases[0]!.runtime, "write").mockImplementation(
     async (input, ctx) => {
       ids.push(input.operationId);
-      if (ids.length === 1) throw new PluginError("NETWORK", "offline", { retryable: true });
+      if (ids.length === 1)
+        throw new PluginError("NETWORK", "offline", { retryable: true });
       return original(input, ctx);
     },
   );

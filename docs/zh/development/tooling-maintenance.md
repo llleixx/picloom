@@ -6,15 +6,15 @@
 
 公共 SDK、校验规则与构建脚手架集中维护在 `picloom-tooling` 仓库（Bun 1.5.0+）：
 
-| 目录 | npm 包 | 职责 |
-| --- | --- | --- |
-| `package-rules` | `@picloom/package-rules` | 插件与主题共用的包身份/版本、资源路径、多语言文案、配置 Schema 与单次校验规则 |
-| `plugin-sdk` | `@picloom/plugin-sdk` | 插件声明（`definePlugin`）、运行契约、`PluginError`、文件/HTTP/扫描辅助与单测工具 |
-| `theme-sdk` | `@picloom/theme-sdk` | 主题声明（`defineTheme`）、纯浏览器运行契约、剪贴板/字节辅助与 Vue 组合式封装 |
-| `tools/plugin-tools` | `@picloom/plugin-tools` | 插件清单提取、离线结构检查与 ZIP 打包 CLI |
-| `tools/theme-tools` | `@picloom/theme-tools` | 主题本地模拟预览、离线校验、Vite 构建与 ZIP 打包 CLI |
-| `tools/create-plugin` | `@picloom/create-plugin` | `bun create @picloom/plugin` 脚手架与 `template/` 源码模板 |
-| `tools/create-theme` | `@picloom/create-theme` | `bun create @picloom/theme` 脚手架与 `template/` 源码模板 |
+| 目录                  | npm 包                   | 职责                                                                              |
+| --------------------- | ------------------------ | --------------------------------------------------------------------------------- |
+| `package-rules`       | `@picloom/package-rules` | 插件与主题共用的包身份/版本、资源路径、多语言文案、配置 Schema 与单次校验规则     |
+| `plugin-sdk`          | `@picloom/plugin-sdk`    | 插件声明（`definePlugin`）、运行契约、`PluginError`、文件/HTTP/扫描辅助与单测工具 |
+| `theme-sdk`           | `@picloom/theme-sdk`     | 主题声明（`defineTheme`）、纯浏览器运行契约、剪贴板/字节辅助与 Vue 组合式封装     |
+| `tools/plugin-tools`  | `@picloom/plugin-tools`  | 插件清单提取、离线结构检查与 ZIP 打包 CLI                                         |
+| `tools/theme-tools`   | `@picloom/theme-tools`   | 主题本地模拟预览、离线校验、Vite 构建与 ZIP 打包 CLI                              |
+| `tools/create-plugin` | `@picloom/create-plugin` | `bun create @picloom/plugin` 脚手架与 `template/` 源码模板                        |
+| `tools/create-theme`  | `@picloom/create-theme`  | `bun create @picloom/theme` 脚手架与 `template/` 源码模板                         |
 
 `@picloom/theme-sdk` 为纯浏览器契约，不引入插件 SDK 或服务端运行时。`tools/create-theme/template/` 在构建时通过 `prepare.ts` 生成附带仓库根 `LICENSE` 的 `dist/template/`；调整主题模板时直接修改 `template/`，不手工编辑 `dist/template/`。
 

@@ -187,9 +187,7 @@ test("ZIP extraction rejects traversal, symlinks, duplicates, corrupt data and e
   expect(() =>
     extractPackageArchive(zip({ link: "target" }, { mode: 0xa1ff })),
   ).toThrow();
-  expect(() =>
-    extractPackageArchive(zip({ A: "one", a: "two" })),
-  ).toThrow();
+  expect(() => extractPackageArchive(zip({ A: "one", a: "two" }))).toThrow();
   const corrupt = zip({ "index.js": "abc" });
   corrupt[38] = corrupt[38]! ^ 1;
   expect(() => extractPackageArchive(corrupt)).toThrow();

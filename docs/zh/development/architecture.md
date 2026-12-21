@@ -25,13 +25,13 @@ flowchart TD
   ready --> serve[HTTP 服务与维护循环]
 ```
 
-| 入口 | 职责 |
-| --- | --- |
-| `src/release.ts` | 将镜像启动、`healthcheck` 和离线命令分派到对应入口 |
-| `src/main.ts` | 启动 Bun HTTP 服务，解析可信代理地址，监听停机信号 |
-| `src/runtime.ts` | 驱动应用组装与首次初始化，协调在线请求、定时维护、备份恢复与优雅停机 |
-| `src/bootstrap.ts` | 打开持久化层、组装核心服务、加载插件与主题、恢复未完成文件与分片会话 |
-| `src/cli.ts` | 执行 `init-db`、`init-dev`、`reset-owner-password` 等离线命令，不启动 HTTP 服务 |
+| 入口               | 职责                                                                            |
+| ------------------ | ------------------------------------------------------------------------------- |
+| `src/release.ts`   | 将镜像启动、`healthcheck` 和离线命令分派到对应入口                              |
+| `src/main.ts`      | 启动 Bun HTTP 服务，解析可信代理地址，监听停机信号                              |
+| `src/runtime.ts`   | 驱动应用组装与首次初始化，协调在线请求、定时维护、备份恢复与优雅停机            |
+| `src/bootstrap.ts` | 打开持久化层、组装核心服务、加载插件与主题、恢复未完成文件与分片会话            |
+| `src/cli.ts`       | 执行 `init-db`、`init-dev`、`reset-owner-password` 等离线命令，不启动 HTTP 服务 |
 
 数据目录锁防止多个进程同时读写同一 `DATA_DIR`；执行 CLI 命令前需先停止占用同一数据目录的服务进程。
 
@@ -39,10 +39,10 @@ flowchart TD
 
 `runtime.ts` 在维护与停机时先阻断新工作，再等待在途操作排空：
 
-| 场景 | 协调顺序 |
-| --- | --- |
-| 备份或恢复 | 进入维护状态 → 等待在途请求与维护循环 → 暂停任务领取并等待运行中任务 → 关闭应用 → 执行备份或恢复 → 重新打开应用 |
-| 停机 | 停止 HTTP 服务与维护循环 → 等待已有维护操作和在途请求 → 暂停任务领取 → 关闭业务服务、取消并等待剩余任务 → 释放插件、数据库和目录锁 |
+| 场景       | 协调顺序                                                                                                                           |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 备份或恢复 | 进入维护状态 → 等待在途请求与维护循环 → 暂停任务领取并等待运行中任务 → 关闭应用 → 执行备份或恢复 → 重新打开应用                    |
+| 停机       | 停止 HTTP 服务与维护循环 → 等待已有维护操作和在途请求 → 暂停任务领取 → 关闭业务服务、取消并等待剩余任务 → 释放插件、数据库和目录锁 |
 
 若备份重开应用期间收到停机信号，重新打开后会立即暂停任务领取并衔接关闭流程。文件恢复规则见[取消与重启](./states.md#取消与重启)，备份说明见[数据、备份与升级](../operations/data.md)。
 
@@ -80,32 +80,32 @@ flowchart TD
 
 ## 模块职责
 
-| 位置 | 职责 | 修改边界 |
-| --- | --- | --- |
-| `src/http` | HTTP 路由、鉴权、请求解析、防盗链与响应转换 | 业务状态变更委托给 `src/core` |
-| `src/core` | 上传、访问、替换、导入、源清理、归类、配置、鉴权与后台任务编排 | 通过异步持久化接口读写数据，外部 IO 置于数据库事务外 |
-| `src/persistence` | 持久化接口（`port.ts`）、Kysely 共用查询与 SQLite / PostgreSQL 适配 | 核心层不依赖具体 SQL 方言 |
-| `src/plugins` | 插件包安装发现（`packages.ts`）、配置校验/迁移与运行实例租约管理（`manager.ts`） | 插件调用期间持有实例租约，内置与外置插件走同一协议 |
-| `src/themes` | 主题包安装、清单与配置校验、启用状态及预览管理（`manager.ts`） | 主题状态与配置持久化到 `site-settings.json` |
-| `src/builtins` | 内置路径、存储与图片处理插件 | 仅使用 `@picloom/plugin-sdk` 公共能力 |
-| `themes/default` | 内置默认公开首页与登录页主题 | 遵循 `@picloom/theme-sdk` 浏览器端契约 |
-| `src/infra` | 文件安全路径、临时空间、包解压暂存、站点设置存储、加密与备份 | 外部文件与远端对象不随数据库事务回滚 |
-| `shared` | 前后端共用的 API 类型、本地化、归类、运行设置与默认主题清单 | 纯浏览器兼容代码，不引入数据库或服务端模块 |
-| `web` | Vue 3 管理后台与公开页面主题挂载容器 | 通过 HTTP API 读写状态 |
+| 位置              | 职责                                                                             | 修改边界                                             |
+| ----------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `src/http`        | HTTP 路由、鉴权、请求解析、防盗链与响应转换                                      | 业务状态变更委托给 `src/core`                        |
+| `src/core`        | 上传、访问、替换、导入、源清理、归类、配置、鉴权与后台任务编排                   | 通过异步持久化接口读写数据，外部 IO 置于数据库事务外 |
+| `src/persistence` | 持久化接口（`port.ts`）、Kysely 共用查询与 SQLite / PostgreSQL 适配              | 核心层不依赖具体 SQL 方言                            |
+| `src/plugins`     | 插件包安装发现（`packages.ts`）、配置校验/迁移与运行实例租约管理（`manager.ts`） | 插件调用期间持有实例租约，内置与外置插件走同一协议   |
+| `src/themes`      | 主题包安装、清单与配置校验、启用状态及预览管理（`manager.ts`）                   | 主题状态与配置持久化到 `site-settings.json`          |
+| `src/builtins`    | 内置路径、存储与图片处理插件                                                     | 仅使用 `@picloom/plugin-sdk` 公共能力                |
+| `themes/default`  | 内置默认公开首页与登录页主题                                                     | 遵循 `@picloom/theme-sdk` 浏览器端契约               |
+| `src/infra`       | 文件安全路径、临时空间、包解压暂存、站点设置存储、加密与备份                     | 外部文件与远端对象不随数据库事务回滚                 |
+| `shared`          | 前后端共用的 API 类型、本地化、归类、运行设置与默认主题清单                      | 纯浏览器兼容代码，不引入数据库或服务端模块           |
+| `web`             | Vue 3 管理后台与公开页面主题挂载容器                                             | 通过 HTTP API 读写状态                               |
 
 ## 按任务查找代码
 
-| 任务 | 入口文件（服务端省略 `src/` 前缀） |
-| --- | --- |
-| 上传限制、分片会话与取消 | `core/uploads.ts`、`core/files.ts` |
-| 图片替换、存量扫描导入与存储源批量清理 | `core/file-replacement.ts`、`core/import.ts`、`core/source-cleanups.ts` |
-| 图片访问、派生变换与缓存 | `core/files.ts`、`core/derived-images.ts`、`core/cache.ts`、`core/image-response.ts` |
-| 后台任务调度、重试与副本清理 | `core/tasks.ts`、`core/files.ts`、`persistence/repositories.ts` |
-| 标签与集合归类 | `core/organization.ts`、`http/organization.ts` |
-| 上传配置、存储组与处理链配置 | `core/configuration.ts`、`core/request-params.ts`、`http/configuration.ts` |
-| 插件包与主题包安装、实例及前端主题上下文 | `plugins/packages.ts`、`plugins/manager.ts`、`themes/manager.ts`、`web/src/themes/context.ts` |
-| 站点运行设置与默认值 | `shared/runtime-settings.ts`、`src/config.ts`、`core/delivery-settings.ts`、`infra/site-settings.ts` |
-| 应用内备份、恢复与停机协调 | `src/runtime.ts`、`infra/backup.ts` |
+| 任务                                     | 入口文件（服务端省略 `src/` 前缀）                                                                   |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 上传限制、分片会话与取消                 | `core/uploads.ts`、`core/files.ts`                                                                   |
+| 图片替换、存量扫描导入与存储源批量清理   | `core/file-replacement.ts`、`core/import.ts`、`core/source-cleanups.ts`                              |
+| 图片访问、派生变换与缓存                 | `core/files.ts`、`core/derived-images.ts`、`core/cache.ts`、`core/image-response.ts`                 |
+| 后台任务调度、重试与副本清理             | `core/tasks.ts`、`core/files.ts`、`persistence/repositories.ts`                                      |
+| 标签与集合归类                           | `core/organization.ts`、`http/organization.ts`                                                       |
+| 上传配置、存储组与处理链配置             | `core/configuration.ts`、`core/request-params.ts`、`http/configuration.ts`                           |
+| 插件包与主题包安装、实例及前端主题上下文 | `plugins/packages.ts`、`plugins/manager.ts`、`themes/manager.ts`、`web/src/themes/context.ts`        |
+| 站点运行设置与默认值                     | `shared/runtime-settings.ts`、`src/config.ts`、`core/delivery-settings.ts`、`infra/site-settings.ts` |
+| 应用内备份、恢复与停机协调               | `src/runtime.ts`、`infra/backup.ts`                                                                  |
 
 数据库事务与双库适配详见[数据访问与初始化](./persistence.md)；文件、副本与任务状态流转详见[文件、副本与任务状态机](./states.md)。
 

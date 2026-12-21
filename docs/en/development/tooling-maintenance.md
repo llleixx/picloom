@@ -6,15 +6,15 @@ This page is for core developers maintaining `picloom`, `picloom-tooling`, and `
 
 Shared SDKs, validation rules, and project scaffolds live in the `picloom-tooling` repository (Bun 1.5.0+):
 
-| Directory | npm Package | Responsibility |
-| --- | --- | --- |
-| `package-rules` | `@picloom/package-rules` | Shared package identity/version, asset path, localization, config schema, and validation rules for plugins and themes |
-| `plugin-sdk` | `@picloom/plugin-sdk` | Plugin declaration (`definePlugin`), runtime contracts, `PluginError`, file/HTTP/scan helpers, and unit test utilities |
-| `theme-sdk` | `@picloom/theme-sdk` | Theme declaration (`defineTheme`), browser-only runtime contracts, clipboard/byte helpers, and Vue composables |
-| `tools/plugin-tools` | `@picloom/plugin-tools` | CLI for plugin manifest extraction, offline structure checks, and ZIP packaging |
-| `tools/theme-tools` | `@picloom/theme-tools` | CLI for local mock preview, offline validation, Vite build, and ZIP packaging |
-| `tools/create-plugin` | `@picloom/create-plugin` | `bun create @picloom/plugin` scaffold and `template/` source files |
-| `tools/create-theme` | `@picloom/create-theme` | `bun create @picloom/theme` scaffold and `template/` source files |
+| Directory             | npm Package              | Responsibility                                                                                                         |
+| --------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `package-rules`       | `@picloom/package-rules` | Shared package identity/version, asset path, localization, config schema, and validation rules for plugins and themes  |
+| `plugin-sdk`          | `@picloom/plugin-sdk`    | Plugin declaration (`definePlugin`), runtime contracts, `PluginError`, file/HTTP/scan helpers, and unit test utilities |
+| `theme-sdk`           | `@picloom/theme-sdk`     | Theme declaration (`defineTheme`), browser-only runtime contracts, clipboard/byte helpers, and Vue composables         |
+| `tools/plugin-tools`  | `@picloom/plugin-tools`  | CLI for plugin manifest extraction, offline structure checks, and ZIP packaging                                        |
+| `tools/theme-tools`   | `@picloom/theme-tools`   | CLI for local mock preview, offline validation, Vite build, and ZIP packaging                                          |
+| `tools/create-plugin` | `@picloom/create-plugin` | `bun create @picloom/plugin` scaffold and `template/` source files                                                     |
+| `tools/create-theme`  | `@picloom/create-theme`  | `bun create @picloom/theme` scaffold and `template/` source files                                                      |
 
 `@picloom/theme-sdk` is a browser-only contract and must not import `@picloom/plugin-sdk` or server runtime code. During build, `tools/create-theme/template/` generates `dist/template/` with the repository root `LICENSE` via `prepare.ts`; update `template/` directly and never edit `dist/template/` by hand.
 

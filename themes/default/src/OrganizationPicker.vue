@@ -81,9 +81,7 @@ defineExpose({ selectedItems, toggle });
   <fieldset class="organization-picker" :disabled="busy">
     <legend>
       {{
-        t(
-          kind === "tags" ? "organization.tags" : "organization.collections",
-        )
+        t(kind === "tags" ? "organization.tags" : "organization.collections")
       }}
     </legend>
     <div class="organization-search">
@@ -91,9 +89,7 @@ defineExpose({ selectedItems, toggle });
         v-model="search"
         :placeholder="t('organization.search')"
         :aria-label="
-          t(
-            kind === 'tags' ? 'organization.tags' : 'organization.collections',
-          )
+          t(kind === 'tags' ? 'organization.tags' : 'organization.collections')
         "
         @keydown.enter.prevent="create"
       /><button

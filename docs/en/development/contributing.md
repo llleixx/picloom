@@ -51,14 +51,14 @@ Open `http://127.0.0.1:5173`. API and image requests proxy to `http://127.0.0.1:
 
 Locate the entry point from [Architecture & Codebase](./architecture.md) and run the checks matching your changes:
 
-| Scope | Verification Command |
-| --- | --- |
-| Types, linting, and formatting | `bun run typecheck`, `bun run lint`, `bun run fmt:check` |
-| Backend business logic | `bun run test` (runs the suite in parallel, or run a single file such as `bun test tests/task-scheduling.test.ts`) |
-| Data access or initial schema | Verify both SQLite and PostgreSQL per [Required Verification](./persistence.md#required-verification) |
-| Frontend UI and interactions | `bun run build:web`, `bun run test:web` |
-| Production image and executable | `bun run test:docker` checks SQLite and PostgreSQL deployments with Docker Compose |
-| Built-in plugin examples | `bun run build:examples && bun test tests/examples.test.ts` |
-| Documentation site | Build and preview per [Documentation Maintenance](./docs.md) |
+| Scope                           | Verification Command                                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Types, linting, and formatting  | `bun run typecheck`, `bun run lint`, `bun run fmt:check`                                                           |
+| Backend business logic          | `bun run test` (runs the suite in parallel, or run a single file such as `bun test tests/task-scheduling.test.ts`) |
+| Data access or initial schema   | Verify both SQLite and PostgreSQL per [Required Verification](./persistence.md#required-verification)              |
+| Frontend UI and interactions    | `bun run build:web`, `bun run test:web`                                                                            |
+| Production image and executable | `bun run test:docker` checks SQLite and PostgreSQL deployments with Docker Compose                                 |
+| Built-in plugin examples        | `bun run build:examples && bun test tests/examples.test.ts`                                                        |
+| Documentation site              | Build and preview per [Documentation Maintenance](./docs.md)                                                       |
 
 `fixture()` in `tests/helpers.ts` starts a full test instance inside an isolated temporary directory and can be reused directly in unit tests.

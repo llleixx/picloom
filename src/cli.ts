@@ -7,9 +7,7 @@ import { bootstrap, initializeDevelopment } from "./bootstrap";
 import { promptOwnerPassword } from "./cli-password";
 const command = process.argv[2];
 if (!["init-db", "init-dev", "reset-owner-password"].includes(command ?? ""))
-  throw new Error(
-    "Expected one of init-db, init-dev, reset-owner-password",
-  );
+  throw new Error("Expected one of init-db, init-dev, reset-owner-password");
 if (command === "reset-owner-password") {
   console.info(
     "Stop the application before recovery; existing Owner sessions will be signed out.",

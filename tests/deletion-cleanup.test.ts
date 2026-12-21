@@ -9,7 +9,8 @@ test("list and detail distinguish retrying deletion from failure, and retry only
   let fail = true;
   const f = await fixture({
     beforeDelete: async () => {
-      if (fail) throw new PluginError("ACCESS_DENIED", "Denied", { retryable: false });
+      if (fail)
+        throw new PluginError("ACCESS_DENIED", "Denied", { retryable: false });
     },
   });
   try {
@@ -157,7 +158,9 @@ test.each(["delete", "detach", "terminate"] as const)(
     const f = await fixture({
       beforeDelete: async () => {
         if (mode === "terminate")
-          throw new PluginError("ACCESS_DENIED", "Denied", { retryable: false });
+          throw new PluginError("ACCESS_DENIED", "Denied", {
+            retryable: false,
+          });
       },
     });
     try {

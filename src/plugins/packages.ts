@@ -190,9 +190,7 @@ export class PluginPackages {
           );
         }
       }
-      if (
-        (await this.list()).some((p) => this.key(p) === this.key(manifest))
-      ) {
+      if ((await this.list()).some((p) => this.key(p) === this.key(manifest))) {
         throw new Conflict("该插件版本已安装，不支持覆盖或升级");
       }
       return this.staging.stage(files, manifest);

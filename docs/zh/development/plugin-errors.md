@@ -18,21 +18,21 @@ import { PluginError } from "@picloom/plugin-sdk";
 
 throw new PluginError("NETWORK", "Upload timed out", {
   retryable: true, // 临时故障可重试；默认 false
-  cause: err,      // 可选，仅用于调试
+  cause: err, // 可选，仅用于调试
 });
 ```
 
 常用错误码（宿主会自动映射为 `PLUGIN_*` HTTP 错误码，不需要核心认识插件自定义码）：
 
-| 错误码 | 适用场景 |
-| --- | --- |
-| `INVALID_CONFIG` / `INVALID_INPUT` | 持久配置无效 / 本次入参或定位无效 |
-| `ACCESS_DENIED` | 密钥错误、认证或权限被拒 |
-| `NOT_FOUND` / `CONFLICT` | 对象不存在 / 状态冲突 |
-| `RESOURCE_LIMIT` / `RATE_LIMITED` | 文件过大、配额超限 / 上游限流 |
-| `UNSUPPORTED` | 不支持该操作或格式 |
-| `NETWORK` / `IO` / `SERVICE` | 网络超时 / 本地 IO 失败 / 上游服务异常 |
-| `INVALID_DATA` / `FAILED` | 响应损坏或未分类失败 |
+| 错误码                             | 适用场景                               |
+| ---------------------------------- | -------------------------------------- |
+| `INVALID_CONFIG` / `INVALID_INPUT` | 持久配置无效 / 本次入参或定位无效      |
+| `ACCESS_DENIED`                    | 密钥错误、认证或权限被拒               |
+| `NOT_FOUND` / `CONFLICT`           | 对象不存在 / 状态冲突                  |
+| `RESOURCE_LIMIT` / `RATE_LIMITED`  | 文件过大、配额超限 / 上游限流          |
+| `UNSUPPORTED`                      | 不支持该操作或格式                     |
+| `NETWORK` / `IO` / `SERVICE`       | 网络超时 / 本地 IO 失败 / 上游服务异常 |
+| `INVALID_DATA` / `FAILED`          | 响应损坏或未分类失败                   |
 
 - 设 `retryable: true` 表示临时故障，后台任务（写入、删除、保存后处理）会按重试策略自动重试；同步上传和访问请求不会因此变成后台任务。
 - 超时或断连不一定代表远端没执行成功，需要防重时用宿主传入的 `operationId` 做幂等键。
@@ -89,9 +89,12 @@ import resizePlugin from "../src/index";
 
 test("resizes wide image", async () => {
   const services = createTestServices({ packageRoot: process.cwd() });
-  const bytes = await services.images.sharp({
-    create: { width: 2000, height: 1000, channels: 3, background: "#336699" },
-  }).png().toBuffer();
+  const bytes = await services.images
+    .sharp({
+      create: { width: 2000, height: 1000, channels: 3, background: "#336699" },
+    })
+    .png()
+    .toBuffer();
 
   const instance = await resizePlugin.module.stages.upload.createInstance({
     id: "test-step",
@@ -102,7 +105,11 @@ test("resizes wide image", async () => {
   const res = await instance.process(
     {
       params: {},
-      file: createMemoryFile(bytes, { mimeType: "image/png", width: 2000, height: 1000 }),
+      file: createMemoryFile(bytes, {
+        mimeType: "image/png",
+        width: 2000,
+        height: 1000,
+      }),
       record: createTestRecord({ id: "abc" }),
       limits: { maxDimension: 8192, maxPixels: 40_000_000 },
       writeOutput: outputs.writeOutput,
@@ -111,7 +118,9 @@ test("resizes wide image", async () => {
   );
   expect(res.status).toBe("replace");
   if (res.status === "replace") {
-    const meta = await services.images.sharp(outputs.readOutput(res.output)).metadata();
+    const meta = await services.images
+      .sharp(outputs.readOutput(res.output))
+      .metadata();
     expect(meta.width).toBe(1280);
   }
 });
@@ -119,13 +128,13 @@ test("resizes wide image", async () => {
 
 `@picloom/plugin-sdk/testing` 提供的辅助函数速查：
 
-| 函数签名 | 说明 |
-| --- | --- |
-| `createTestServices({ secrets?, packageRoot? })` | 创建内存版 `InstanceServices`（自带真实 `sharp`、包资源加载、日志数组 `logs` 及手动清理 Worker 的 `disposeWorkers()`） |
-| `createTestContext(signal?, ownerId?)` | 创建带 `signal`、`data`、`organization` 和 `logs` 收集数组的测试上下文（`ownerId` 传 `null` 可模拟访客） |
-| `createTestRecord(overrides?)` | 生成测试 `FileContext`，可按需覆盖 `{ id, createdAt, ownerId, origin, organization }` |
-| `createMemoryFile(bytes, metadata?, signal?)` | 用 `Uint8Array` 构造内存 `FileInput`（`mimeType` 未传时默认 `"image/png"`，显式传 `null` 可模拟未知 MIME，`byteSize` 自动取 `bytes.byteLength`） |
-| `createTestOutputStore(signal?)` | 返回 `{ writeOutput, readOutput(token): Uint8Array }`，用于捕获并读取处理插件产出的图片字节（支持响应 `signal` 取消挂起流） |
+| 函数签名                                         | 说明                                                                                                                                             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `createTestServices({ secrets?, packageRoot? })` | 创建内存版 `InstanceServices`（自带真实 `sharp`、包资源加载、日志数组 `logs` 及手动清理 Worker 的 `disposeWorkers()`）                           |
+| `createTestContext(signal?, ownerId?)`           | 创建带 `signal`、`data`、`organization` 和 `logs` 收集数组的测试上下文（`ownerId` 传 `null` 可模拟访客）                                         |
+| `createTestRecord(overrides?)`                   | 生成测试 `FileContext`，可按需覆盖 `{ id, createdAt, ownerId, origin, organization }`                                                            |
+| `createMemoryFile(bytes, metadata?, signal?)`    | 用 `Uint8Array` 构造内存 `FileInput`（`mimeType` 未传时默认 `"image/png"`，显式传 `null` 可模拟未知 MIME，`byteSize` 自动取 `bytes.byteLength`） |
+| `createTestOutputStore(signal?)`                 | 返回 `{ writeOutput, readOutput(token): Uint8Array }`，用于捕获并读取处理插件产出的图片字节（支持响应 `signal` 取消挂起流）                      |
 
 ---
 

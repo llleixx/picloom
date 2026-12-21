@@ -67,7 +67,10 @@ import {
 } from "../lib/link-formats";
 import { safeReturn } from "../lib/safe-return";
 
-export function createThemeRuntime(navigate: (path: string) => void, preview: boolean) {
+export function createThemeRuntime(
+  navigate: (path: string) => void,
+  preview: boolean,
+) {
   let previewLocale: Locale | null = null;
   const state = reactive({
     page: "home" as Page,
@@ -287,19 +290,16 @@ export function createThemeRuntime(navigate: (path: string) => void, preview: bo
         };
       },
       asset(path) {
-        if (!assetPath(path))
-          throw new Error("Invalid theme resource path");
+        if (!assetPath(path)) throw new Error("Invalid theme resource path");
         return new URL(themeAssetUrl(view.baseUrl, path), location.origin).href;
       },
       t(key, params = {}) {
         return formatMessage(view.manifest, locale.value, key, params);
       },
       localized(value) {
-        return resolveLocalizedValue(
-          value as Json | undefined,
-          locale.value,
-          [view.manifest.defaultLocale],
-        );
+        return resolveLocalizedValue(value as Json | undefined, locale.value, [
+          view.manifest.defaultLocale,
+        ]);
       },
       setLocale(language) {
         if (!isLocale(language) || !availableLocales.value.includes(language))

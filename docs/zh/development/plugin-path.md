@@ -27,26 +27,26 @@ generate(
 
 ### 输入
 
-| 字段 | 说明 |
-| --- | --- |
-| `record` | 文件 ID（`record.id`）、创建时间（`createdAt` 毫秒时间戳）、上传来源、归属和归类，详见[文件上下文](./plugin-config.md#文件上下文与归类) |
-| `metadata` | 上传处理后的最终图片元数据：`mimeType: string \| null`、`byteSize: number \| null`、`width: number \| null`、`height: number \| null`，以及可选的 `animated?: boolean`、`alpha?: boolean` |
-| `originalName` | 可选的原文件名。若要拼进路径，请先清理特殊字符，不要原样使用 |
-| `context` | 含取消信号 `signal: AbortSignal`、`requestId: string` 和 `log(level, event, fields?)` |
+| 字段           | 说明                                                                                                                                                                                      |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `record`       | 文件 ID（`record.id`）、创建时间（`createdAt` 毫秒时间戳）、上传来源、归属和归类，详见[文件上下文](./plugin-config.md#文件上下文与归类)                                                   |
+| `metadata`     | 上传处理后的最终图片元数据：`mimeType: string \| null`、`byteSize: number \| null`、`width: number \| null`、`height: number \| null`，以及可选的 `animated?: boolean`、`alpha?: boolean` |
+| `originalName` | 可选的原文件名。若要拼进路径，请先清理特殊字符，不要原样使用                                                                                                                              |
+| `context`      | 含取消信号 `signal: AbortSignal`、`requestId: string` 和 `log(level, event, fields?)`                                                                                                     |
 
 ### 返回值
 
-| 字段 | 必填 | 说明 |
-| --- | --- | --- |
-| `logicalKey` | 是 | 相对公开路径，宿主会拼在上传配置的公开前缀后面 |
-| `storageKey` | 否 | 传给存储插件的对象键；**省略时默认与 `logicalKey` 相同** |
+| 字段         | 必填 | 说明                                                     |
+| ------------ | ---- | -------------------------------------------------------- |
+| `logicalKey` | 是   | 相对公开路径，宿主会拼在上传配置的公开前缀后面           |
+| `storageKey` | 否   | 传给存储插件的对象键；**省略时默认与 `logicalKey` 相同** |
 
 大多数场景只返回 `logicalKey` 就够了。如果你希望对外链接和底层存储路径分开，可以同时返回两者：
 
 ```ts
 return {
   logicalKey: "2026/10/18/abc.jpg", // 对外链接：/photos/2026/10/18/abc.jpg
-  storageKey: "objects/abc.jpg",    // 存储键：objects/abc.jpg
+  storageKey: "objects/abc.jpg", // 存储键：objects/abc.jpg
 };
 ```
 

@@ -31,9 +31,7 @@ async function installExamples(
       item.endsWith(".zip"),
     );
     expect(archives).toHaveLength(1);
-    const bytes = await Bun.file(
-      join(directory, "dist", archives[0]!),
-    ).bytes();
+    const bytes = await Bun.file(join(directory, "dist", archives[0]!)).bytes();
     const form = new FormData();
     form.set("file", new File([bytes], `${name}.zip`));
     const inspected = await f.request("/api/plugins/inspect", "POST", form);

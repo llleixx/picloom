@@ -37,7 +37,10 @@ test("theme installation, drafts, preview, full replacement, upload, isolation a
     .click();
   await expect(installDialog).toHaveCount(0);
   await expect(page.getByText("example.theme", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Configure", exact: true }).last().click();
+  await page
+    .getByRole("button", { name: "Configure", exact: true })
+    .last()
+    .click();
   await page.getByLabel("heading", { exact: true }).fill("Candidate");
   await page
     .getByRole("button", { name: "Save configuration", exact: true })
@@ -76,7 +79,10 @@ test("theme installation, drafts, preview, full replacement, upload, isolation a
     page.getByRole("heading", { name: "Candidate login" }),
   ).toBeVisible();
   await page.goto(service.url + "/app/themes");
-  await page.getByRole("button", { name: "Configure", exact: true }).last().click();
+  await page
+    .getByRole("button", { name: "Configure", exact: true })
+    .last()
+    .click();
   await page.getByLabel("heading", { exact: true }).fill("Published");
   await page
     .getByRole("button", { name: "Set as default", exact: true })
@@ -285,7 +291,10 @@ test("localized arrays have one structure and persist edits without language fal
     .click();
   await expect(installDialog).toHaveCount(0);
   await expect(page.getByText("test.arrays", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Configure", exact: true }).last().click();
+  await page
+    .getByRole("button", { name: "Configure", exact: true })
+    .last()
+    .click();
   await expect(page.getByLabel("choice", { exact: true })).toHaveValue(
     JSON.stringify({ a: 1, b: 2 }),
   );
@@ -336,7 +345,10 @@ test("localized arrays have one structure and persist edits without language fal
   ]);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page
-    .getByRole("button", { name: "More actions for Arrays · v1.0.0", exact: true })
+    .getByRole("button", {
+      name: "More actions for Arrays · v1.0.0",
+      exact: true,
+    })
     .click();
   await page.getByRole("menuitem", { name: "Uninstall", exact: true }).click();
   const uninstallDialog = page.getByRole("dialog", {

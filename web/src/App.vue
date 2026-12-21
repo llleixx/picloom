@@ -171,7 +171,8 @@ watchEffect(() => {
     <main class="mx-auto max-w-[1600px] p-5 md:p-9"><RouterView /></main>
     <Sheet v-model:open="menu"
       ><SheetContent side="left" class="w-64 overflow-y-auto p-6"
-        ><SheetTitle><a href="/" @click="menu = false"><SiteBrand /></a></SheetTitle
+        ><SheetTitle
+          ><a href="/" @click="menu = false"><SiteBrand /></a></SheetTitle
         ><SheetDescription>{{ t("ui.navigation") }}</SheetDescription>
         <nav class="mt-5 space-y-5">
           <section

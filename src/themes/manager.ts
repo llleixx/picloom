@@ -101,7 +101,10 @@ export class Themes {
   }
 
   private key(id: string, version: string): string {
-    if (!isValidPackageId(id, { allowBuiltin: true }) || !isValidVersion(version)) {
+    if (
+      !isValidPackageId(id, { allowBuiltin: true }) ||
+      !isValidVersion(version)
+    ) {
       throw invalidTheme();
     }
     return `${id}@${version}`;
@@ -120,7 +123,10 @@ export class Themes {
   ): Config {
     const res = validateThemeConfig(schema, value, { initialize });
     if (!res.ok) {
-      throw invalidTheme("Theme configuration does not match schema", res.errors);
+      throw invalidTheme(
+        "Theme configuration does not match schema",
+        res.errors,
+      );
     }
     return res.value;
   }
@@ -298,10 +304,9 @@ export class Themes {
       }
       let m: ThemeManifest;
       try {
-        m = validateThemeManifest(
-          JSON.parse(new TextDecoder().decode(raw)),
-          { allowBuiltin: false },
-        );
+        m = validateThemeManifest(JSON.parse(new TextDecoder().decode(raw)), {
+          allowBuiltin: false,
+        });
       } catch (error) {
         throw new AppError(
           "THEME_PACKAGE_INVALID",
@@ -395,10 +400,12 @@ export class Themes {
       const key = this.key(id, version);
       const record = this.getRecord(key);
       if (enabled) {
-        if (record.status !== "loaded") throw invalidTheme("Incompatible theme");
+        if (record.status !== "loaded")
+          throw invalidTheme("Incompatible theme");
         const config = this.assertValidatedConfig(
           record.manifest.configSchema,
-          this.state.configs[key] ?? initialConfig(record.manifest.configSchema),
+          this.state.configs[key] ??
+            initialConfig(record.manifest.configSchema),
         );
         if (key !== BUILTIN_DEFAULT_KEY) {
           await this.store.update((next) => {
@@ -457,7 +464,11 @@ export class Themes {
       const key = this.key(id, version);
       const record = this.getRecord(key);
       if (record.source === "builtin") {
-        throw new AppError("THEME_BUILTIN", "Built-in theme cannot be removed", 409);
+        throw new AppError(
+          "THEME_BUILTIN",
+          "Built-in theme cannot be removed",
+          409,
+        );
       }
       if (this.isEnabledKey(key)) {
         throw new Conflict("Enabled theme cannot be removed");

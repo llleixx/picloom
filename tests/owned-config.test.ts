@@ -354,7 +354,9 @@ test("removing a running action deletes configuration immediately while the acqu
     const chain = await f.app.configuration.savePipeline({
       name: "Notify",
       kind: "post_save",
-      steps: [{ pluginId: "test.running-action", version: "1.0.0", config: {} }],
+      steps: [
+        { pluginId: "test.running-action", version: "1.0.0", config: {} },
+      ],
     });
     await f.app.configuration.saveProfileEditor(
       { ...p, postSavePipelineId: chain.id, expectedVersion: p.configVersion },

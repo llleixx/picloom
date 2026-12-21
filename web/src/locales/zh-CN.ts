@@ -134,8 +134,7 @@ export const zhCN = {
   "themes.restore": "恢复默认主题",
   "themes.defaultActive": "当前使用默认主题",
   "themes.installTitle": "安装主题？",
-  "themes.installDescription":
-    "主题包结构已检查，安装后将加入其浏览器代码。",
+  "themes.installDescription": "主题包结构已检查，安装后将加入其浏览器代码。",
   "themes.confirmTrust": "我信任此主题及其接触登录凭据的权限。",
   "themes.install": "安装",
   "themes.empty": "暂无已安装主题。",
@@ -290,8 +289,7 @@ export const zhCN = {
   "users.member": "成员",
   "users.active": "正常",
   "users.deleteTitle": "删除用户 {username}？",
-  "users.deleteHint":
-    "账户、凭据、标签和集合将删除，图片和公开链接保留。",
+  "users.deleteHint": "账户、凭据、标签和集合将删除，图片和公开链接保留。",
   "users.disabled": "已停用",
   "users.allStatuses": "全部状态",
   "users.status": "账户状态",
@@ -483,8 +481,7 @@ export const zhCN = {
   "settings.cacheHint":
     "通过响应头控制浏览器与 CDN 缓存，不占用服务器缓存配额。默认 300 秒；设为 0 时每次使用缓存前重新验证。图片删除或规则修改后，客户端仍可能使用未过期的旧缓存。",
   "settings.title": "设置",
-  "settings.description":
-    "配置站点信息、上传与处理限制、防盗链及缓存策略。",
+  "settings.description": "配置站点信息、上传与处理限制、防盗链及缓存策略。",
   "settings.publicImageAccess": "公开图片访问",
   "settings.blockedImageUrl": "封禁占位图 URL",
   "settings.blockedImageHint":
@@ -552,8 +549,7 @@ export const zhCN = {
   "plugins.requestParameters": "请求参数",
   "plugins.enableParameter": "启用 {name}",
   "pipelines.title": "处理链",
-  "pipelines.description":
-    "配置可复用的上传、保存后及全站访问图片处理步骤。",
+  "pipelines.description": "配置可复用的上传、保存后及全站访问图片处理步骤。",
   "pipelines.name": "处理链名称",
   "pipelines.kind": "处理链类型",
   "pipelines.upload": "上传处理链",

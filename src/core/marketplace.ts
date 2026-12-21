@@ -39,9 +39,7 @@ function isSafeHttpsUrl(value: unknown): value is string {
   if (typeof value !== "string" || !value || value.length > 2048) return false;
   try {
     const parsed = new URL(value);
-    return (
-      parsed.protocol === "https:" && !parsed.username && !parsed.password
-    );
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
   } catch {
     return false;
   }

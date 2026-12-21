@@ -113,7 +113,9 @@ test("AVIF, SVG and animated WebP upload with identified metadata and become sta
       expect(uploadRes.status).toBe(201);
       const file = await uploadRes.json();
       expect(new URL(file.url).pathname.endsWith(ext)).toBe(true);
-      expect(await (await f.request(`/api/files/${file.id}`)).json()).toMatchObject({
+      expect(
+        await (await f.request(`/api/files/${file.id}`)).json(),
+      ).toMatchObject({
         mimeType,
         width,
         height,

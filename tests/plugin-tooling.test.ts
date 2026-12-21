@@ -121,12 +121,19 @@ toolingTest(
 
       const storageStarter = join(root, "my-storage");
       await run(
-        ["bun", "create", "@picloom/plugin", storageStarter, "--kind", "storage"],
+        [
+          "bun",
+          "create",
+          "@picloom/plugin",
+          storageStarter,
+          "--kind",
+          "storage",
+        ],
         launcher,
       );
-      expect(await readFile(join(storageStarter, "src/index.ts"), "utf8")).toContain(
-        'kind: "storage"',
-      );
+      expect(
+        await readFile(join(storageStarter, "src/index.ts"), "utf8"),
+      ).toContain('kind: "storage"');
 
       const packagePath = join(project, "package.json");
       const pkg = await Bun.file(packagePath).json();
@@ -278,7 +285,10 @@ toolingTest(
       );
       await rejectBuild(
         "author",
-        processor.replace('kind: "processor",', 'kind: "processor", author: " ",'),
+        processor.replace(
+          'kind: "processor",',
+          'kind: "processor", author: " ",',
+        ),
       );
       await rejectBuild(
         "do not import the Sharp runtime",
@@ -303,7 +313,12 @@ toolingTest(
     const root = await mkdtemp(join(tmpdir(), "picloom-theme-sdk-"));
     try {
       const path = process.env.PATH!;
-      await runCommand(["bun", "run", "build:theme-sdk"], repository, true, path);
+      await runCommand(
+        ["bun", "run", "build:theme-sdk"],
+        repository,
+        true,
+        path,
+      );
       const archive = join(root, "theme-sdk.tgz");
       await runCommand(
         [

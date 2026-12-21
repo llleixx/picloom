@@ -4,11 +4,11 @@ Processor plugins (`kind: "processor"`) run as pipeline steps and can intervene 
 
 ## Choosing a Stage
 
-| Stage | When it runs | Typical use cases | Guide |
-| --- | --- | --- | --- |
-| `upload` | Before saving to storage (synchronous) | Resizing, format conversion, watermarking, auto-tagging | [Upload Processing](./processors/upload.md) |
-| `access` | On public image access when derived cache misses (on-demand) | Dynamic thumbnails, on-demand cropping, or watermarks without altering the original | [Access Processing](./processors/access.md) |
-| `post_save` | Background job after image publish (asynchronous) | Content moderation (block/delete), Webhook notifications, async replacement | [Post-Save Processing](./processors/post-save.md) |
+| Stage       | When it runs                                                 | Typical use cases                                                                   | Guide                                             |
+| ----------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `upload`    | Before saving to storage (synchronous)                       | Resizing, format conversion, watermarking, auto-tagging                             | [Upload Processing](./processors/upload.md)       |
+| `access`    | On public image access when derived cache misses (on-demand) | Dynamic thumbnails, on-demand cropping, or watermarks without altering the original | [Access Processing](./processors/access.md)       |
+| `post_save` | Background job after image publish (asynchronous)            | Content moderation (block/delete), Webhook notifications, async replacement         | [Post-Save Processing](./processors/post-save.md) |
 
 ## `stages` Structure
 
@@ -24,25 +24,41 @@ export default definePlugin({
   stages: {
     upload: {
       configSchemaVersion: 1,
-      configSchema: { /* ... */ },
-      paramsSchema: { /* Optional: request parameters */ },
-      async validateConfig(config) { return []; },             // Optional: per-stage extra validation
-      async migrateConfig({ from, config }) { return config; }, // Optional: per-stage migration
+      configSchema: {/* ... */},
+      paramsSchema: {/* Optional: request parameters */},
+      async validateConfig(config) {
+        return [];
+      }, // Optional: per-stage extra validation
+      async migrateConfig({ from, config }) {
+        return config;
+      }, // Optional: per-stage migration
       async createInstance({ config, services }) {
-        return { async process(input, context) { /* ... */ } };
+        return {
+          async process(input, context) {
+            /* ... */
+          },
+        };
       },
     },
     access: {
       configSchemaVersion: 1,
       cacheable: true, // Optional, defaults to true; set false to disable derived caching
       async createInstance({ config, services }) {
-        return { async process(input, context) { /* ... */ } };
+        return {
+          async process(input, context) {
+            /* ... */
+          },
+        };
       },
     },
     post_save: {
       configSchemaVersion: 1, // post_save does not support paramsSchema
       async createInstance({ config, services }) {
-        return { async process(input, context) { /* ... */ } };
+        return {
+          async process(input, context) {
+            /* ... */
+          },
+        };
       },
     },
   },

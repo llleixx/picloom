@@ -23,16 +23,16 @@ process(
 
 ### Input
 
-| Field | Description |
-| --- | --- |
-| `operationId` | Operation ID for this step; stays constant across job retries and can be used to deduplicate external notifications |
-| `record` | File identity, owner, and current organization |
-| `publicPath` / `url` | Public path and full URL (`url` may be a relative path if no site domain is configured) |
-| `file` | Current image (which may have been replaced by a prior step); read bytes from `file` rather than fetching `url` |
-| `currentDisposition` | Accumulated disposition from prior steps: `"pass" \| "block" \| "delete"` |
-| `previousResults` | `readonly Readonly<PostSaveStepResult>[]`, results of completed steps in this attempt; each entry includes `stepId`, `pluginId`, `pluginVersion`, `completedAt` (Unix ms timestamp), `status`, and optional `organization?` / `details?` |
-| `limits` | `{ maxDimension: number; maxPixels: number }`, per-dimension and total pixel limits |
-| `writeOutput(source)` | `(source: ReadableStream<Uint8Array> \| Uint8Array) => Promise<OutputToken>`, writes the replacement image and resolves to an `OutputToken` |
+| Field                 | Description                                                                                                                                                                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `operationId`         | Operation ID for this step; stays constant across job retries and can be used to deduplicate external notifications                                                                                                                      |
+| `record`              | File identity, owner, and current organization                                                                                                                                                                                           |
+| `publicPath` / `url`  | Public path and full URL (`url` may be a relative path if no site domain is configured)                                                                                                                                                  |
+| `file`                | Current image (which may have been replaced by a prior step); read bytes from `file` rather than fetching `url`                                                                                                                          |
+| `currentDisposition`  | Accumulated disposition from prior steps: `"pass" \| "block" \| "delete"`                                                                                                                                                                |
+| `previousResults`     | `readonly Readonly<PostSaveStepResult>[]`, results of completed steps in this attempt; each entry includes `stepId`, `pluginId`, `pluginVersion`, `completedAt` (Unix ms timestamp), `status`, and optional `organization?` / `details?` |
+| `limits`              | `{ maxDimension: number; maxPixels: number }`, per-dimension and total pixel limits                                                                                                                                                      |
+| `writeOutput(source)` | `(source: ReadableStream<Uint8Array> \| Uint8Array) => Promise<OutputToken>`, writes the replacement image and resolves to an `OutputToken`                                                                                              |
 
 `context` provides `signal`, `requestId`, `log`, step-shared `data`, and `organization` for registered users' images.
 
@@ -48,12 +48,12 @@ type PostSaveResult = {
 );
 ```
 
-| `status` | Host behavior |
-| --- | --- |
-| `pass` | Keep the current image and accumulated disposition, and continue to the next step |
+| `status`  | Host behavior                                                                                                                                               |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pass`    | Keep the current image and accumulated disposition, and continue to the next step                                                                           |
 | `replace` | Pass the new content to subsequent steps; if the entire pipeline succeeds and is not deleted, publish the replacement while keeping the original public URL |
-| `block` | Accumulate a "block" disposition and continue to the next step |
-| `delete` | Accumulate a "delete" disposition and continue to the next step |
+| `block`   | Accumulate a "block" disposition and continue to the next step                                                                                              |
+| `delete`  | Accumulate a "delete" disposition and continue to the next step                                                                                             |
 
 - **Disposition precedence**: Accumulated as `delete > block > pass`. Once an earlier step returns `block` or `delete`, a later `pass` or `replace` cannot revert it.
 - **`details` summary**: Any JSON object; shown in the image details view and passed to subsequent steps (total serialized size across the pipeline is capped at 64 KiB). Do not put secrets or image bytes in `details`.

@@ -9,7 +9,11 @@ import {
   safePath,
   writeStream,
 } from "@picloom/plugin-sdk/fs";
-import { decodeCursor, encodeCursor, scanScope } from "@picloom/plugin-sdk/scan";
+import {
+  decodeCursor,
+  encodeCursor,
+  scanScope,
+} from "@picloom/plugin-sdk/scan";
 
 export const localStorage = definePlugin({
   id: "builtin.local",

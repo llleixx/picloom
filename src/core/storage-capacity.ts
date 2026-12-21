@@ -7,7 +7,9 @@ export async function storageHasCapacity(
   bytes: number,
 ) {
   const limit = source.max_storage_bytes;
-  return limit == null || (await r.storageUsedBytes(source.id)) <= limit - bytes;
+  return (
+    limit == null || (await r.storageUsedBytes(source.id)) <= limit - bytes
+  );
 }
 
 export async function checkStorageCapacity(

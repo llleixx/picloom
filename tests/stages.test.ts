@@ -272,7 +272,10 @@ test("cache configuration is only prepared for cacheable image access", async ()
           ...sharpProcessor.manifest,
           id: "test.sharp-uncached",
           stages: {
-            access: { ...sharpProcessor.manifest.stages.access!, cacheable: false },
+            access: {
+              ...sharpProcessor.manifest.stages.access!,
+              cacheable: false,
+            },
           },
         },
         module: { stages: { access: sharpProcessor.module.stages.access! } },

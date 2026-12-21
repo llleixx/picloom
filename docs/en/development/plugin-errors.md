@@ -18,21 +18,21 @@ import { PluginError } from "@picloom/plugin-sdk";
 
 throw new PluginError("NETWORK", "Upload timed out", {
   retryable: true, // Transient failure eligible for retry; defaults to false
-  cause: err,      // Optional, for debugging only
+  cause: err, // Optional, for debugging only
 });
 ```
 
 Standard error codes (mapped automatically by the host to `PLUGIN_*` HTTP error codes—core never needs plugin-specific codes):
 
-| Code | When to use |
-| --- | --- |
+| Code                               | When to use                                                         |
+| ---------------------------------- | ------------------------------------------------------------------- |
 | `INVALID_CONFIG` / `INVALID_INPUT` | Invalid persistent configuration / invalid request input or locator |
-| `ACCESS_DENIED` | Invalid credentials, authentication, or permission denied |
-| `NOT_FOUND` / `CONFLICT` | Object does not exist / state conflict |
-| `RESOURCE_LIMIT` / `RATE_LIMITED` | File too large, quota exceeded / upstream rate limit |
-| `UNSUPPORTED` | Unsupported operation or format |
-| `NETWORK` / `IO` / `SERVICE` | Network timeout / local I/O failure / upstream service error |
-| `INVALID_DATA` / `FAILED` | Corrupted response or uncategorized failure |
+| `ACCESS_DENIED`                    | Invalid credentials, authentication, or permission denied           |
+| `NOT_FOUND` / `CONFLICT`           | Object does not exist / state conflict                              |
+| `RESOURCE_LIMIT` / `RATE_LIMITED`  | File too large, quota exceeded / upstream rate limit                |
+| `UNSUPPORTED`                      | Unsupported operation or format                                     |
+| `NETWORK` / `IO` / `SERVICE`       | Network timeout / local I/O failure / upstream service error        |
+| `INVALID_DATA` / `FAILED`          | Corrupted response or uncategorized failure                         |
 
 - Setting `retryable: true` marks a transient failure so background jobs (writes, deletes, post-save processing) retry automatically per retry policy; synchronous upload and access requests do not turn into background jobs.
 - A timeout or disconnect does not guarantee the remote side failed to execute—use the host-provided `operationId` as an idempotency key when deduplication is needed.
@@ -89,9 +89,12 @@ import resizePlugin from "../src/index";
 
 test("resizes wide image", async () => {
   const services = createTestServices({ packageRoot: process.cwd() });
-  const bytes = await services.images.sharp({
-    create: { width: 2000, height: 1000, channels: 3, background: "#336699" },
-  }).png().toBuffer();
+  const bytes = await services.images
+    .sharp({
+      create: { width: 2000, height: 1000, channels: 3, background: "#336699" },
+    })
+    .png()
+    .toBuffer();
 
   const instance = await resizePlugin.module.stages.upload.createInstance({
     id: "test-step",
@@ -102,7 +105,11 @@ test("resizes wide image", async () => {
   const res = await instance.process(
     {
       params: {},
-      file: createMemoryFile(bytes, { mimeType: "image/png", width: 2000, height: 1000 }),
+      file: createMemoryFile(bytes, {
+        mimeType: "image/png",
+        width: 2000,
+        height: 1000,
+      }),
       record: createTestRecord({ id: "abc" }),
       limits: { maxDimension: 8192, maxPixels: 40_000_000 },
       writeOutput: outputs.writeOutput,
@@ -111,7 +118,9 @@ test("resizes wide image", async () => {
   );
   expect(res.status).toBe("replace");
   if (res.status === "replace") {
-    const meta = await services.images.sharp(outputs.readOutput(res.output)).metadata();
+    const meta = await services.images
+      .sharp(outputs.readOutput(res.output))
+      .metadata();
     expect(meta.width).toBe(1280);
   }
 });
@@ -119,13 +128,13 @@ test("resizes wide image", async () => {
 
 Helpers provided by `@picloom/plugin-sdk/testing`:
 
-| Function signature | Description |
-| --- | --- |
-| `createTestServices({ secrets?, packageRoot? })` | Creates an in-memory `InstanceServices` (includes real `sharp`, package asset loading, a `logs` array, and `disposeWorkers()` for manual Worker cleanup) |
-| `createTestContext(signal?, ownerId?)` | Creates a test context with `signal`, `data`, `organization`, and a `logs` array (pass `null` as `ownerId` to simulate a guest) |
-| `createTestRecord(overrides?)` | Generates a test `FileContext` with optional overrides for `{ id, createdAt, ownerId, origin, organization }` |
-| `createMemoryFile(bytes, metadata?, signal?)` | Builds an in-memory `FileInput` from `Uint8Array` (`mimeType` defaults to `"image/png"`, pass `null` explicitly for unknown MIME, `byteSize` defaults to `bytes.byteLength`) |
-| `createTestOutputStore(signal?)` | Returns `{ writeOutput, readOutput(token): Uint8Array }` to capture and inspect processor output bytes (supports aborting pending streams via `signal`) |
+| Function signature                               | Description                                                                                                                                                                  |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createTestServices({ secrets?, packageRoot? })` | Creates an in-memory `InstanceServices` (includes real `sharp`, package asset loading, a `logs` array, and `disposeWorkers()` for manual Worker cleanup)                     |
+| `createTestContext(signal?, ownerId?)`           | Creates a test context with `signal`, `data`, `organization`, and a `logs` array (pass `null` as `ownerId` to simulate a guest)                                              |
+| `createTestRecord(overrides?)`                   | Generates a test `FileContext` with optional overrides for `{ id, createdAt, ownerId, origin, organization }`                                                                |
+| `createMemoryFile(bytes, metadata?, signal?)`    | Builds an in-memory `FileInput` from `Uint8Array` (`mimeType` defaults to `"image/png"`, pass `null` explicitly for unknown MIME, `byteSize` defaults to `bytes.byteLength`) |
+| `createTestOutputStore(signal?)`                 | Returns `{ writeOutput, readOutput(token): Uint8Array }` to capture and inspect processor output bytes (supports aborting pending streams via `signal`)                      |
 
 ---
 

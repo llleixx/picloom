@@ -10,9 +10,9 @@ Default path plugin that derives a stable 32-character filename from the random 
 
 ## Configuration
 
-| Field | Meaning | Required | Default | Constraints |
-| --- | --- | --- | --- | --- |
-| `directoryDepth` | Directory shard depth | Yes | `2` | `0`, `1`, `2` |
+| Field            | Meaning               | Required | Default | Constraints   |
+| ---------------- | --------------------- | -------- | ------- | ------------- |
+| `directoryDepth` | Directory shard depth | Yes      | `2`     | `0`, `1`, `2` |
 
 ## Usage example
 

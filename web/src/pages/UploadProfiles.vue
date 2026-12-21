@@ -370,10 +370,10 @@ async function remove() {
                   :aria-invalid="!!prefixError"
                   aria-describedby="profile-public-prefix-hint"
                   required
-                  @blur="blurPrefix" /><span
-                  id="profile-public-prefix-hint"
-                  class="subtle"
-                  >{{ t("ui.publicPrefixHint") }}</span
+                  @blur="blurPrefix"
+                /><span id="profile-public-prefix-hint" class="subtle">{{
+                  t("ui.publicPrefixHint")
+                }}</span
                 ><span v-if="prefixError" class="text-sm text-destructive">{{
                   prefixError
                 }}</span></label

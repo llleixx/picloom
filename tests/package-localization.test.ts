@@ -69,7 +69,11 @@ test("shared catalog and reference validation have no plugin or theme policy", (
   }
   for (const node of [
     { type: "string", "x-ui": { labelKey: "missing" } },
-    { type: "string", enum: ["one"], "x-ui": { enumKeys: ["wide", "compact"] } },
+    {
+      type: "string",
+      enum: ["one"],
+      "x-ui": { enumKeys: ["wide", "compact"] },
+    },
     { type: "string", title: "Inline" },
   ])
     expect(() =>

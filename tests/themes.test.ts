@@ -1,9 +1,7 @@
 import { test, expect } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  resolveLocalizedValue,
-} from "@picloom/package-rules";
+import { resolveLocalizedValue } from "@picloom/package-rules";
 import {
   validateThemeConfig,
   validateThemeManifest,
@@ -132,7 +130,8 @@ test("theme inspection rejects resources that the file server cannot serve", asy
         f.app.themes.inspect(
           zip({
             "theme.json": JSON.stringify(manifest),
-            "entry.js": "export default { mount() { return { dispose(){} }; } }",
+            "entry.js":
+              "export default { mount() { return { dispose(){} }; } }",
             [path]: "unused",
           }),
         ),
@@ -176,15 +175,8 @@ test("theme HTTP enforces owner, CSRF and preview permissions; resources never s
       return form;
     };
     expect(
-      (
-        await request(
-          "/api/themes/inspect",
-          "POST",
-          makeForm(),
-          true,
-          false,
-        )
-      ).status,
+      (await request("/api/themes/inspect", "POST", makeForm(), true, false))
+        .status,
     ).toBe(403);
     const stage = await (
       await request("/api/themes/inspect", "POST", makeForm())
@@ -314,11 +306,10 @@ test("theme localized values decouple from site locale changes and resolve fallb
     await f.app.themes.activate({ id: base.id, version: base.version });
     expect(f.app.themes.active().manifest.id).toBe(base.id);
     expect(
-      resolveLocalizedValue(
-        f.app.themes.active().config.title,
+      resolveLocalizedValue(f.app.themes.active().config.title, "zh-CN", [
         "zh-CN",
-        ["zh-CN", base.defaultLocale],
-      ),
+        base.defaultLocale,
+      ]),
     ).toBe("Hello World");
     await f.restart();
     expect(f.app.themes.active().manifest.id).toBe(base.id);

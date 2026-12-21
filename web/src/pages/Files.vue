@@ -482,8 +482,7 @@ const allChecked = computed(
 const lastToggledId = ref<string | null>(null);
 let pendingShift = false;
 function onCheckboxClick(file: FileView, event: MouseEvent) {
-  if (!checkboxDisabled(file) && event.isTrusted)
-    pendingShift = event.shiftKey;
+  if (!checkboxDisabled(file) && event.isTrusted) pendingShift = event.shiftKey;
 }
 function toggle(file: FileView) {
   const shift = pendingShift;
@@ -1276,9 +1275,7 @@ async function navigate(direction: -1 | 1) {
               type="checkbox"
               class="size-4 accent-primary"
               :class="
-                checkboxDisabled(file)
-                  ? 'cursor-not-allowed'
-                  : 'cursor-pointer'
+                checkboxDisabled(file) ? 'cursor-not-allowed' : 'cursor-pointer'
               "
               :aria-label="t('images.selectImage', { name: file.logicalKey })"
               :checked="checked.has(file.id)"

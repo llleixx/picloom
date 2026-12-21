@@ -266,7 +266,9 @@ test("backup restores images, external local roots, settings and encrypted crede
       { "x-confirm-restore": "restore" },
     );
     expect(restore.status).toBe(200);
-    expect(target.runtime.app.themes.active()!.config.heading).toBe("Configured");
+    expect(target.runtime.app.themes.active()!.config.heading).toBe(
+      "Configured",
+    );
     expect(
       target.runtime.app.themes.preview("example.theme", "1.0.0").config
         .heading,
@@ -691,8 +693,7 @@ test("backup pauses automatic refill before draining tasks and resumes after pre
   let deletion: ReturnType<typeof spyOn> | undefined;
   let directory: ReturnType<typeof spyOn> | undefined;
   let lease:
-    | ReturnType<typeof f.runtime.app.plugins.acquire<"storage">>
-    | undefined;
+    ReturnType<typeof f.runtime.app.plugins.acquire<"storage">> | undefined;
   let backup: ReturnType<typeof f.request> | undefined;
   try {
     const app = f.runtime.app;

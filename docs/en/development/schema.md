@@ -59,27 +59,28 @@ configSchema: {
 
 All three schemas are optional (omitting one is equivalent to `{}`); when declared, the root must be `type: "object"`:
 
-| Capability | Plugin config (`configSchema`) | Request parameters (`paramsSchema`) | Theme config (`configSchema`) |
-| --- | --- | --- | --- |
-| Field types | `object` / `array` / `string` / `number` / `integer` / `boolean` / `null` | Flat `string` / `number` / `integer` / `boolean` only | Same as plugin config |
-| Required (`required`) | Supported | Not supported (all optional) | Supported |
-| Combinators (`allOf`/`if`/etc.) | Supported | Within individual parameters only | Supported |
-| Secrets & immutability (`x-sensitive`/`x-immutable`) | Supported | Not supported | Not supported |
-| Localized text (`x-localized`) | Not supported | Not supported | Supported |
+| Capability                                           | Plugin config (`configSchema`)                                            | Request parameters (`paramsSchema`)                   | Theme config (`configSchema`) |
+| ---------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------- |
+| Field types                                          | `object` / `array` / `string` / `number` / `integer` / `boolean` / `null` | Flat `string` / `number` / `integer` / `boolean` only | Same as plugin config         |
+| Required (`required`)                                | Supported                                                                 | Not supported (all optional)                          | Supported                     |
+| Combinators (`allOf`/`if`/etc.)                      | Supported                                                                 | Within individual parameters only                     | Supported                     |
+| Secrets & immutability (`x-sensitive`/`x-immutable`) | Supported                                                                 | Not supported                                         | Not supported                 |
+| Localized text (`x-localized`)                       | Not supported                                                             | Not supported                                         | Supported                     |
 
 ### Supported Keywords
 
-| Category | Keywords |
-| --- | --- |
-| Structure | `$schema`, `type`, `properties`, `required`, `additionalProperties: false`, `items` |
-| Values & defaults | `enum`, `const`, `default` |
-| Numbers | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
-| Strings | `minLength`, `maxLength`, `pattern`, `format` (`date`/`time`/`date-time`/`duration`/`email`/`hostname`/`ipv4`/`ipv6`/`uri`/`uri-reference`/`uuid`/`regex`) |
-| Arrays | `minItems`, `maxItems`, `uniqueItems` |
-| Combinators | `allOf`, `anyOf`, `oneOf`, `not`, `if`, `then`, `else` |
-| Picloom extensions | `x-ui`, `x-sensitive`, `x-immutable`, `x-localized` |
+| Category           | Keywords                                                                                                                                                   |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Structure          | `$schema`, `type`, `properties`, `required`, `additionalProperties: false`, `items`                                                                        |
+| Values & defaults  | `enum`, `const`, `default`                                                                                                                                 |
+| Numbers            | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`                                                                                 |
+| Strings            | `minLength`, `maxLength`, `pattern`, `format` (`date`/`time`/`date-time`/`duration`/`email`/`hostname`/`ipv4`/`ipv6`/`uri`/`uri-reference`/`uuid`/`regex`) |
+| Arrays             | `minItems`, `maxItems`, `uniqueItems`                                                                                                                      |
+| Combinators        | `allOf`, `anyOf`, `oneOf`, `not`, `if`, `then`, `else`                                                                                                     |
+| Picloom extensions | `x-ui`, `x-sensitive`, `x-immutable`, `x-localized`                                                                                                        |
 
 Strict schema rules:
+
 - Every field must have a single `type` (type arrays, `$ref`, open objects, and tuple arrays are not supported); undeclared properties are rejected.
 - Do not use inline JSON Schema `title` / `description` strings; always reference keys in `messages` via `x-ui`.
 - `allOf`/`anyOf`/`oneOf`/`not`/`if`/`then`/`else` may only narrow constraints on already-declared fields—never introduce new fields, `default`, or `x-*` extensions inside branches.
@@ -89,15 +90,18 @@ Strict schema rules:
 ## Defaults, Secrets, and Immutable Fields {#defaults-and-saving}
 
 ### Defaults (`default`)
+
 - `default` is used only to initialize **new forms** and **array items added via Add item**.
 - If an administrator clears a field, saving or reading will never silently restore `default`; declare mandatory fields with `required` or `if/then`.
 - `""`, `false`, `0`, and `[]` are valid populated values and are distinct from an omitted field.
 
 ### Secret Fields (`x-sensitive: true`) {#secret-and-immutable-fields}
+
 - Available only in plugin config. Marked fields (strings, objects, or arrays containing sensitive subfields) are encrypted and stored separately, excluded from `createInstance({ config })`, and read at runtime via `services.readSecrets()`.
 - `default` must never contain secret values: sensitive fields themselves cannot declare `default`, objects containing sensitive subfields may only specify non-sensitive sibling fields in `default`, and sensitive arrays cannot declare `default`.
 
 ### Immutable Fields (`x-immutable: true`)
+
 - Available only in plugin config. After creation, regular edits cannot modify or backfill the field; for arrays, place `x-immutable` directly on the array node.
 - Plugin version upgrades may initialize a new immutable field that did not exist in the previous version, while existing values still cannot be changed.
 
@@ -107,16 +111,16 @@ Strict schema rules:
 
 All `x-ui` properties are optional and affect only dashboard rendering, not validation:
 
-| Property | Type | Purpose |
-| --- | --- | --- |
-| `labelKey` | `string` | Field label (falls back to property name if omitted) |
-| `descriptionKey` | `string` | Helper text shown below the field |
-| `enumKeys` | `string[]` | Labels matching `enum` entries in order |
-| `groupKey` | `string` | Section heading |
-| `order` | `number` | Sort weight (smaller values appear first) |
-| `advanced` | `boolean` | Collapses the field under **Show advanced** |
-| `widget` | `"textarea" \| "password"` | Multiline textarea or masked password input (UI display only—use `x-sensitive` to store secrets) |
-| `visibleWhen` | `{ path: string; equals: Json }` | Shows the field when the referenced JSON Pointer equals the value (hiding does not bypass validation) |
+| Property         | Type                             | Purpose                                                                                               |
+| ---------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `labelKey`       | `string`                         | Field label (falls back to property name if omitted)                                                  |
+| `descriptionKey` | `string`                         | Helper text shown below the field                                                                     |
+| `enumKeys`       | `string[]`                       | Labels matching `enum` entries in order                                                               |
+| `groupKey`       | `string`                         | Section heading                                                                                       |
+| `order`          | `number`                         | Sort weight (smaller values appear first)                                                             |
+| `advanced`       | `boolean`                        | Collapses the field under **Show advanced**                                                           |
+| `widget`         | `"textarea" \| "password"`       | Multiline textarea or masked password input (UI display only—use `x-sensitive` to store secrets)      |
+| `visibleWhen`    | `{ path: string; equals: Json }` | Shows the field when the referenced JSON Pointer equals the value (hiding does not bypass validation) |
 
 ---
 

@@ -6,19 +6,11 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
-    "lib": [
-      "ES2022",
-      "DOM",
-      "DOM.Iterable"
-    ],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "skipLibCheck": true,
-    "types": [
-      "vite/client"
-    ],
+    "types": ["vite/client"],
     "paths": {
-      "@/*": [
-        "./src/*"
-      ]
+      "@/*": ["./src/*"]
     }
   },
   "include": [
@@ -31,9 +23,7 @@
   "contentMappers": [
     {
       "package": "vize",
-      "extensions": [
-        ".vue"
-      ]
+      "extensions": [".vue"]
     }
   ]
 }

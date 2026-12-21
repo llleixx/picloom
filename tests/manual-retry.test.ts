@@ -6,11 +6,9 @@ test("manual retry persists across restart, counts attempts cumulatively and nev
   let retryable = false;
   const f = await fixture({
     beforeDelete: async () => {
-      throw new PluginError(
-        retryable ? "NETWORK" : "ACCESS_DENIED",
-        "Failed",
-        { retryable },
-      );
+      throw new PluginError(retryable ? "NETWORK" : "ACCESS_DENIED", "Failed", {
+        retryable,
+      });
     },
   });
   try {

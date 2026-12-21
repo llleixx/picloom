@@ -4,11 +4,11 @@ When modifying upload, background task, or deletion flows, check the states of f
 
 ## Model Overview
 
-| Object | Responsibility | States |
-| --- | --- | --- |
-| File | Tracks whether an upload is published, publicly accessible, or undergoing whole-image deletion | 7 |
-| Replica | Tracks write, delete, and management lifecycle on one storage instance | 8 |
-| Task | Tracks whether a piece of work is waiting, executing, succeeded, failed, or cancelled | 5 |
+| Object  | Responsibility                                                                                 | States |
+| ------- | ---------------------------------------------------------------------------------------------- | ------ |
+| File    | Tracks whether an upload is published, publicly accessible, or undergoing whole-image deletion | 7      |
+| Replica | Tracks write, delete, and management lifecycle on one storage instance                         | 8      |
+| Task    | Tracks whether a piece of work is waiting, executing, succeeded, failed, or cancelled          | 5      |
 
 A file can have multiple replicas, with at most one replica record per storage instance. Write and delete tasks belong to a single replica; post-save tasks belong to a file and a pipeline.
 
@@ -16,15 +16,15 @@ A file in `ready` permits public access, though reads still select a `ready` rep
 
 ## File State Machine
 
-| State | Meaning | Access & Subsequent Work |
-| --- | --- | --- |
-| `preparing` | Upload registered, not yet published | Not public; waiting for first replica success and publish check |
-| `ready` | Published | Publicly accessible; remaining writes and post-save tasks may continue |
-| `blocked` | Published, then blocked by post-save processing | Not public; admin private preview remains available, remaining writes may continue |
-| `failed` | Upload failed to publish | Not public; waiting for background transition into whole-image deletion |
-| `deleting` | Whole-image deletion accepted | Not public; stops writes and post-save work, cleans up all replicas |
-| `delete_failed` | Whole-image deletion tasks stopped with non-deleted replicas remaining | Waiting for delete retry or manually marking replicas deleted |
-| `deleted` | All replicas terminated and related tasks stopped | Purges file-owned records; no further file tasks run |
+| State           | Meaning                                                                | Access & Subsequent Work                                                           |
+| --------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `preparing`     | Upload registered, not yet published                                   | Not public; waiting for first replica success and publish check                    |
+| `ready`         | Published                                                              | Publicly accessible; remaining writes and post-save tasks may continue             |
+| `blocked`       | Published, then blocked by post-save processing                        | Not public; admin private preview remains available, remaining writes may continue |
+| `failed`        | Upload failed to publish                                               | Not public; waiting for background transition into whole-image deletion            |
+| `deleting`      | Whole-image deletion accepted                                          | Not public; stops writes and post-save work, cleans up all replicas                |
+| `delete_failed` | Whole-image deletion tasks stopped with non-deleted replicas remaining | Waiting for delete retry or manually marking replicas deleted                      |
+| `deleted`       | All replicas terminated and related tasks stopped                      | Purges file-owned records; no further file tasks run                               |
 
 ```mermaid
 stateDiagram-v2
@@ -60,26 +60,26 @@ Post-save tasks can block or delete a file. An accepted disposition persists eve
 
 Whole-image deletion covers background cleanup of failed uploads, user deletion, post-save deletion, and old images after replacement: it persists the delete intent first, stops public access, and then cleans up replicas. When background scanning finds a `failed` file, it transitions it to `deleting`, clears the original upload error, and reuses the whole-image deletion flow. Termination of the whole image is evaluated only for `deleting/delete_failed` files:
 
-| Current Condition | File Outcome |
-| --- | --- |
-| Any `pending/running` task remains | Wait for tasks to stop |
-| All tasks stopped; non-`deleted` replicas remain | `delete_failed` |
-| All tasks stopped; all replicas are `deleted` | `deleted`, followed by purging file-owned records |
+| Current Condition                                | File Outcome                                      |
+| ------------------------------------------------ | ------------------------------------------------- |
+| Any `pending/running` task remains               | Wait for tasks to stop                            |
+| All tasks stopped; non-`deleted` replicas remain | `delete_failed`                                   |
+| All tasks stopped; all replicas are `deleted`    | `deleted`, followed by purging file-owned records |
 
 Stopped tasks may be `success`, `failed`, or `cancelled`.
 
 ## Replica State Machine
 
-| State | Meaning |
-| --- | --- |
-| `pending` | Target registered, write not yet started |
-| `writing` | Write started, success not yet committed |
-| `ready` | Write succeeded or existing object imported successfully |
-| `write_failed` | Write success not confirmed, including prep failures, explicit failures, and uncertain outcomes |
-| `delete_pending` | Delete intent registered, deletion not yet started |
-| `deleting` | Deletion started, success not yet committed |
-| `delete_failed` | Deletion success not confirmed, including prep failures, explicit failures, and uncertain outcomes |
-| `deleted` | Management lifecycle terminated; no further reads, writes, deletes, or retries |
+| State            | Meaning                                                                                            |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| `pending`        | Target registered, write not yet started                                                           |
+| `writing`        | Write started, success not yet committed                                                           |
+| `ready`          | Write succeeded or existing object imported successfully                                           |
+| `write_failed`   | Write success not confirmed, including prep failures, explicit failures, and uncertain outcomes    |
+| `delete_pending` | Delete intent registered, deletion not yet started                                                 |
+| `deleting`       | Deletion started, success not yet committed                                                        |
+| `delete_failed`  | Deletion success not confirmed, including prep failures, explicit failures, and uncertain outcomes |
+| `deleted`        | Management lifecycle terminated; no further reads, writes, deletes, or retries                     |
 
 ### Write & Cleanup Entry
 
@@ -125,21 +125,21 @@ If no other `ready` replica exists, the operation transitions to whole-image del
 
 ## Task State Machine
 
-| Type | Created When | Operation ID |
-| --- | --- | --- |
-| `write` | On upload registration, one per target | Task ID |
-| `action` | On initial publish, if post-save steps exist | `TaskID:StepID` per step |
-| `delete` | When replica cleanup requires remote deletion | Task ID |
+| Type     | Created When                                  | Operation ID             |
+| -------- | --------------------------------------------- | ------------------------ |
+| `write`  | On upload registration, one per target        | Task ID                  |
+| `action` | On initial publish, if post-save steps exist  | `TaskID:StepID` per step |
+| `delete` | When replica cleanup requires remote deletion | Task ID                  |
 
 Each file has at most one `action` task; each replica has at most one storage task in `pending/running/failed` state. Plugin calls run outside database transactions, and replica and task outcomes commit in the same transaction.
 
-| State | Meaning |
-| --- | --- |
-| `pending` | Initial run or retry scheduled, waiting to become due and claimable |
-| `running` | Claimed; preparing, executing, or committing results |
-| `success` | Work succeeded and outcome committed |
-| `failed` | Automatic attempts or single manual attempt stopped |
-| `cancelled` | Work revoked and not directly retryable |
+| State       | Meaning                                                             |
+| ----------- | ------------------------------------------------------------------- |
+| `pending`   | Initial run or retry scheduled, waiting to become due and claimable |
+| `running`   | Claimed; preparing, executing, or committing results                |
+| `success`   | Work succeeded and outcome committed                                |
+| `failed`    | Automatic attempts or single manual attempt stopped                 |
+| `cancelled` | Work revoked and not directly retryable                             |
 
 ```mermaid
 stateDiagram-v2
@@ -160,11 +160,11 @@ Replica failure does not imply the task has stopped: during automatic retries, s
 
 A task must be `pending` and due, have an available concurrency slot, and belong to a file not isolated by an active cleanup pass. Tasks are no longer claimed once their file or replica has terminated.
 
-| Type | Allowed File States to Claim | Additional Manual Retry Requirements |
-| --- | --- | --- |
-| `write` | `preparing` with `attempts = 0`; or `ready/blocked` | Replica is `write_failed`, storage instance is available, and content source exists; file must be `ready/blocked` |
-| `action` | `ready` | Pipeline and content source are available; reruns the entire pipeline |
-| `delete` | `ready/blocked/failed/deleting` | Replica is `delete_failed` and storage instance is available (no upload content needed); if file is `delete_failed`, the same transaction transitions it back to `deleting` |
+| Type     | Allowed File States to Claim                        | Additional Manual Retry Requirements                                                                                                                                        |
+| -------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `write`  | `preparing` with `attempts = 0`; or `ready/blocked` | Replica is `write_failed`, storage instance is available, and content source exists; file must be `ready/blocked`                                                           |
+| `action` | `ready`                                             | Pipeline and content source are available; reruns the entire pipeline                                                                                                       |
+| `delete` | `ready/blocked/failed/deleting`                     | Replica is `delete_failed` and storage instance is available (no upload content needed); if file is `delete_failed`, the same transaction transitions it back to `deleting` |
 
 Write, post-save, and delete tasks use `writeConcurrency`, `postSaveConcurrency`, and `deleteConcurrency` respectively without sharing or borrowing slots; lowering a limit affects only subsequent dispatches.
 
@@ -192,15 +192,15 @@ When a write succeeds unambiguously, its locator and `success` task result must 
 
 ### Restart Recovery
 
-| Before Restart | After Recovery |
-| --- | --- |
-| Replica `writing/deleting` | Transitions to `write_failed/delete_failed` respectively |
-| Task `running`, automatic budget remaining and not manual | `pending`, due immediately, `attempts` preserved |
-| Task `running`, budget exhausted or manual attempt | `failed` |
+| Before Restart                                                                     | After Recovery                                                   |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Replica `writing/deleting`                                                         | Transitions to `write_failed/delete_failed` respectively         |
+| Task `running`, automatic budget remaining and not manual                          | `pending`, due immediately, `attempts` preserved                 |
+| Task `running`, budget exhausted or manual attempt                                 | `failed`                                                         |
 | Running task recovered as `failed` while replica is still `pending/delete_pending` | Replica transitions to `write_failed/delete_failed` respectively |
-| File `preparing` | `failed`; cleaned up only, never republished |
-| File `ready/blocked` | State preserved; work continues per claim conditions |
-| File `delete_failed/deleted` or stopped tasks | Restart does not grant new retry budget |
+| File `preparing`                                                                   | `failed`; cleaned up only, never republished                     |
+| File `ready/blocked`                                                               | State preserved; work continues per claim conditions             |
+| File `delete_failed/deleted` or stopped tasks                                      | Restart does not grant new retry budget                          |
 
 Because recovered unpublished files become `failed`, their pending write tasks are cancelled during cleanup. Chunked upload sessions are recovered independently: interrupted `completing` sessions become `completed` if their linked file is `ready/blocked`, and `failed` otherwise.
 
@@ -232,12 +232,12 @@ Extra objects left behind by repeated writes are not tracked separately, and mar
 
 The table below assumes existing automatic attempts have finished with no further user actions.
 
-| Scenario | File | Replicas & Tasks |
-| --- | --- | --- |
-| All writes succeed, no block or delete disposition | `ready` | All replicas `ready`; all write tasks `success` |
-| At least one replica publishes, remaining writes fail | `ready` | Succeeded replicas `ready`; failed replicas `write_failed` with `failed` write tasks |
-| Post-save blocks file, subsequent step fails | `blocked` | Post-save task `failed`; succeeded replicas stay `ready` |
-| Upload fails and cleanup ultimately fails | `delete_failed` | At least one `delete_failed` replica and failed delete task |
-| Single-replica deletion fails while other replicas remain available | Keeps `ready/blocked` | Target replica `delete_failed` with `failed` delete task |
-| Whole-image deletion stops with non-deleted replicas remaining | `delete_failed` | Waiting for delete retry or manually marking deleted |
-| Whole-image deletion finishes, or all remaining replicas marked deleted manually after upload/delete failure | Purged | Image and all file-owned records removed |
+| Scenario                                                                                                     | File                  | Replicas & Tasks                                                                     |
+| ------------------------------------------------------------------------------------------------------------ | --------------------- | ------------------------------------------------------------------------------------ |
+| All writes succeed, no block or delete disposition                                                           | `ready`               | All replicas `ready`; all write tasks `success`                                      |
+| At least one replica publishes, remaining writes fail                                                        | `ready`               | Succeeded replicas `ready`; failed replicas `write_failed` with `failed` write tasks |
+| Post-save blocks file, subsequent step fails                                                                 | `blocked`             | Post-save task `failed`; succeeded replicas stay `ready`                             |
+| Upload fails and cleanup ultimately fails                                                                    | `delete_failed`       | At least one `delete_failed` replica and failed delete task                          |
+| Single-replica deletion fails while other replicas remain available                                          | Keeps `ready/blocked` | Target replica `delete_failed` with `failed` delete task                             |
+| Whole-image deletion stops with non-deleted replicas remaining                                               | `delete_failed`       | Waiting for delete retry or manually marking deleted                                 |
+| Whole-image deletion finishes, or all remaining replicas marked deleted manually after upload/delete failure | Purged                | Image and all file-owned records removed                                             |

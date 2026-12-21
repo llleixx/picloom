@@ -43,8 +43,7 @@ export function settings(overrides: Partial<Settings> = {}): Settings {
     guestMaxUploadBytes: null,
     guestDailyUploadLimit: null,
     databaseUrl: process.env.DATABASE_URL ?? "",
-    registryUrl:
-      process.env.REGISTRY_URL?.trim() || DEFAULT_REGISTRY_URL,
+    registryUrl: process.env.REGISTRY_URL?.trim() || DEFAULT_REGISTRY_URL,
     trustedProxies: (process.env.TRUSTED_PROXIES ?? "")
       .split(",")
       .map((x) => x.trim())

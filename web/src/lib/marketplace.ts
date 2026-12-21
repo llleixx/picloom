@@ -12,7 +12,8 @@ export function useMarketplace() {
   const query = useQuery({
     queryKey: ["marketplace"],
     staleTime: 5 * 60_000,
-    queryFn: ({ signal }) => api<RegistryCatalog>("/api/marketplace", { signal }),
+    queryFn: ({ signal }) =>
+      api<RegistryCatalog>("/api/marketplace", { signal }),
   });
 
   async function refreshCatalog() {

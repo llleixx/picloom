@@ -23,16 +23,16 @@ process(
 
 ### 输入
 
-| 字段 | 说明 |
-| --- | --- |
-| `operationId` | 本步骤的操作标识，任务重试时保持不变，可用于外部通知去重 |
-| `record` | 文件身份、归属和当前归类 |
-| `publicPath` / `url` | 公开路径与完整链接（未配站点域名时 `url` 可能为相对路径） |
-| `file` | 当前图片（可能已被前序步骤替换），需要读字节时用 `file` 而非请求 `url` |
-| `currentDisposition` | 前序步骤累计的处置结果：`"pass" \| "block" \| "delete"` |
-| `previousResults` | `readonly Readonly<PostSaveStepResult>[]`，本次尝试中已完成步骤的结果，每项含 `stepId`、`pluginId`、`pluginVersion`、`completedAt`（毫秒时间戳）、`status` 以及可选的 `organization?`、`details?` |
-| `limits` | `{ maxDimension: number; maxPixels: number }`，单边像素与总像素上限 |
-| `writeOutput(source)` | `(source: ReadableStream<Uint8Array> \| Uint8Array) => Promise<OutputToken>`，写入替换图片并异步返回 `OutputToken` |
+| 字段                  | 说明                                                                                                                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `operationId`         | 本步骤的操作标识，任务重试时保持不变，可用于外部通知去重                                                                                                                                          |
+| `record`              | 文件身份、归属和当前归类                                                                                                                                                                          |
+| `publicPath` / `url`  | 公开路径与完整链接（未配站点域名时 `url` 可能为相对路径）                                                                                                                                         |
+| `file`                | 当前图片（可能已被前序步骤替换），需要读字节时用 `file` 而非请求 `url`                                                                                                                            |
+| `currentDisposition`  | 前序步骤累计的处置结果：`"pass" \| "block" \| "delete"`                                                                                                                                           |
+| `previousResults`     | `readonly Readonly<PostSaveStepResult>[]`，本次尝试中已完成步骤的结果，每项含 `stepId`、`pluginId`、`pluginVersion`、`completedAt`（毫秒时间戳）、`status` 以及可选的 `organization?`、`details?` |
+| `limits`              | `{ maxDimension: number; maxPixels: number }`，单边像素与总像素上限                                                                                                                               |
+| `writeOutput(source)` | `(source: ReadableStream<Uint8Array> \| Uint8Array) => Promise<OutputToken>`，写入替换图片并异步返回 `OutputToken`                                                                                |
 
 `context` 提供 `signal`、`requestId`、`log`、步骤间临时共享的 `data`，以及注册用户图片的 `organization` 服务。
 
@@ -48,12 +48,12 @@ type PostSaveResult = {
 );
 ```
 
-| `status` | 宿主行为 |
-| --- | --- |
-| `pass` | 保持当前图片与累计处置，继续下一步 |
+| `status`  | 宿主行为                                                                           |
+| --------- | ---------------------------------------------------------------------------------- |
+| `pass`    | 保持当前图片与累计处置，继续下一步                                                 |
 | `replace` | 把新内容交给后续步骤；整条处理链成功且最终未被删除时，发布替换内容并保留原公开链接 |
-| `block` | 累计“屏蔽”决定，继续下一步 |
-| `delete` | 累计“删除”决定，继续下一步 |
+| `block`   | 累计“屏蔽”决定，继续下一步                                                         |
+| `delete`  | 累计“删除”决定，继续下一步                                                         |
 
 - **处置优先级**：按 `delete > block > pass` 累计。前面步骤决定 `block` 或 `delete` 后，后面步骤返回 `pass` 或 `replace` 不会撤销它。
 - **`details` 摘要**：任意 JSON 对象，会展示在图片详情里并传给后续步骤（整条处理链的结果摘要上限 64 KiB），不要放密钥或图片字节。

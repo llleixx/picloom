@@ -76,7 +76,8 @@ describe("extension marketplace", () => {
                 publisher: "official",
                 author: "Picloom",
                 repo: "llleixx/picloom-extensions",
-                downloadUrl: "https://downloads.example.test/example.date-1.0.0.zip",
+                downloadUrl:
+                  "https://downloads.example.test/example.date-1.0.0.zip",
                 sha256: pluginHash,
                 size: pluginBytes.byteLength,
                 defaultLocale: "en-US",
@@ -93,7 +94,8 @@ describe("extension marketplace", () => {
                 publisher: "community",
                 author: "Acme",
                 repo: "acme/example-theme",
-                downloadUrl: "https://downloads.example.test/example.theme-1.2.0.zip",
+                downloadUrl:
+                  "https://downloads.example.test/example.theme-1.2.0.zip",
                 sha256: themeHash,
                 size: themeBytes.byteLength,
                 defaultLocale: "en-US",
@@ -101,7 +103,8 @@ describe("extension marketplace", () => {
                   "en-US": { "package.name": "Example Theme" },
                 },
                 pages: ["home", "login"],
-                previewUrl: "https://registry.example.test/previews/example.theme-1.2.0.webp",
+                previewUrl:
+                  "https://registry.example.test/previews/example.theme-1.2.0.webp",
               },
               {
                 type: "plugin",
@@ -110,7 +113,8 @@ describe("extension marketplace", () => {
                 apiVersion: 1,
                 publisher: "community",
                 repo: "acme/mismatch",
-                downloadUrl: "https://downloads.example.test/acme.mismatch-1.0.0.zip",
+                downloadUrl:
+                  "https://downloads.example.test/acme.mismatch-1.0.0.zip",
                 sha256: mismatchedHash,
                 size: mismatchedBytes.byteLength,
                 defaultLocale: "en-US",
@@ -276,14 +280,20 @@ describe("extension marketplace", () => {
         version: "1.0.0",
       });
       expect(badSum.status).toBe(502);
-      expect((await badSum.json()).error.code).toBe("PACKAGE_CHECKSUM_MISMATCH");
+      expect((await badSum.json()).error.code).toBe(
+        "PACKAGE_CHECKSUM_MISMATCH",
+      );
       corruptPluginDownload = false;
 
       // Manifest mismatch inside archive is rejected and staging cleaned up
-      const mismatchRes = await ownerReq("/api/plugins/inspect-market", "POST", {
-        id: "acme.mismatch",
-        version: "1.0.0",
-      });
+      const mismatchRes = await ownerReq(
+        "/api/plugins/inspect-market",
+        "POST",
+        {
+          id: "acme.mismatch",
+          version: "1.0.0",
+        },
+      );
       expect(mismatchRes.status).toBe(400);
       expect((await mismatchRes.json()).error.code).toBe(
         "PLUGIN_PACKAGE_INVALID",

@@ -27,26 +27,26 @@ generate(
 
 ### Input
 
-| Field | Description |
-| --- | --- |
-| `record` | File ID (`record.id`), creation time (`createdAt` Unix ms timestamp), origin, owner, and organization data; see [File Context and Organization](./plugin-config.md#file-context-and-organization) |
-| `metadata` | Final image metadata after upload processing: `mimeType: string \| null`, `byteSize: number \| null`, `width: number \| null`, `height: number \| null`, plus optional `animated?: boolean` and `alpha?: boolean` |
-| `originalName` | Optional original filename. Sanitize special characters before embedding it into a path—never use it verbatim |
-| `context` | Contains abort `signal: AbortSignal`, `requestId: string`, and `log(level, event, fields?)` |
+| Field          | Description                                                                                                                                                                                                       |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `record`       | File ID (`record.id`), creation time (`createdAt` Unix ms timestamp), origin, owner, and organization data; see [File Context and Organization](./plugin-config.md#file-context-and-organization)                 |
+| `metadata`     | Final image metadata after upload processing: `mimeType: string \| null`, `byteSize: number \| null`, `width: number \| null`, `height: number \| null`, plus optional `animated?: boolean` and `alpha?: boolean` |
+| `originalName` | Optional original filename. Sanitize special characters before embedding it into a path—never use it verbatim                                                                                                     |
+| `context`      | Contains abort `signal: AbortSignal`, `requestId: string`, and `log(level, event, fields?)`                                                                                                                       |
 
 ### Return Value
 
-| Field | Required | Description |
-| --- | --- | --- |
-| `logicalKey` | Yes | Relative public path appended after the Upload Profile's public prefix |
-| `storageKey` | No | Object key passed to storage plugins; **defaults to `logicalKey` when omitted** |
+| Field        | Required | Description                                                                     |
+| ------------ | -------- | ------------------------------------------------------------------------------- |
+| `logicalKey` | Yes      | Relative public path appended after the Upload Profile's public prefix          |
+| `storageKey` | No       | Object key passed to storage plugins; **defaults to `logicalKey` when omitted** |
 
 Returning `logicalKey` alone is enough for most cases. To decouple the public URL path from the underlying storage key, return both:
 
 ```ts
 return {
   logicalKey: "2026/10/18/abc.jpg", // Public URL: /photos/2026/10/18/abc.jpg
-  storageKey: "objects/abc.jpg",    // Storage key: objects/abc.jpg
+  storageKey: "objects/abc.jpg", // Storage key: objects/abc.jpg
 };
 ```
 

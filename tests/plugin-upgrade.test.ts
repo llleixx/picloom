@@ -148,7 +148,11 @@ test("storage upgrade previews credentials and required fields, preserves identi
     });
     expect(response.status).toBe(200);
     const view = await response.json();
-    expect(view).toMatchObject({ id: source.id, version: "2.0.0", ready: true });
+    expect(view).toMatchObject({
+      id: source.id,
+      version: "2.0.0",
+      ready: true,
+    });
     expect(JSON.stringify(view)).not.toContain("old-secret");
     expect(await f.app.plugins.revealSecret(source.id, "/apiKey")).toBe(
       "old-secret",
@@ -190,8 +194,7 @@ test("owned stage upgrades validate parameters, keep IDs and retain saved config
           } as const,
           paramsSchema: {
             type: "object",
-            properties:
-              version === "1.0.0" ? { old: { type: "string" } } : {},
+            properties: version === "1.0.0" ? { old: { type: "string" } } : {},
             additionalProperties: false,
           },
           async createInstance({ config }) {
@@ -311,7 +314,10 @@ test("upgrade refuses stale credentials and failed migrations without changing t
       kind: "path",
       apiVersion: 1,
       configSchemaVersion: 1,
-      configSchema: { type: "object", properties: { token: { type: "string", "x-sensitive": true } } },
+      configSchema: {
+        type: "object",
+        properties: { token: { type: "string", "x-sensitive": true } },
+      },
       ...(version === "3.0.0"
         ? {
             async migrateConfig() {
@@ -393,7 +399,9 @@ test("upgrade refuses stale credentials and failed migrations without changing t
       saved.id,
     );
     expect(upgraded.path).toMatchObject({ key, version: "2.0.0" });
-    expect(await f.app.plugins.revealSecret(key, "/token")).toBe("edited-token");
+    expect(await f.app.plugins.revealSecret(key, "/token")).toBe(
+      "edited-token",
+    );
   } finally {
     await f.close();
   }

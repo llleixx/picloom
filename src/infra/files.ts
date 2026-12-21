@@ -93,7 +93,9 @@ export function scopedInput(
     metadata: input.metadata,
     openRead: openScoped,
     async readBytes(options) {
-      const readSignal = options?.signal ? AbortSignal.any([signal, options.signal]) : signal;
+      const readSignal = options?.signal
+        ? AbortSignal.any([signal, options.signal])
+        : signal;
       readSignal.throwIfAborted();
       if (
         options?.maxBytes !== undefined &&
@@ -102,7 +104,11 @@ export function scopedInput(
       ) {
         throw new PluginError("RESOURCE_LIMIT", "File exceeds size limit");
       }
-      return readStreamToBytes(await openScoped(), options?.maxBytes, readSignal);
+      return readStreamToBytes(
+        await openScoped(),
+        options?.maxBytes,
+        readSignal,
+      );
     },
   };
   return {

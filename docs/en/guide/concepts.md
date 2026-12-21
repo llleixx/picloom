@@ -2,11 +2,11 @@
 
 ## Plugin Types and Responsibilities
 
-| Type | Responsibility | Examples | Configured At |
-| --- | --- | --- | --- |
-| Path plugin | Generates an image's public path and storage path | Random Path, Date Path, Template Path | Configuration → Upload Profiles |
-| Storage plugin | Writes, reads, and deletes actual files | Local Storage, S3-Compatible Storage | Configuration → Storage Sources |
-| Processor plugin | Transforms images or runs moderation and notifications | Image Processing, Watermark, Telegram Notification, Tencent Cloud Moderation | Configuration → Pipelines |
+| Type             | Responsibility                                         | Examples                                                                     | Configured At                   |
+| ---------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------- |
+| Path plugin      | Generates an image's public path and storage path      | Random Path, Date Path, Template Path                                        | Configuration → Upload Profiles |
+| Storage plugin   | Writes, reads, and deletes actual files                | Local Storage, S3-Compatible Storage                                         | Configuration → Storage Sources |
+| Processor plugin | Transforms images or runs moderation and notifications | Image Processing, Watermark, Telegram Notification, Tencent Cloud Moderation | Configuration → Pipelines       |
 
 Configuring a plugin creates a reusable instance. For example, filling in an endpoint, bucket, and credentials for `S3-Compatible Storage` creates a readable and writable **storage source**; the same plugin can be configured multiple times to connect different buckets or run in multiple pipeline steps.
 
@@ -28,13 +28,13 @@ After creating storage sources, add them to a **storage group**, which controls 
 
 For example, a "Blog Images" setup:
 
-| Component | Example Configuration | Role |
-| --- | --- | --- |
-| Storage source | `Local Storage`, root directory `./images` | Provides an actual storage location |
-| Storage group | Includes the source above, `1` copy | Saves one copy to local storage |
-| Upload pipeline | `Watermark` step with text `example.com` | Adds a watermark to newly uploaded images |
-| Upload profile | Name "Blog Images", public prefix `/blog/`, `Random Path`, using the storage group and upload pipeline above | Provides a selectable entry point on the upload page |
-| Access pipeline | `Access pipeline` with `Image Processing` step, enabling `w` and `format` | Enables thumbnails and format conversion via query parameters |
+| Component       | Example Configuration                                                                                        | Role                                                          |
+| --------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| Storage source  | `Local Storage`, root directory `./images`                                                                   | Provides an actual storage location                           |
+| Storage group   | Includes the source above, `1` copy                                                                          | Saves one copy to local storage                               |
+| Upload pipeline | `Watermark` step with text `example.com`                                                                     | Adds a watermark to newly uploaded images                     |
+| Upload profile  | Name "Blog Images", public prefix `/blog/`, `Random Path`, using the storage group and upload pipeline above | Provides a selectable entry point on the upload page          |
+| Access pipeline | `Access pipeline` with `Image Processing` step, enabling `w` and `format`                                    | Enables thumbnails and format conversion via query parameters |
 
 Uploaders only need to pick "Blog Images" without specifying storage locations or watermark rules each time. If you need a separate rule set, create another profile such as "Screenshots" (prefix `/screenshots/`) sharing the same storage group without an upload pipeline.
 

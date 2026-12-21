@@ -10,13 +10,13 @@
 
 ## 配置
 
-| 字段 | 含义 | 必填 | 默认值 | 约束 |
-| --- | --- | --- | --- | --- |
-| `botToken` | 机器人令牌 | 是 | — | 敏感 |
-| `chatId` | 聊天 ID | 是 | — | 数字字符串，可为负数 |
-| `statuses` | 通知状态 | 是 | `["block", "delete"]` | `pass`、`block`、`delete` 中选 1–3 项 |
-| `includeDetails` | 附带前序步骤详情 | 是 | `false` | — |
-| `timeoutMs` | 超时（毫秒） | 是 | `10000` | ≥ 100；≤ 120000；高级 |
+| 字段             | 含义             | 必填 | 默认值                | 约束                                  |
+| ---------------- | ---------------- | ---- | --------------------- | ------------------------------------- |
+| `botToken`       | 机器人令牌       | 是   | —                     | 敏感                                  |
+| `chatId`         | 聊天 ID          | 是   | —                     | 数字字符串，可为负数                  |
+| `statuses`       | 通知状态         | 是   | `["block", "delete"]` | `pass`、`block`、`delete` 中选 1–3 项 |
+| `includeDetails` | 附带前序步骤详情 | 是   | `false`               | —                                     |
+| `timeoutMs`      | 超时（毫秒）     | 是   | `10000`               | ≥ 100；≤ 120000；高级                 |
 
 ## 使用示例
 
@@ -24,10 +24,7 @@
 
 ```json
 {
-  "statuses": [
-    "block",
-    "delete"
-  ],
+  "statuses": ["block", "delete"],
   "includeDetails": true,
   "timeoutMs": 10000,
   "botToken": "123456:YOUR_BOT_TOKEN",

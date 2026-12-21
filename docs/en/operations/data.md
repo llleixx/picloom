@@ -2,12 +2,12 @@
 
 ## Data to Preserve
 
-| Data | Contents | How to preserve |
-| --- | --- | --- |
-| Database | Accounts, file records, public paths, replica relations, tags, collections, and plugin configs | Built-in backup for SQLite; database tools for PostgreSQL |
-| Application files | `site-settings.json` (runtime settings and active theme snapshot), plugin packages (`plugins/`), theme packages (`themes/`), upload and task staging files (`uploads/`, `temp/`) | Back up together with the database |
-| Image content | Original images in local storage directories, or remote objects in S3, WebDAV, etc. | Plugin-declared local directories are included in built-in backups; remote objects are protected by their storage provider |
-| Deployment config | `compose.yml`, `.env` (including `ENCRYPTION_KEY`), volume mounts | Back up separately |
+| Data              | Contents                                                                                                                                                                         | How to preserve                                                                                                            |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Database          | Accounts, file records, public paths, replica relations, tags, collections, and plugin configs                                                                                   | Built-in backup for SQLite; database tools for PostgreSQL                                                                  |
+| Application files | `site-settings.json` (runtime settings and active theme snapshot), plugin packages (`plugins/`), theme packages (`themes/`), upload and task staging files (`uploads/`, `temp/`) | Back up together with the database                                                                                         |
+| Image content     | Original images in local storage directories, or remote objects in S3, WebDAV, etc.                                                                                              | Plugin-declared local directories are included in built-in backups; remote objects are protected by their storage provider |
+| Deployment config | `compose.yml`, `.env` (including `ENCRYPTION_KEY`), volume mounts                                                                                                                | Back up separately                                                                                                         |
 
 Derived cache (`cache/`) can be regenerated on demand and does not need to be backed up. Copying only the image directory cannot restore accounts, public paths, or replica records. If a broken theme prevents you from accessing the UI, see [Restore Default Pages](../guide/themes.md#restore-default-pages) to recover admin access.
 
@@ -15,10 +15,10 @@ Derived cache (`cache/`) can be regenerated on demand and does not need to be ba
 
 For SQLite deployments, the Owner operates backups in **System → Maintenance → Backup & Restore**:
 
-| Scope | Contents |
-| --- | --- |
+| Scope    | Contents                                                                                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Included | `database.sqlite`, `site-settings.json`, `plugins/`, `themes/`, `uploads/`, `temp/`, local directories declared by storage plugins, current `ENCRYPTION_KEY` |
-| Excluded | Remote storage objects (such as S3), derived cache, `compose.yml`, and `.env` |
+| Excluded | Remote storage objects (such as S3), derived cache, `compose.yml`, and `.env`                                                                                |
 
 Backup limits: `5 GiB` maximum compressed archive size, `50 GiB` maximum expanded size (about 1,000,000 entries). Local storage directories must not contain the application data or backup directory, and symbolic links are not supported. Backup archives contain plugin credentials and the decryption key—restrict access after downloading.
 
@@ -32,12 +32,12 @@ Restoring requires the backup to match the running Picloom version and database 
 1. Under **System → Maintenance → Backup & Restore**, click **Restore Backup** to upload a `.tar.gz` archive (this only adds it to the list without overwriting data), or pick an existing backup in the list.
 2. Click **Restore** next to the target backup, confirm **Restore** in the dialog, and sign in again after completion.
 
-| Item | Behavior after restore |
-| --- | --- |
-| Database and application data | Replaced as a complete set with the backup contents; previous data is moved to a sibling `app.before-restore-<random-id>` directory (delete it manually once verified) |
-| Local images | Migrated into `DATA_DIR/originals/<storage-source-id>` with storage source paths updated automatically; not written back to original external mount paths, and original external directories are not deleted |
-| Plugin credentials | Decrypted using the key stored in the backup and re-encrypted with the current deployment's `ENCRYPTION_KEY`; no need to edit the target `.env` key |
-| Accounts and credentials | Restored to the backed-up accounts and passwords; existing browser sessions are invalidated while upload tokens are preserved |
+| Item                          | Behavior after restore                                                                                                                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Database and application data | Replaced as a complete set with the backup contents; previous data is moved to a sibling `app.before-restore-<random-id>` directory (delete it manually once verified)                                       |
+| Local images                  | Migrated into `DATA_DIR/originals/<storage-source-id>` with storage source paths updated automatically; not written back to original external mount paths, and original external directories are not deleted |
+| Plugin credentials            | Decrypted using the key stored in the backup and re-encrypted with the current deployment's `ENCRYPTION_KEY`; no need to edit the target `.env` key                                                          |
+| Accounts and credentials      | Restored to the backed-up accounts and passwords; existing browser sessions are invalidated while upload tokens are preserved                                                                                |
 
 ## PostgreSQL & Manual Backups
 

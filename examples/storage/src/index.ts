@@ -13,7 +13,10 @@ export default definePlugin({
       "package.name": "Example local storage",
       "settings.root.label": "Root directory",
     },
-    "zh-CN": { "package.name": "本地存储示例", "settings.root.label": "根目录" },
+    "zh-CN": {
+      "package.name": "本地存储示例",
+      "settings.root.label": "根目录",
+    },
   },
   localDirectory: { configPath: "/root" },
   configSchemaVersion: 1,
@@ -66,7 +69,10 @@ export default definePlugin({
           typeof locator !== "object" ||
           typeof locator.key !== "string"
         )
-          throw new PluginError("INVALID_INPUT", "Missing confirmed local locator");
+          throw new PluginError(
+            "INVALID_INPUT",
+            "Missing confirmed local locator",
+          );
         await remove(await safePath(root, locator.key));
       },
     };

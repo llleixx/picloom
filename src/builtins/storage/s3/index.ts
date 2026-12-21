@@ -16,7 +16,11 @@ import {
   type Locator,
 } from "@picloom/plugin-sdk";
 import { logicalKey as storageKey, retainStream } from "@picloom/plugin-sdk/fs";
-import { decodeCursor, encodeCursor, scanScope } from "@picloom/plugin-sdk/scan";
+import {
+  decodeCursor,
+  encodeCursor,
+  scanScope,
+} from "@picloom/plugin-sdk/scan";
 
 function failureCode(error: unknown) {
   const status = (error as { $metadata?: { httpStatusCode?: number } })
@@ -337,9 +341,13 @@ export const s3Storage = definePlugin({
             ?.httpStatusCode === 404
         )
           return false;
-        throw new PluginError(failureCode(e), "S3 object ownership check failed", {
-          retryable: retryable(e, true),
-        });
+        throw new PluginError(
+          failureCode(e),
+          "S3 object ownership check failed",
+          {
+            retryable: retryable(e, true),
+          },
+        );
       }
     };
     return {

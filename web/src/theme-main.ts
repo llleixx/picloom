@@ -48,7 +48,10 @@ function navigate(path: string) {
   void render();
 }
 
-const runtime = createThemeRuntime(navigate, Boolean(previewId && previewVersion));
+const runtime = createThemeRuntime(
+  navigate,
+  Boolean(previewId && previewVersion),
+);
 window.addEventListener("popstate", () => {
   void render();
 });
@@ -122,8 +125,7 @@ async function render() {
       selected.manifest.id === "builtin.default";
     const entry = selected.manifest.pages[page];
     const effective = entry ? selected : builtinDefaultView;
-    const useBuiltin =
-      isBuiltin || !entry;
+    const useBuiltin = isBuiltin || !entry;
     const styles = useBuiltin
       ? [defaultStyles]
       : [...(effective.manifest.styles ?? []), ...(entry!.styles ?? [])].map(

@@ -205,10 +205,9 @@ export async function openPostgres(
         );
       if (!rows.length) {
         await conn.unsafe(sql);
-        await conn.unsafe(
-          "INSERT INTO schema_info(id,checksum) VALUES(1,$1)",
-          [checksum],
-        );
+        await conn.unsafe("INSERT INTO schema_info(id,checksum) VALUES(1,$1)", [
+          checksum,
+        ]);
       }
       await conn.unsafe("COMMIT");
     } catch (error) {

@@ -63,14 +63,18 @@ function validateThemeField(field: unknown) {
   const root =
     field && typeof field === "object" && (field as any).type === "object"
       ? (field as Schema)
-      : ({ type: "object", properties: { value: field as FieldSchema } } as Schema);
+      : ({
+          type: "object",
+          properties: { value: field as FieldSchema },
+        } as Schema);
   assertSchema(root, "/configSchema", "theme");
   assertDeclaration(root, "/configSchema", "theme");
 }
 
 function assertThemeConfig(schema: FieldSchema, value: unknown) {
   const res = validateThemeConfig(schema, value);
-  if (!res.ok) throw new Error(res.errors[0]?.message ?? "Invalid theme config");
+  if (!res.ok)
+    throw new Error(res.errors[0]?.message ?? "Invalid theme config");
   return res.value;
 }
 
@@ -202,7 +206,9 @@ test("omitted theme schemas normalize like plugin schemas and reject undeclared 
     }),
   ).toEqual(normalized);
   expect(
-    validateThemeConfig(normalized.configSchema, undefined, { initialize: true }),
+    validateThemeConfig(normalized.configSchema, undefined, {
+      initialize: true,
+    }),
   ).toEqual({ ok: true, value: {} });
   expect(validateThemeConfig(normalized.configSchema, {})).toEqual({
     ok: true,
@@ -755,8 +761,18 @@ test("request defaults only initialize explicitly and scalar transport preserves
     expect(() =>
       requestParameters(schema, ["count"], { count }, "body"),
     ).toThrow();
-  expect(sameParameterDefault({ type: "boolean", default: false }, { type: "boolean" })).toBe(false);
-  expect(sameParameterDefault({ type: "integer", default: 0 }, { type: "integer", default: 0 })).toBe(true);
+  expect(
+    sameParameterDefault(
+      { type: "boolean", default: false },
+      { type: "boolean" },
+    ),
+  ).toBe(false);
+  expect(
+    sameParameterDefault(
+      { type: "integer", default: 0 },
+      { type: "integer", default: 0 },
+    ),
+  ).toBe(true);
   expect(() =>
     assertParamsSchema({ ...schema, required: ["flag"] } as any),
   ).toThrow();

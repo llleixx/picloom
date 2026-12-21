@@ -12,13 +12,13 @@ Resize images and adjust format and quality during upload, access or post-save p
 
 Upload and post-save steps accept all fields below; access steps use `{}` as fixed configuration. Upload and access steps can expose `w`, `h`, `fit`, `q` and `format` as request parameters with the same constraints when enabled on the pipeline step.
 
-| Field | Meaning | Required | Default | Constraints |
-| --- | --- | --- | --- | --- |
-| `w` | Width (px) | No | — | ≥ 1 |
-| `h` | Height (px) | No | — | ≥ 1 |
-| `fit` | Fit | No | — | `inside`, `cover`, `contain`, `fill` |
-| `q` | Quality | No | — | ≥ 1; ≤ 100 |
-| `format` | Output format | No | — | `jpeg`, `png`, `webp` |
+| Field    | Meaning       | Required | Default | Constraints                          |
+| -------- | ------------- | -------- | ------- | ------------------------------------ |
+| `w`      | Width (px)    | No       | —       | ≥ 1                                  |
+| `h`      | Height (px)   | No       | —       | ≥ 1                                  |
+| `fit`    | Fit           | No       | —       | `inside`, `cover`, `contain`, `fill` |
+| `q`      | Quality       | No       | —       | ≥ 1; ≤ 100                           |
+| `format` | Output format | No       | —       | `jpeg`, `png`, `webp`                |
 
 ## Usage example
 
@@ -42,12 +42,12 @@ Upload request parameters override matching fixed step fields; access transforms
 
 For a 1600 × 900 source image with `w=640&h=480`:
 
-| `fit` | Behavior | Result |
-| --- | --- | --- |
-| `inside` | Scale proportionally within bounds without cropping | 640 × 360 |
-| `cover` | Scale proportionally to fill, cropping excess edges | 640 × 480 |
-| `contain` | Scale proportionally within bounds, padding remaining space | 640 × 480 |
-| `fill` | Stretch to exact dimensions | 640 × 480 (aspect ratio changed) |
+| `fit`     | Behavior                                                    | Result                           |
+| --------- | ----------------------------------------------------------- | -------------------------------- |
+| `inside`  | Scale proportionally within bounds without cropping         | 640 × 360                        |
+| `cover`   | Scale proportionally to fill, cropping excess edges         | 640 × 480                        |
+| `contain` | Scale proportionally within bounds, padding remaining space | 640 × 480                        |
+| `fill`    | Stretch to exact dimensions                                 | 640 × 480 (aspect ratio changed) |
 
 Pass only `w` or `h` for single-axis proportional resizing, for example `<imageURL>?w=640&format=webp`.
 

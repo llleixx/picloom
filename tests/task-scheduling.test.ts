@@ -147,8 +147,7 @@ test("failed-write cleanup runs as a bounded deletion while unrelated tasks cont
     deletion: ReturnType<typeof spyOn> | undefined;
   let lease: ReturnType<typeof f.app.plugins.acquire<"storage">> | undefined;
   let recoveryLease:
-    | ReturnType<typeof f.app.plugins.acquire<"storage">>
-    | undefined;
+    ReturnType<typeof f.app.plugins.acquire<"storage">> | undefined;
   try {
     f.app.config.deleteConcurrency = 2;
     const a = await upload(f),

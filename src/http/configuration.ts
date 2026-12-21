@@ -156,7 +156,8 @@ export async function configurationRequest(
       const definition = app.plugins
         .manifestsView()
         .find(
-          (d) => d.manifest.id === b.pluginId && d.manifest.version === b.version,
+          (d) =>
+            d.manifest.id === b.pluginId && d.manifest.version === b.version,
         );
       if (definition?.manifest.kind !== "storage")
         throw new AppError("INVALID_INPUT", "这里只能创建存储源");
@@ -170,8 +171,7 @@ export async function configurationRequest(
         maxStorageBytes: b.maxStorageBytes as number | null | undefined,
         expectedVersion: b.expectedVersion as number | undefined,
         upgrade: b.upgrade as
-          | import("../../shared/config").UpgradeIntent
-          | undefined,
+          import("../../shared/config").UpgradeIntent | undefined,
       });
       return json(await app.plugins.view(value.id), id ? 200 : 201);
     }

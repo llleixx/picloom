@@ -387,7 +387,10 @@ test("checkbox hit area, shift range selection and pagination controls", async (
     await expect(cards.nth(i).getByRole("checkbox")).toBeChecked();
   await expect(cards.nth(4).getByRole("checkbox")).not.toBeChecked();
 
-  await cards.nth(1).getByRole("checkbox").click({ modifiers: ["Shift"] });
+  await cards
+    .nth(1)
+    .getByRole("checkbox")
+    .click({ modifiers: ["Shift"] });
   await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
   await expect(cards.nth(0).getByRole("checkbox")).toBeChecked();
   for (const i of [1, 2, 3])

@@ -4,20 +4,20 @@
 
 ## 文档目录
 
-| 位置 | 内容 |
-| --- | --- |
-| `docs/en/` | 英文文档（通过 `rewrites` 映射为站点根路径 `/`） |
-| `docs/zh/` | 中文文档（访问前缀 `/zh/`，目录结构与 `docs/en/` 一一对应） |
-| `docs/<locale>/guide/` | 用户概念与操作指南 |
-| `docs/<locale>/operations/` | 部署、备份与运行维护 |
-| `docs/<locale>/development/` | 插件开发、主题开发与核心开发 |
-| `docs/<locale>/reference/` | 设置、环境变量、HTTP API、官方插件与术语参考 |
-| `docs/.vitepress/en.ts`、`docs/.vitepress/zh.ts` | 英文与中文顶栏、侧栏及界面文案配置 |
-| `docs/.vitepress/config.mts` | 站点基础路径、`rewrites`、多语言、本地搜索与 Mermaid 配置 |
-| `docs/.vitepress/theme/` | 自定义样式与主题扩展 |
-| `docs/public/` | 站点图标等静态资源（`picloom.svg` 与 `web/public/assets/picloom.svg` 保持一致） |
-| `docs/package.json`、`docs/bun.lock` | 文档站独立依赖与锁文件 |
-| `.github/workflows/docs.yml` | GitHub Pages 构建与部署工作流 |
+| 位置                                             | 内容                                                                            |
+| ------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `docs/en/`                                       | 英文文档（通过 `rewrites` 映射为站点根路径 `/`）                                |
+| `docs/zh/`                                       | 中文文档（访问前缀 `/zh/`，目录结构与 `docs/en/` 一一对应）                     |
+| `docs/<locale>/guide/`                           | 用户概念与操作指南                                                              |
+| `docs/<locale>/operations/`                      | 部署、备份与运行维护                                                            |
+| `docs/<locale>/development/`                     | 插件开发、主题开发与核心开发                                                    |
+| `docs/<locale>/reference/`                       | 设置、环境变量、HTTP API、官方插件与术语参考                                    |
+| `docs/.vitepress/en.ts`、`docs/.vitepress/zh.ts` | 英文与中文顶栏、侧栏及界面文案配置                                              |
+| `docs/.vitepress/config.mts`                     | 站点基础路径、`rewrites`、多语言、本地搜索与 Mermaid 配置                       |
+| `docs/.vitepress/theme/`                         | 自定义样式与主题扩展                                                            |
+| `docs/public/`                                   | 站点图标等静态资源（`picloom.svg` 与 `web/public/assets/picloom.svg` 保持一致） |
+| `docs/package.json`、`docs/bun.lock`             | 文档站独立依赖与锁文件                                                          |
+| `.github/workflows/docs.yml`                     | GitHub Pages 构建与部署工作流                                                   |
 
 `docs/dev/` 为本地忽略的内部设计草稿目录，不纳入文档站构建。
 

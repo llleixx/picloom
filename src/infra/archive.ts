@@ -22,7 +22,8 @@ export function archiveFiles(
 ): Map<string, Uint8Array> {
   const maxZipBytes = limits.maxZipBytes ?? PLUGIN_PACKAGE_LIMIT;
   const maxExpandedBytes = limits.maxExpandedBytes ?? PLUGIN_EXPANDED_LIMIT;
-  const invalid = () => invalidArchive(Math.round(maxExpandedBytes / 1024 ** 2));
+  const invalid = () =>
+    invalidArchive(Math.round(maxExpandedBytes / 1024 ** 2));
   if (!bytes.length || bytes.length > maxZipBytes) throw invalid();
   const b = Buffer.from(bytes);
   let end = b.length - 22;

@@ -281,7 +281,10 @@ test("package assets, tracked workers, validateConfig messages, init_error_json 
       },
     });
     f.app.plugins.register(
-      { ...plugin, manifest: { ...plugin.manifest, workers: ["workers/echo.js"] } },
+      {
+        ...plugin,
+        manifest: { ...plugin.manifest, workers: ["workers/echo.js"] },
+      },
       { source: "external", packageRoot: pkgDir },
     );
 
@@ -371,16 +374,22 @@ test("storage selection uses the size after upload processing", async () => {
     const chain = await f.app.configuration.savePipeline({
       name: "Compress PNG",
       kind: "upload",
-      steps: [{
-        pluginId: "builtin.sharp",
-        version: "1.0.0",
-        config: { format: "png" },
-        onNotApplicable: "abort",
-      }],
+      steps: [
+        {
+          pluginId: "builtin.sharp",
+          version: "1.0.0",
+          config: { format: "png" },
+          onNotApplicable: "abort",
+        },
+      ],
     });
     const profile = await f.app.configuration.profile(f.profileId);
     await f.app.configuration.saveProfile(
-      { ...profile, uploadPipelineId: chain.id, expectedVersion: profile.configVersion },
+      {
+        ...profile,
+        uploadPipelineId: chain.id,
+        expectedVersion: profile.configVersion,
+      },
       profile.id,
     );
     const group = await f.app.configuration.group(profile.storageGroupId);
@@ -395,7 +404,10 @@ test("storage selection uses the size after upload processing", async () => {
     const stored = await f.app.db.read((r) => r.file(id));
     expect(stored!.byte_size!).toBeLessThan(maxFileBytes);
 
-    const large = await sharp(f.png).resize(400).png({ compressionLevel: 0 }).toBuffer();
+    const large = await sharp(f.png)
+      .resize(400)
+      .png({ compressionLevel: 0 })
+      .toBuffer();
     const rejected = await f.upload(undefined, large);
     expect(rejected.status).toBe(413);
     expect((await rejected.json()).error).toMatchObject({
@@ -403,12 +415,16 @@ test("storage selection uses the size after upload processing", async () => {
       details: { limit: maxFileBytes },
     });
 
-    await f.app.db.transaction((r) => r.replaceMembers(group.id, [...members, ...group.members]));
+    await f.app.db.transaction((r) =>
+      r.replaceMembers(group.id, [...members, ...group.members]),
+    );
     const fallback = await f.upload(undefined, large);
     expect(fallback.status).toBe(201);
     const file = await fallback.json();
     const replicas = await f.app.db.read((r) => r.replicas(file.id));
-    expect(replicas.map((r) => r.storage_instance_id)).toEqual([group.members[0]!.instanceId]);
+    expect(replicas.map((r) => r.storage_instance_id)).toEqual([
+      group.members[0]!.instanceId,
+    ]);
   } finally {
     await f.close();
   }

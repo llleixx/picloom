@@ -64,17 +64,14 @@ test("Owner recovery revokes sessions, retains upload tokens, and rejects invali
       "at least 6",
     );
     expect((await f.request("/api/auth/session")).status).toBe(200);
-    expect(
-      await f.app.auth.recoverOwnerPassword("sixsix"),
-    ).toBe("admin");
+    expect(await f.app.auth.recoverOwnerPassword("sixsix")).toBe("admin");
     expect((await f.request("/api/auth/session")).status).toBe(401);
     await expect(
       f.app.auth.login("admin", "test-password-123", "old"),
     ).rejects.toThrow("Invalid login");
-    expect(
-      (await f.app.auth.login("admin", "sixsix", "new")).user
-        .id,
-    ).toBe(owner!.id);
+    expect((await f.app.auth.login("admin", "sixsix", "new")).user.id).toBe(
+      owner!.id,
+    );
     expect(
       (
         await f.app.auth.authenticate(
@@ -102,9 +99,9 @@ test("Owner recovery refuses missing or ambiguous Owner accounts", async () => {
         }),
     };
     const auth = new Auth(db as never, {} as never);
-    await expect(
-      auth.recoverOwnerPassword("sixsix"),
-    ).rejects.toThrow("exactly one Owner");
+    await expect(auth.recoverOwnerPassword("sixsix")).rejects.toThrow(
+      "exactly one Owner",
+    );
     expect(changed).toBe(false);
   }
 });

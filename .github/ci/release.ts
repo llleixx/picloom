@@ -187,12 +187,7 @@ export function parseGitLog(raw: string): CommitRecord[] {
 }
 
 type ChangelogCategory =
-  | "Added"
-  | "Changed"
-  | "Deprecated"
-  | "Removed"
-  | "Fixed"
-  | "Security";
+  "Added" | "Changed" | "Deprecated" | "Removed" | "Fixed" | "Security";
 
 const categoryOrder: ChangelogCategory[] = [
   "Added",

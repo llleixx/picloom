@@ -97,9 +97,7 @@ async function login() {
           @change="
             ctx.setMode(
               ($event.target as HTMLSelectElement).value as
-                | 'light'
-                | 'dark'
-                | 'auto',
+                'light' | 'dark' | 'auto',
             )
           "
           class="native-select px-2 text-xs sm:px-3 sm:text-sm"

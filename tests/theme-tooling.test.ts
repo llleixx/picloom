@@ -313,10 +313,15 @@ toolingTest(
       await writeFile(entryPath, updatedEntry);
       await writeFile(componentPath, component);
       await writeFile(stylePath, style);
-      await writeFile(entryPath, updatedEntry.replace("assets/home.css", "assets/missing.css"));
+      await writeFile(
+        entryPath,
+        updatedEntry.replace("assets/home.css", "assets/missing.css"),
+      );
       const missing = await run(["bun", "run", "check"], project, false);
       expect(missing.code).not.toBe(0);
-      expect(missing.err).toContain("Missing theme resource: assets/missing.css");
+      expect(missing.err).toContain(
+        "Missing theme resource: assets/missing.css",
+      );
       await writeFile(entryPath, updatedEntry);
       await run(["bun", "run", "typecheck"], project);
       await run(["bun", "run", "check"], project);

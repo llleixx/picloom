@@ -749,8 +749,7 @@ export class TaskExecutor {
               const targetInstance = requireValue(
                 await r.instance(target.storage_instance_id),
               );
-              const maxFileBytes =
-                this.plugins.maxFileBytes(targetInstance);
+              const maxFileBytes = this.plugins.maxFileBytes(targetInstance);
               if (
                 maxFileBytes !== undefined &&
                 (next.byte_size ?? 0) > maxFileBytes

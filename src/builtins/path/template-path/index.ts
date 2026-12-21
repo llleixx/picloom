@@ -96,9 +96,7 @@ export const templatePath = definePlugin({
       allowLogicalKey: false,
     });
     const rawStorage =
-      typeof config.storageTemplate === "string"
-        ? config.storageTemplate
-        : "";
+      typeof config.storageTemplate === "string" ? config.storageTemplate : "";
     const storageTemplate = rawStorage.trim()
       ? compileTemplate(rawStorage, { allowLogicalKey: true })
       : null;

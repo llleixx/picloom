@@ -30,12 +30,7 @@ export interface UploadItem {
   profileName: string;
   progress: number;
   status:
-    | "queued"
-    | "uploading"
-    | "processing"
-    | "success"
-    | "failed"
-    | "cancelled";
+    "queued" | "uploading" | "processing" | "success" | "failed" | "cancelled";
   resumable?: boolean;
   error?: DisplayMessage;
   result?: UploadResult;

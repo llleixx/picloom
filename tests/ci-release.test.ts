@@ -102,7 +102,9 @@ describe("release notes generation", () => {
   });
 
   test("extracts custom annotated tag notes while ignoring lightweight or default messages", () => {
-    expect(extractTagAnnotation("v1.1.0", "commit", "feat: something")).toBeNull();
+    expect(
+      extractTagAnnotation("v1.1.0", "commit", "feat: something"),
+    ).toBeNull();
     expect(extractTagAnnotation("v1.1.0", "tag", "v1.1.0\n")).toBeNull();
     expect(
       extractTagAnnotation(
@@ -178,11 +180,20 @@ describe("release notes generation", () => {
     try {
       const git = (...args: string[]) =>
         Bun.spawnSync(
-          ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", ...args],
+          [
+            "git",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            ...args,
+          ],
           { cwd: repo },
         );
       expect(git("init", "-q").exitCode).toBe(0);
-      expect(git("commit", "--allow-empty", "-m", "chore: initial").exitCode).toBe(0);
+      expect(
+        git("commit", "--allow-empty", "-m", "chore: initial").exitCode,
+      ).toBe(0);
       expect(git("tag", "v1.0.0").exitCode).toBe(0);
       expect(
         git(
@@ -192,7 +203,9 @@ describe("release notes generation", () => {
           "style(themes): add placeholder cover and align theme cards",
         ).exitCode,
       ).toBe(0);
-      expect(git("tag", "-a", "v1.0.1", "-m", "Highlight note").exitCode).toBe(0);
+      expect(git("tag", "-a", "v1.0.1", "-m", "Highlight note").exitCode).toBe(
+        0,
+      );
       const sha = new TextDecoder()
         .decode(git("rev-parse", "v1.0.1^{commit}").stdout)
         .trim();

@@ -55,10 +55,10 @@ read(
 
 Return one of two variants:
 
-| Mode | Return shape | Behavior |
-| --- | --- | --- |
-| Stream content | `{ type: "stream", stream }` | `stream` is a Web `ReadableStream<Uint8Array>`. When `mode === "stream"`, you **must** return a stream; the host sets response headers from file metadata |
-| Redirect | `{ type: "redirect", url, expiresAt? }` | Allowed only when `mode === "auto"`; must be a valid, unexpired, credential-free `http(s)` URL. `expiresAt` is a Unix ms timestamp (defaults to the site's `imageCacheMaxAge` if omitted; the host falls back to other ready replicas if invalid or expired) |
+| Mode           | Return shape                            | Behavior                                                                                                                                                                                                                                                     |
+| -------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Stream content | `{ type: "stream", stream }`            | `stream` is a Web `ReadableStream<Uint8Array>`. When `mode === "stream"`, you **must** return a stream; the host sets response headers from file metadata                                                                                                    |
+| Redirect       | `{ type: "redirect", url, expiresAt? }` | Allowed only when `mode === "auto"`; must be a valid, unexpired, credential-free `http(s)` URL. `expiresAt` is a Unix ms timestamp (defaults to the site's `imageCacheMaxAge` if omitted; the host falls back to other ready replicas if invalid or expired) |
 
 The returned stream is consumed after `read` returns—make sure underlying connections or handles are released when the stream finishes, errors, or is cancelled.
 
@@ -124,5 +124,6 @@ localDirectory: { configPath: "/root" },
 ```
 
 The target field in `configSchema` must be a non-sensitive, immutable (`"x-immutable": true`) string. Once declared:
+
 1. When an administrator enters a relative path (such as `./example-images`), the host resolves it to an absolute path relative to the application data directory before running Schema/`validateConfig` validation and persisting it, so the plugin always receives a resolved absolute path.
 2. The host automatically includes the directory in capacity accounting and in-app backups.

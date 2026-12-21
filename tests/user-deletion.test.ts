@@ -127,9 +127,9 @@ test("deleting an account clears personal data and credentials, retaining images
       }),
     ).rejects.toMatchObject({ status: 404 });
     const scope = f.app.files.organization.scope(alice.id);
-    await expect(
-      scope.ensureTag({ name: "late" }),
-    ).rejects.toMatchObject({ status: 404 });
+    await expect(scope.ensureTag({ name: "late" })).rejects.toMatchObject({
+      status: 404,
+    });
     await expect(
       scope.ensureCollection({ name: "late" }),
     ).rejects.toMatchObject({ status: 404 });

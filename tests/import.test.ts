@@ -44,7 +44,9 @@ test("a storage plugin can disable import per instance by omitting listFiles", a
       manifest,
       module: {
         ...localStorage.module,
-        async createInstance(ctx: Parameters<typeof localStorage.module.createInstance>[0]) {
+        async createInstance(
+          ctx: Parameters<typeof localStorage.module.createInstance>[0],
+        ) {
           const { listFiles: _omit, ...runtime } =
             await localStorage.module.createInstance(ctx);
           return runtime;
@@ -62,10 +64,14 @@ test("a storage plugin can disable import per instance by omitting listFiles", a
       ready: true,
       canImport: false,
     });
-    const response = await f.request(`/api/storage-sources/${src.id}/import`, "POST", {
-      publicPrefix: "/legacy/",
-      mimeTypes: ["image/png"],
-    });
+    const response = await f.request(
+      `/api/storage-sources/${src.id}/import`,
+      "POST",
+      {
+        publicPrefix: "/legacy/",
+        mimeTypes: ["image/png"],
+      },
+    );
     expect(response.status).toBe(400);
     expect((await response.json()).error.code).toBe("IMPORT_UNSUPPORTED");
   } finally {

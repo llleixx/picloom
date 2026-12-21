@@ -78,7 +78,15 @@ const inspected = shallowRef<PackageInspection<ThemeManifest> | null>(null),
   loadError = ref(""),
   busy = ref(false),
   activeAction = ref<
-    "" | "upload" | "stage" | "install" | "cancel" | "uninstall" | "save" | "default" | "toggle"
+    | ""
+    | "upload"
+    | "stage"
+    | "install"
+    | "cancel"
+    | "uninstall"
+    | "save"
+    | "default"
+    | "toggle"
   >(""),
   error = ref("");
 const editSession = ref(0);
@@ -106,8 +114,13 @@ const filteredMarketThemes = computed(() => {
     if (publisherFilter.value && item.publisher !== publisherFilter.value)
       return false;
     if (!q) return true;
-    return [item.name, item.description, item.id, item.author ?? "", item.repo]
-      .some((text) => text.toLowerCase().includes(q));
+    return [
+      item.name,
+      item.description,
+      item.id,
+      item.author ?? "",
+      item.repo,
+    ].some((text) => text.toLowerCase().includes(q));
   });
 });
 
@@ -143,8 +156,8 @@ function availableThemeUpdate(theme: InstalledTheme): MarketTheme | null {
 
 const hasConfigFields = computed(
   () =>
-    Object.keys(selected.value?.manifest.configSchema?.properties ?? {}).length >
-    0,
+    Object.keys(selected.value?.manifest.configSchema?.properties ?? {})
+      .length > 0,
 );
 const hasLocalizedFields = computed(() =>
   selected.value?.manifest.configSchema
@@ -541,8 +554,9 @@ onMounted(() => void reloadThemes());
             <div class="space-y-1">
               <h2 class="flex flex-wrap items-center gap-2 font-medium">
                 <span
-                  >{{ themeMeta(theme.manifest).name }} ·
-                  v{{ theme.manifest.version }}</span
+                  >{{ themeMeta(theme.manifest).name }} · v{{
+                    theme.manifest.version
+                  }}</span
                 >
                 <span
                   v-if="theme.source === 'builtin'"
@@ -746,7 +760,10 @@ onMounted(() => void reloadThemes());
             t("ui.retry")
           }}</Button>
         </div>
-        <p v-else-if="!filteredMarketThemes.length" class="py-16 text-center subtle">
+        <p
+          v-else-if="!filteredMarketThemes.length"
+          class="py-16 text-center subtle"
+        >
           {{ t("marketplace.empty") }}
         </p>
         <div v-else class="grid gap-4 md:grid-cols-2">
@@ -814,10 +831,7 @@ onMounted(() => void reloadThemes());
                   >{{ t(`marketplace.themePages.${pageName}`) }}</span
                 >
               </div>
-              <p
-                v-if="item.description"
-                class="text-sm text-muted-foreground"
-              >
+              <p v-if="item.description" class="text-sm text-muted-foreground">
                 {{ item.description }}
               </p>
               <div
@@ -964,8 +978,9 @@ onMounted(() => void reloadThemes());
         <DialogTitle>{{ t("themes.uninstallTitle") }}</DialogTitle>
         <DialogDescription>{{ t("themes.uninstallHint") }}</DialogDescription>
         <p v-if="removeTarget" class="text-sm">
-          {{ themeMeta(removeTarget.manifest).name }} ·
-          v{{ removeTarget.manifest.version }}
+          {{ themeMeta(removeTarget.manifest).name }} · v{{
+            removeTarget.manifest.version
+          }}
         </p>
         <p v-if="error" role="alert" class="error-box">{{ error }}</p>
         <div class="flex justify-end gap-2">

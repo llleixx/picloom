@@ -12,22 +12,22 @@
 
 标为“固定”的字段创建后不可修改。
 
-| 字段 | 含义 | 必填 | 默认值 | 约束 |
-| --- | --- | --- | --- | --- |
-| `endpoint` | 端点 | 否 | — | HTTP(S)，不含账号密码；固定 |
-| `region` | 区域 | 是 | — | 固定 |
-| `bucket` | 存储桶 | 是 | — | 固定 |
-| `keyPrefix` | 对象前缀 | 否 | `""` | 固定；高级 |
-| `forcePathStyle` | 路径寻址 | 是 | `true` | 固定 |
-| `accessKeyId` | 访问密钥 ID | 是 | — | 敏感 |
-| `secretAccessKey` | 访问密钥 | 是 | — | 敏感 |
-| `sessionToken` | 会话令牌 | 否 | — | 敏感；高级 |
-| `readMode` | 读取方式 | 是 | `"proxy"` | `proxy`, `signed`, `public` |
-| `publicBaseUrl` | 公开访问基础 URL | `public` 模式 | — | HTTP(S)，可带路径；不含账号密码、查询参数或片段 |
-| `signedUrlSeconds` | 签名链接有效期（秒） | `signed` 模式 | `300` | ≥ 1；≤ 604800 |
-| `multipartThresholdMiB` | 分片阈值（MiB） | 是 | `64` | ≥ 5；≤ 5120；高级 |
-| `partSizeMiB` | 分片大小（MiB） | 是 | `16` | ≥ 5；≤ 512；高级 |
-| `partConcurrency` | 分片并发数 | 是 | `3` | ≥ 1；≤ 8；高级 |
+| 字段                    | 含义                 | 必填          | 默认值    | 约束                                            |
+| ----------------------- | -------------------- | ------------- | --------- | ----------------------------------------------- |
+| `endpoint`              | 端点                 | 否            | —         | HTTP(S)，不含账号密码；固定                     |
+| `region`                | 区域                 | 是            | —         | 固定                                            |
+| `bucket`                | 存储桶               | 是            | —         | 固定                                            |
+| `keyPrefix`             | 对象前缀             | 否            | `""`      | 固定；高级                                      |
+| `forcePathStyle`        | 路径寻址             | 是            | `true`    | 固定                                            |
+| `accessKeyId`           | 访问密钥 ID          | 是            | —         | 敏感                                            |
+| `secretAccessKey`       | 访问密钥             | 是            | —         | 敏感                                            |
+| `sessionToken`          | 会话令牌             | 否            | —         | 敏感；高级                                      |
+| `readMode`              | 读取方式             | 是            | `"proxy"` | `proxy`, `signed`, `public`                     |
+| `publicBaseUrl`         | 公开访问基础 URL     | `public` 模式 | —         | HTTP(S)，可带路径；不含账号密码、查询参数或片段 |
+| `signedUrlSeconds`      | 签名链接有效期（秒） | `signed` 模式 | `300`     | ≥ 1；≤ 604800                                   |
+| `multipartThresholdMiB` | 分片阈值（MiB）      | 是            | `64`      | ≥ 5；≤ 5120；高级                               |
+| `partSizeMiB`           | 分片大小（MiB）      | 是            | `16`      | ≥ 5；≤ 512；高级                                |
+| `partConcurrency`       | 分片并发数           | 是            | `3`       | ≥ 1；≤ 8；高级                                  |
 
 直接读取原图时，`proxy` 由 Picloom 转发内容流，`signed` 重定向到有效期为 `signedUrlSeconds` 的临时签名 URL，`public` 重定向到 `<publicBaseUrl>/<URL 编码后的对象键>` 且不额外拼接桶名（例如 `https://img.example.com/assets/photos/2026/a.png`，对象需已可通过该地址公开访问）。图片处理、缩略图、上传、删除和枚举始终通过 S3 API 执行。
 

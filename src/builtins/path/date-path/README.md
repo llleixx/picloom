@@ -10,9 +10,9 @@ Build image paths from the upload date and the hyphenless file ID.
 
 ## Configuration
 
-| Field | Meaning | Required | Default | Constraints |
-| --- | --- | --- | --- | --- |
-| `timezone` | Time zone used to calculate year, month, and day | No | `UTC` | Valid IANA time zone (for example `UTC` or `Asia/Shanghai`); empty defaults to `UTC` |
+| Field      | Meaning                                          | Required | Default | Constraints                                                                          |
+| ---------- | ------------------------------------------------ | -------- | ------- | ------------------------------------------------------------------------------------ |
+| `timezone` | Time zone used to calculate year, month, and day | No       | `UTC`   | Valid IANA time zone (for example `UTC` or `Asia/Shanghai`); empty defaults to `UTC` |
 
 ## Usage example
 

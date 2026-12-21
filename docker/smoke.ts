@@ -167,7 +167,14 @@ PUBLISH_ADDRESS=127.0.0.1
     // The offline CLI must open the existing database with the server stopped.
     await compose("stop", "picloom");
     assert.match(
-      await compose("run", "--rm", "--no-deps", "picloom", "/app/picloom", "init-db"),
+      await compose(
+        "run",
+        "--rm",
+        "--no-deps",
+        "picloom",
+        "/app/picloom",
+        "init-db",
+      ),
       /Database initialized/,
     );
     // Recreate containers and their networks, retaining the test volumes.

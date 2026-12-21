@@ -21,12 +21,12 @@ process(
 
 ### 输入
 
-| 字段 | 说明 |
-| --- | --- |
-| `params` | URL 查询字符串解析并校验后的请求参数 |
-| `metadata` | 当前图片的元数据，先用它判断是否需要处理 |
-| `getFile()` | `() => Promise<FileInput>`，**按需**异步获取当前图片对象；如果不需要改图，直接返回 `pass` 即可避免无谓的存储读取 |
-| `limits` | `{ maxDimension: number; maxPixels: number }`，单边像素与总像素上限 |
+| 字段                  | 说明                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `params`              | URL 查询字符串解析并校验后的请求参数                                                                               |
+| `metadata`            | 当前图片的元数据，先用它判断是否需要处理                                                                           |
+| `getFile()`           | `() => Promise<FileInput>`，**按需**异步获取当前图片对象；如果不需要改图，直接返回 `pass` 即可避免无谓的存储读取   |
+| `limits`              | `{ maxDimension: number; maxPixels: number }`，单边像素与总像素上限                                                |
 | `writeOutput(source)` | `(source: ReadableStream<Uint8Array> \| Uint8Array) => Promise<OutputToken>`，写入派生图片并异步返回 `OutputToken` |
 
 `context` 包含取消信号 `signal`、`requestId`、结构化日志 `log`，以及同一次访问处理链步骤间共享的 `data`（访问阶段无 `record` 和 `organization`）。

@@ -21,12 +21,12 @@ process(
 
 ### Input
 
-| Field | Description |
-| --- | --- |
-| `params` | Request parameters passed on this upload and enabled on the pipeline step (excluding static config) |
-| `file` | Current image; read metadata via `file.metadata` and bytes via `file.openRead()` or `file.readBytes()` |
-| `record` | File identity, owner, and organization snapshot |
-| `limits` | `{ maxDimension: number; maxPixels: number }`, host-configured dimension and pixel limits to pass to decoders like Sharp to prevent memory exhaustion |
+| Field                 | Description                                                                                                                                                                                                                                                     |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `params`              | Request parameters passed on this upload and enabled on the pipeline step (excluding static config)                                                                                                                                                             |
+| `file`                | Current image; read metadata via `file.metadata` and bytes via `file.openRead()` or `file.readBytes()`                                                                                                                                                          |
+| `record`              | File identity, owner, and organization snapshot                                                                                                                                                                                                                 |
+| `limits`              | `{ maxDimension: number; maxPixels: number }`, host-configured dimension and pixel limits to pass to decoders like Sharp to prevent memory exhaustion                                                                                                           |
 | `writeOutput(source)` | `(source: ReadableStream<Uint8Array> \| Uint8Array) => Promise<OutputToken>`, writes the replacement bytes or stream and resolves to an opaque `OutputToken` (for small/medium files, you can pass `await image.toBuffer()` directly without stream conversion) |
 
 In addition to `signal`, `requestId`, `log`, and step-shared `data`, `context` provides `context.organization` to look up or create tags and collections for registered users (see [File Context and Organization](../plugin-config.md#file-context-and-organization)).
@@ -36,16 +36,20 @@ In addition to `signal`, `requestId`, `log`, and step-shared `data`, `context` p
 ```ts
 type UploadResult =
   | { status: "pass"; organization?: OrganizationUpdate }
-  | { status: "replace"; output: OutputToken; organization?: OrganizationUpdate }
+  | {
+      status: "replace";
+      output: OutputToken;
+      organization?: OrganizationUpdate;
+    }
   | { status: "reject"; reason: string }
   | { status: "unsupported"; reason?: string };
 ```
 
-| `status` | Host behavior |
-| --- | --- |
-| `pass` | Keep the current image unchanged and proceed to the next step |
-| `replace` | Replace the current image with `output` from `await writeOutput(...)` and proceed to the next step |
-| `reject` | Reject by business rule; abort the upload immediately and return `reason` |
+| `status`      | Host behavior                                                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pass`        | Keep the current image unchanged and proceed to the next step                                                                                           |
+| `replace`     | Replace the current image with `output` from `await writeOutput(...)` and proceed to the next step                                                      |
+| `reject`      | Reject by business rule; abort the upload immediately and return `reason`                                                                               |
 | `unsupported` | Image is not applicable (e.g., animated image); follow the step's **Unsupported behavior** setting (**Skip if unsupported** or **Stop if unsupported**) |
 
 - **Updating organization**: `organization: { tagIds?, collectionIds? }` **replaces the entire list** for each provided field (omitting a field preserves its current value; passing `[]` clears it; to **append** a tag while keeping existing ones, merge `[...record.organization.tags.map((t) => t.id), newTag.id]`). Limited to 100 IDs per field and only valid for registered users' own tags/collections.

@@ -165,7 +165,10 @@ export function createStructuredLogger(base: Record<string, Json>) {
 
 function resolveContainedSync(packageRoot: string, relPath: string): string {
   if (!assetPath(relPath)) {
-    throw new PluginError("INVALID_INPUT", `Invalid package asset path: ${relPath}`);
+    throw new PluginError(
+      "INVALID_INPUT",
+      `Invalid package asset path: ${relPath}`,
+    );
   }
   const candidate = contained(packageRoot, relPath);
   let realRoot: string;
@@ -174,28 +177,44 @@ function resolveContainedSync(packageRoot: string, relPath: string): string {
     realRoot = realpathSync(packageRoot);
     realTarget = realpathSync(candidate);
     if (!statSync(realTarget).isFile()) {
-      throw new PluginError("NOT_FOUND", `Package asset is not a file: ${relPath}`);
+      throw new PluginError(
+        "NOT_FOUND",
+        `Package asset is not a file: ${relPath}`,
+      );
     }
   } catch (error) {
     if (isPluginError(error)) throw error;
     throw new PluginError("NOT_FOUND", `Package asset not found: ${relPath}`);
   }
   if (realTarget !== realRoot && !realTarget.startsWith(realRoot + sep)) {
-    throw new PluginError("INVALID_INPUT", `Package asset escapes root: ${relPath}`);
+    throw new PluginError(
+      "INVALID_INPUT",
+      `Package asset escapes root: ${relPath}`,
+    );
   }
   return realTarget;
 }
 
-function assertStageModule(mod: unknown, location: string): asserts mod is StageModule<Runtime> {
+function assertStageModule(
+  mod: unknown,
+  location: string,
+): asserts mod is StageModule<Runtime> {
   if (!mod || typeof mod !== "object") {
     throw new DeclarationError(`${location}: Missing runtime module`);
   }
   const m = mod as Record<string, unknown>;
   if (typeof m.createInstance !== "function") {
-    throw new DeclarationError(`${location}: createInstance must be a function`);
+    throw new DeclarationError(
+      `${location}: createInstance must be a function`,
+    );
   }
-  if (m.validateConfig !== undefined && typeof m.validateConfig !== "function") {
-    throw new DeclarationError(`${location}: validateConfig must be a function`);
+  if (
+    m.validateConfig !== undefined &&
+    typeof m.validateConfig !== "function"
+  ) {
+    throw new DeclarationError(
+      `${location}: validateConfig must be a function`,
+    );
   }
   if (m.migrateConfig !== undefined && typeof m.migrateConfig !== "function") {
     throw new DeclarationError(`${location}: migrateConfig must be a function`);
@@ -209,7 +228,9 @@ function assertDirectoryRoot(config: Config, configPath: string): string {
   }
   const resolved = resolve(value);
   if (resolved !== value || resolved === parse(resolved).root) {
-    throw new Error("Local directory must be a normalized non-root absolute path");
+    throw new Error(
+      "Local directory must be a normalized non-root absolute path",
+    );
   }
   return resolved;
 }
@@ -235,8 +256,15 @@ export class PluginManager {
     options: { source?: "builtin" | "external"; packageRoot?: string } = {},
   ) {
     const source = options.source ?? "builtin";
-    if (!plugin || typeof plugin !== "object" || !plugin.manifest || !plugin.module) {
-      throw new DeclarationError("/: Expected plugin created with definePlugin()");
+    if (
+      !plugin ||
+      typeof plugin !== "object" ||
+      !plugin.manifest ||
+      !plugin.module
+    ) {
+      throw new DeclarationError(
+        "/: Expected plugin created with definePlugin()",
+      );
     }
     const manifest = validatePluginManifest(structuredClone(plugin.manifest), {
       allowBuiltin: source === "builtin",
@@ -252,7 +280,9 @@ export class PluginManager {
         manifestStages.length !== moduleStages.length ||
         manifestStages.some((stage) => !moduleStages.includes(stage))
       ) {
-        throw new DeclarationError("/stages: Stage modules do not match manifest");
+        throw new DeclarationError(
+          "/stages: Stage modules do not match manifest",
+        );
       }
       for (const stage of manifestStages) {
         assertStageModule(mod.stages[stage], `/stages/${stage}`);
@@ -272,7 +302,9 @@ export class PluginManager {
       manifest,
       module: mod,
       source,
-      packageRoot: options.packageRoot ? resolve(options.packageRoot) : undefined,
+      packageRoot: options.packageRoot
+        ? resolve(options.packageRoot)
+        : undefined,
     });
     if (source === "builtin") {
       this.builtins.set(manifest.id, manifest.version);
@@ -283,7 +315,12 @@ export class PluginManager {
     const raw = JSON.parse(
       await readFile(join(directory, "plugin.json"), "utf8"),
     ) as Record<string, unknown>;
-    if (raw && typeof raw === "object" && "apiVersion" in raw && raw.apiVersion !== 1) {
+    if (
+      raw &&
+      typeof raw === "object" &&
+      "apiVersion" in raw &&
+      raw.apiVersion !== 1
+    ) {
       throw new AppError("PLUGIN_VERSION", "Incompatible API version");
     }
     const manifest = validatePluginManifest(raw, { allowBuiltin: false });
@@ -294,7 +331,10 @@ export class PluginManager {
     for (const workerPath of Object.values(manifest.workers ?? {})) {
       const resolvedWorker = await safePath(directory, workerPath);
       if (!(await Bun.file(resolvedWorker).exists())) {
-        throw new AppError("PLUGIN_INVALID", `Missing worker file: ${workerPath}`);
+        throw new AppError(
+          "PLUGIN_INVALID",
+          `Missing worker file: ${workerPath}`,
+        );
       }
     }
     const imported = await import(
@@ -371,7 +411,9 @@ export class PluginManager {
     );
   }
 
-  definition(record: Pick<Instance, "plugin_id" | "plugin_version">): PluginManifest {
+  definition(
+    record: Pick<Instance, "plugin_id" | "plugin_version">,
+  ): PluginManifest {
     return this.loaded(record).manifest;
   }
 
@@ -391,8 +433,12 @@ export class PluginManager {
     record: Instance,
     runtime: Runtime | undefined,
   ): runtime is StoragePlugin & Required<Pick<StoragePlugin, "listFiles">> {
-    return record.kind === "storage" &&
-      !!runtime && "listFiles" in runtime && typeof runtime.listFiles === "function";
+    return (
+      record.kind === "storage" &&
+      !!runtime &&
+      "listFiles" in runtime &&
+      typeof runtime.listFiles === "function"
+    );
   }
 
   descriptor(
@@ -437,7 +483,8 @@ export class PluginManager {
       configSchema: stageManifest.configSchema,
       paramsSchema: stageManifest.paramsSchema,
       cacheable: stageManifest.cacheable,
-      createInstance: stageMod.createInstance as StageModule<Runtime>["createInstance"],
+      createInstance:
+        stageMod.createInstance as StageModule<Runtime>["createInstance"],
       validateConfig: stageMod.validateConfig,
       migrateConfig: stageMod.migrateConfig,
     };
@@ -465,7 +512,10 @@ export class PluginManager {
   ): PackageResources {
     const requireRoot = () => {
       if (!packageRoot) {
-        throw new PluginError("NOT_FOUND", "Plugin package root is unavailable");
+        throw new PluginError(
+          "NOT_FOUND",
+          "Plugin package root is unavailable",
+        );
       }
       return packageRoot;
     };
@@ -476,24 +526,36 @@ export class PluginManager {
       async readAsset(path) {
         const root = requireRoot();
         if (!assetPath(path)) {
-          throw new PluginError("INVALID_INPUT", `Invalid package asset path: ${path}`);
+          throw new PluginError(
+            "INVALID_INPUT",
+            `Invalid package asset path: ${path}`,
+          );
         }
         const full = await safePath(root, path);
         const file = Bun.file(full);
         if (!(await file.exists())) {
-          throw new PluginError("NOT_FOUND", `Package asset not found: ${path}`);
+          throw new PluginError(
+            "NOT_FOUND",
+            `Package asset not found: ${path}`,
+          );
         }
         return file.bytes();
       },
       async openAsset(path) {
         const root = requireRoot();
         if (!assetPath(path)) {
-          throw new PluginError("INVALID_INPUT", `Invalid package asset path: ${path}`);
+          throw new PluginError(
+            "INVALID_INPUT",
+            `Invalid package asset path: ${path}`,
+          );
         }
         const full = await safePath(root, path);
         const file = Bun.file(full);
         if (!(await file.exists())) {
-          throw new PluginError("NOT_FOUND", `Package asset not found: ${path}`);
+          throw new PluginError(
+            "NOT_FOUND",
+            `Package asset not found: ${path}`,
+          );
         }
         return file.stream();
       },
@@ -731,20 +793,18 @@ export class PluginManager {
     });
   }
 
-  async prepare(
-    input: {
-      id?: string;
-      stage?: Stage;
-      pluginId: string;
-      version: string;
-      name: string;
-      config: Config;
-      maxStorageBytes?: number | null;
-      expectedVersion?: number;
-      secretEdits?: Record<string, SecretEdit>;
-      upgrade?: UpgradeIntent;
-    },
-  ) {
+  async prepare(input: {
+    id?: string;
+    stage?: Stage;
+    pluginId: string;
+    version: string;
+    name: string;
+    config: Config;
+    maxStorageBytes?: number | null;
+    expectedVersion?: number;
+    secretEdits?: Record<string, SecretEdit>;
+    upgrade?: UpgradeIntent;
+  }) {
     const old = input.id
       ? requireValue(await this.db.read((x) => x.instance(input.id!)))
       : null;
@@ -833,7 +893,8 @@ export class PluginManager {
           errors.map((e) => ({
             path: e.path ?? "",
             message:
-              (typeof e.message === "string" && sanitizePlainMessage(e.message)) ||
+              (typeof e.message === "string" &&
+                sanitizePlainMessage(e.message)) ||
               "Field does not meet plugin requirements.",
           })),
         );

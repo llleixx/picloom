@@ -47,8 +47,16 @@ const theme = defineTheme({
   version: "0.1.0",
   defaultLocale: "en-US",
   messages: {
-    "en-US": { "package.name": "My theme", "heading.label": "Hero heading", "login.heading": "Sign in" },
-    "zh-CN": { "package.name": "我的主题", "heading.label": "首页标题", "login.heading": "登录" },
+    "en-US": {
+      "package.name": "My theme",
+      "heading.label": "Hero heading",
+      "login.heading": "Sign in",
+    },
+    "zh-CN": {
+      "package.name": "我的主题",
+      "heading.label": "首页标题",
+      "login.heading": "登录",
+    },
   },
   configSchema: {
     type: "object",
@@ -87,6 +95,7 @@ bun run preview    # Previews the built package artifact locally
 ```
 
 Install in Picloom:
+
 1. Log in as Owner, open **Themes** under **Configuration**, upload the ZIP, and click **Install**.
 2. Click **Configure**, fill out the form and save, inspect **Preview home** / **Preview login**, and click **Apply to site**.
 3. Open the public home page and upload a real image, then test the login flow on the login page.

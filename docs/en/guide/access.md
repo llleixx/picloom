@@ -2,12 +2,12 @@
 
 Create and manage accounts under **Administration → Users**. Role permissions are as follows:
 
-| Role | Permissions |
-| --- | --- |
-| Owner | Full administrative access, including installing/uninstalling plugin and theme packages, managing `Admin` accounts, and running built-in backup and restore |
-| Admin | Manages storage, upload profiles, pipelines, site settings, all site images, and `Member` accounts; cannot manage plugin/theme packages or run backup/restore |
-| Member | Uploads within authorized profiles and quotas; manages own images, tags, collections, and upload tokens |
-| Guest | Unauthenticated visitors; can upload only to profiles with **Allow guest uploads** enabled and within guest quotas |
+| Role   | Permissions                                                                                                                                                   |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Owner  | Full administrative access, including installing/uninstalling plugin and theme packages, managing `Admin` accounts, and running built-in backup and restore   |
+| Admin  | Manages storage, upload profiles, pipelines, site settings, all site images, and `Member` accounts; cannot manage plugin/theme packages or run backup/restore |
+| Member | Uploads within authorized profiles and quotas; manages own images, tags, collections, and upload tokens                                                       |
+| Guest  | Unauthenticated visitors; can upload only to profiles with **Allow guest uploads** enabled and within guest quotas                                            |
 
 Signed-in users can change their password on the **Account** page at the bottom of the sidebar (this signs out existing sessions while keeping upload tokens active). If you forget the `Owner` password, reset it using the [recovery command](../operations/troubleshooting.md#forgot-owner-password).
 

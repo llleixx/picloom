@@ -41,11 +41,11 @@ See [Understanding Picloom](./concepts.md) for how configuration pieces fit toge
 
 First startup initializes the following configuration:
 
-| Section | Default Setting |
-| --- | --- |
-| Configuration → Storage Sources | `Default`: `Local Storage`, root directory `./images` (`./data/app/images` on the host) |
-| Configuration → Storage Groups | `Default`: includes the source above, `Priority` strategy, `1` copy |
+| Section                         | Default Setting                                                                                                                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Configuration → Storage Sources | `Default`: `Local Storage`, root directory `./images` (`./data/app/images` on the host)                                                                                        |
+| Configuration → Storage Groups  | `Default`: includes the source above, `Priority` strategy, `1` copy                                                                                                            |
 | Configuration → Upload Profiles | `Default`: public prefix `/i/`, `Random Path` (directory shard depth `2`), linked to the `Default` storage group, all default formats allowed, enabled and set as site default |
-| Configuration → Pipelines | Global access pipeline `Access pipeline` (no steps); no upload or post-save pipeline bound |
+| Configuration → Pipelines       | Global access pipeline `Access pipeline` (no steps); no upload or post-save pipeline bound                                                                                     |
 
 Guest uploads are disabled by default. To connect S3 or other storage backends, see [Storage Sources & Groups](./storage.md).

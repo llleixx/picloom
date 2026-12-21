@@ -67,8 +67,7 @@ export function sanitizeOriginalName(originalName?: string): string {
   const leaf = (originalName.split(/[/\\]/).pop() ?? "").normalize("NFC");
   if (!leaf) return "";
   const lastDot = leaf.lastIndexOf(".");
-  const stem =
-    lastDot === 0 ? "" : lastDot > 0 ? leaf.slice(0, lastDot) : leaf;
+  const stem = lastDot === 0 ? "" : lastDot > 0 ? leaf.slice(0, lastDot) : leaf;
   if (!stem) return "";
   const cleaned = stem
     .replace(/[\u0000-\u001f\u007f-\u009f\s\\/?#:*"<>|()[\]{}']/gu, "-")
@@ -566,7 +565,9 @@ export function validateTemplateConfig(config: {
       errors.push({
         path,
         message:
-          error instanceof Error ? error.message : `Invalid ${label.toLowerCase()}`,
+          error instanceof Error
+            ? error.message
+            : `Invalid ${label.toLowerCase()}`,
       });
       return null;
     }

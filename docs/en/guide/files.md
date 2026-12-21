@@ -17,11 +17,11 @@ Click any image to open **Image details**:
 
 Create and manage tags and collections under **Library → Tags** or **Library → Collections**; click a collection card to browse its images directly.
 
-| Action | Steps |
-| --- | --- |
-| Organize one image | Open **Image details**, add or remove items under **Tags & collections**, and save |
-| Batch organize | Select multiple images owned by the same registered user in the image list, click **Edit organization**, and choose items to add or remove |
-| Organize on upload | Select tags and collections before uploading, or click **Upload to this collection** on a collection page |
+| Action             | Steps                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Organize one image | Open **Image details**, add or remove items under **Tags & collections**, and save                                                         |
+| Batch organize     | Select multiple images owned by the same registered user in the image list, click **Edit organization**, and choose items to add or remove |
+| Organize on upload | Select tags and collections before uploading, or click **Upload to this collection** on a collection page                                  |
 
 Organization applies only to registered users' images and does not change public paths. Deleting a tag or collection removes the association only—images and public links stay intact.
 
@@ -37,10 +37,10 @@ Replacement keeps the original public URL (including the original file extension
 
 A single image can store replicas across multiple storage sources (determined by the [storage group](./storage.md#create-a-storage-group)) while sharing one public URL. Batch deletion in the list or **Delete image** at the top of **Image details** applies to the entire image; administrators can also target replicas on a specific storage source from **Storage** in **Image details** or via list batch actions.
 
-| Operation | Effect |
-| --- | --- |
-| Delete files and release references (default) | Deletes registered storage files in the background and removes the record |
-| Detach only, keep files (administrators) | Stops managing the image and frees accounted source capacity while leaving files in storage |
+| Operation                                     | Effect                                                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Delete files and release references (default) | Deletes registered storage files in the background and removes the record                   |
+| Detach only, keep files (administrators)      | Stops managing the image and frees accounted source capacity while leaving files in storage |
 
 When acting on a specific replica, only that replica is removed if other ready replicas remain, keeping the public URL available. If no other available replica exists, the entire image is removed by default (when acting in bulk by storage source or cleaning up a source, check **Keep images with no other available replica** to skip those images). Once an entire image is cleaned up, its record is deleted and its public path is released.
 
@@ -52,13 +52,13 @@ If a replica shows **Delete failed**, administrators can inspect the error in **
 
 In **Configuration → Storage Sources**, open **… → Import** on the target source, fill in the fields below, click **Start import**, and keep the page open until the scan completes:
 
-| Field | Description |
-| --- | --- |
-| Scan scope (optional) | Optional relative subdirectory prefix (such as `2026/10`); leave blank to scan the entire storage source |
-| Public prefix | Public path prefix for imported images (such as `/i/`) |
+| Field                   | Description                                                                                                                                                                                                     |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scan scope (optional)   | Optional relative subdirectory prefix (such as `2026/10`); leave blank to scan the entire storage source                                                                                                        |
+| Public prefix           | Public path prefix for imported images (such as `/i/`)                                                                                                                                                          |
 | Public path strip depth | Number of leading directories to strip from the full path inside the storage source (**Scan scope** does not change the starting point). For example, `ab/cd/abcdef.jpg` with depth `2` becomes `/i/abcdef.jpg` |
-| Allowed formats | Image formats to import |
-| Tags & collections | Optional; attach the current administrator's tags or collections to newly imported images |
+| Allowed formats         | Image formats to import                                                                                                                                                                                         |
+| Tags & collections      | Optional; attach the current administrator's tags or collections to newly imported images                                                                                                                       |
 
 Import automatically skips already registered objects; files not imported due to unselected or unsupported formats, colliding public paths, or invalid paths are listed in the results table and can be exported as CSV. Deleting an imported image later also deletes its source file in storage by default; if another service still relies on those files, choose **Detach only, keep files** when removing them.
 

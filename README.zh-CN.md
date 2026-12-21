@@ -10,10 +10,10 @@
 
 [文档](https://llleixx.github.io/picloom/zh/) · [快速开始](https://llleixx.github.io/picloom/zh/guide/quick-start.html) · [MIT 许可证](LICENSE)
 
-| ![Default](docs/public/screenshots/theme-default.webp) | ![Horizon](docs/public/screenshots/theme-horizon.webp) |
-| :---: | :---: |
-| **Default** — 内置默认上传页 | **[Horizon](https://github.com/llleixx/picloom-extensions/tree/main/themes/horizon)** — 风景插画轮换背景 |
-| ![Studio](docs/public/screenshots/theme-studio.webp) | ![Terminal](docs/public/screenshots/theme-terminal.webp) |
+|                           ![Default](docs/public/screenshots/theme-default.webp)                           |                           ![Horizon](docs/public/screenshots/theme-horizon.webp)                           |
+| :--------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------: |
+|                                        **Default** — 内置默认上传页                                        |  **[Horizon](https://github.com/llleixx/picloom-extensions/tree/main/themes/horizon)** — 风景插画轮换背景  |
+|                            ![Studio](docs/public/screenshots/theme-studio.webp)                            |                          ![Terminal](docs/public/screenshots/theme-terminal.webp)                          |
 | **[Studio](https://github.com/llleixx/picloom-extensions/tree/main/themes/studio)** — 多图层图像编辑工作台 | **[Terminal](https://github.com/llleixx/picloom-extensions/tree/main/themes/terminal)** — 斜杠命令上传终端 |
 
 ## 项目特点

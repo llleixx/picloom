@@ -4,11 +4,11 @@ Pipelines run processor plugins in sequence. See [Understanding Picloom](./conce
 
 ## Choose a Pipeline Stage {#choose-a-pipeline-stage}
 
-| Pipeline Type | When It Runs | Effect on Image | Scope |
-| --- | --- | --- | --- |
-| Upload Pipeline | Before writing storage replicas | Saved output becomes the stored original | Upload profiles bound to this pipeline |
-| Access Pipeline | When reading a public image | Transforms the response on demand and writes to derived cache; stored original stays unchanged | All public images site-wide (including existing images) |
-| Post-Save Pipeline | In the background after publishing | Can replace image content, block access, or delete the image | Upload profiles bound to this pipeline |
+| Pipeline Type      | When It Runs                       | Effect on Image                                                                                | Scope                                                   |
+| ------------------ | ---------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Upload Pipeline    | Before writing storage replicas    | Saved output becomes the stored original                                                       | Upload profiles bound to this pipeline                  |
+| Access Pipeline    | When reading a public image        | Transforms the response on demand and writes to derived cache; stored original stays unchanged | All public images site-wide (including existing images) |
+| Post-Save Pipeline | In the background after publishing | Can replace image content, block access, or delete the image                                   | Upload profiles bound to this pipeline                  |
 
 Because post-save pipelines run asynchronously, an image may be publicly accessible before moderation completes.
 
@@ -34,11 +34,11 @@ Upload and access steps combine admin-saved **fixed configuration** with per-req
 
 For example, suppose an **Image Processing** step in an upload pipeline sets a fixed width of `1600`:
 
-| `w` Checkbox in Step | `w` Passed on Upload | Effective Width |
-| --- | --- | --- |
-| Checked (default) | Omitted | `1600` (fixed config used) |
-| Checked (default) | `800` passed | `800` (overridden for this upload) |
-| Unchecked | Omitted or any value passed | `1600` (`w` from request is ignored) |
+| `w` Checkbox in Step | `w` Passed on Upload        | Effective Width                      |
+| -------------------- | --------------------------- | ------------------------------------ |
+| Checked (default)    | Omitted                     | `1600` (fixed config used)           |
+| Checked (default)    | `800` passed                | `800` (overridden for this upload)   |
+| Unchecked            | Omitted or any value passed | `1600` (`w` from request is ignored) |
 
 On upload, pass parameters via `params` in the [HTTP API](../reference/http-api.md#upload-an-image) (such as `{"w":800}`). On access, append query parameters to the public URL (such as `?w=320`, or build them in the **Access link** section of **Image details**). Upload pipelines and `Access pipeline` manage parameter checkboxes independently; if multiple steps in the same pipeline enable the same parameter name, each receives that value. See [Image Processing](../reference/plugins/sharp.md) and [Watermark](../reference/plugins/watermark.md) for parameter details.
 
@@ -46,10 +46,10 @@ On upload, pass parameters via `params` in the [HTTP API](../reference/http-api.
 
 When an image's format or attributes are unsupported by a plugin (for instance, resizing or watermarking an animated GIF or SVG), upload and access steps follow **Unsupported behavior**:
 
-| Option | Behavior | When to Use |
-| --- | --- | --- |
-| Skip if unsupported | Keeps the current image and continues to the next step | Allow unsupported images to pass through as-is |
-| Stop if unsupported | Aborts the upload or access request with an error | Require the step to succeed (e.g., never skip watermarking) |
+| Option              | Behavior                                               | When to Use                                                 |
+| ------------------- | ------------------------------------------------------ | ----------------------------------------------------------- |
+| Skip if unsupported | Keeps the current image and continues to the next step | Allow unsupported images to pass through as-is              |
+| Stop if unsupported | Aborts the upload or access request with an error      | Require the step to succeed (e.g., never skip watermarking) |
 
 Runtime errors such as network failures or out-of-range parameters are execution failures and are not governed by this setting:
 

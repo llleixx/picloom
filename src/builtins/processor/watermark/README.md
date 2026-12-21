@@ -10,39 +10,39 @@ Add text or image watermarks during upload, access or post-save processing.
 
 ## Configuration
 
-| Field | Meaning | Required | Default | Constraints |
-| --- | --- | --- | --- | --- |
-| `type` | Watermark type | Yes | `"text"` | `text`, `image` |
-| `text` | Text | No | — | Up to 500 characters |
-| `font` | Font | Text mode | `"sans"` | — |
-| `fontFile` | Font file | No | — | Server font file path |
-| `color` | Color | Text mode | `"#ffffff"` | `#RRGGBB` |
-| `imagePath` | Image path | Image mode | — | Non-empty server image path |
-| `sizeMode` | Size mode | Yes | `"relative"` | `relative`, `fixed` |
-| `fontSizePercent` | Font size (% of short side) | Text + relative | `3` | ≥ 0.1; ≤ 50 |
-| `fontSize` | Font size (px) | Text + fixed | `32` | ≥ 1; ≤ 512 |
-| `widthPercent` | Image width (% of width) | Image + relative | `10` | ≥ 1; ≤ 100 |
-| `imageWidth` | Image width (px) | Image + fixed | `128` | ≥ 1; ≤ 16384 |
-| `marginPercent` | Margin (% of short side) | Relative mode | `2` | ≥ 0; ≤ 49 |
-| `margin` | Margin (px) | Fixed mode | `16` | ≥ 0; ≤ 4096 |
-| `position` | Position | Yes | `"bottom-right"` | `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right` |
-| `opacity` | Opacity (%) | Yes | `70` | ≥ 0; ≤ 100 |
+| Field             | Meaning                     | Required         | Default          | Constraints                                                                                        |
+| ----------------- | --------------------------- | ---------------- | ---------------- | -------------------------------------------------------------------------------------------------- |
+| `type`            | Watermark type              | Yes              | `"text"`         | `text`, `image`                                                                                    |
+| `text`            | Text                        | No               | —                | Up to 500 characters                                                                               |
+| `font`            | Font                        | Text mode        | `"sans"`         | —                                                                                                  |
+| `fontFile`        | Font file                   | No               | —                | Server font file path                                                                              |
+| `color`           | Color                       | Text mode        | `"#ffffff"`      | `#RRGGBB`                                                                                          |
+| `imagePath`       | Image path                  | Image mode       | —                | Non-empty server image path                                                                        |
+| `sizeMode`        | Size mode                   | Yes              | `"relative"`     | `relative`, `fixed`                                                                                |
+| `fontSizePercent` | Font size (% of short side) | Text + relative  | `3`              | ≥ 0.1; ≤ 50                                                                                        |
+| `fontSize`        | Font size (px)              | Text + fixed     | `32`             | ≥ 1; ≤ 512                                                                                         |
+| `widthPercent`    | Image width (% of width)    | Image + relative | `10`             | ≥ 1; ≤ 100                                                                                         |
+| `imageWidth`      | Image width (px)            | Image + fixed    | `128`            | ≥ 1; ≤ 16384                                                                                       |
+| `marginPercent`   | Margin (% of short side)    | Relative mode    | `2`              | ≥ 0; ≤ 49                                                                                          |
+| `margin`          | Margin (px)                 | Fixed mode       | `16`             | ≥ 0; ≤ 4096                                                                                        |
+| `position`        | Position                    | Yes              | `"bottom-right"` | `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right` |
+| `opacity`         | Opacity (%)                 | Yes              | `70`             | ≥ 0; ≤ 100                                                                                         |
 
 Upload and access steps can enable the following request parameters (passed in upload `params` JSON or image URL query strings) to override step settings per request; types and constraints match the corresponding fields:
 
-| Request parameter | Overrides field |
-| --- | --- |
-| `watermarkText` | `text` |
-| `watermarkColor` | `color` |
-| `watermarkPosition` | `position` |
-| `watermarkOpacity` | `opacity` |
-| `watermarkSizeMode` | `sizeMode` |
-| `watermarkFontSize` | `fontSize` |
+| Request parameter          | Overrides field   |
+| -------------------------- | ----------------- |
+| `watermarkText`            | `text`            |
+| `watermarkColor`           | `color`           |
+| `watermarkPosition`        | `position`        |
+| `watermarkOpacity`         | `opacity`         |
+| `watermarkSizeMode`        | `sizeMode`        |
+| `watermarkFontSize`        | `fontSize`        |
 | `watermarkFontSizePercent` | `fontSizePercent` |
-| `watermarkImageWidth` | `imageWidth` |
-| `watermarkWidthPercent` | `widthPercent` |
-| `watermarkMargin` | `margin` |
-| `watermarkMarginPercent` | `marginPercent` |
+| `watermarkImageWidth`      | `imageWidth`      |
+| `watermarkWidthPercent`    | `widthPercent`    |
+| `watermarkMargin`          | `margin`          |
+| `watermarkMarginPercent`   | `marginPercent`   |
 
 `type`, `font`, `fontFile` and `imagePath` are step-only settings. If `watermarkSizeMode` switches modes, the merged configuration must include the size and margin fields required by that mode. Passing `watermarkOpacity=0` (when enabled) skips watermarking for that request.
 

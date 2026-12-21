@@ -43,7 +43,8 @@ test("deletion exhausts one budget, survives restart, and resumes only on explic
   const f = await fixture({
     beforeDelete: async () => {
       calls++;
-      if (failing) throw new PluginError("NETWORK", "offline", { retryable: true });
+      if (failing)
+        throw new PluginError("NETWORK", "offline", { retryable: true });
     },
   });
   try {
@@ -92,7 +93,9 @@ test("registered repair reads another replica after temp cleanup despite a lower
   const lease = f.app.plugins.acquire(source.id, "storage");
   const write = spyOn(lease.runtime, "write");
   try {
-    write.mockRejectedValue(new PluginError("NETWORK", "offline", { retryable: false }));
+    write.mockRejectedValue(
+      new PluginError("NETWORK", "offline", { retryable: false }),
+    );
     const image = await (await f.upload()).json();
     await f.app.files.sweep();
     const task = (await f.app.db.read((r) => r.tasks(image.id))).find(
@@ -146,8 +149,9 @@ test("failed write retries directly with its task ID and rejects a missing sourc
     const task = (await f.app.db.read((r) => r.tasks(image.id))).find(
       (t) => t.status === "failed",
     )!;
-    const maxFileBytes = spyOn(f.app.plugins, "maxFileBytes")
-      .mockReturnValue(f.png.length - 1);
+    const maxFileBytes = spyOn(f.app.plugins, "maxFileBytes").mockReturnValue(
+      f.png.length - 1,
+    );
     await f.app.files.tasks.retry(task.id);
     await f.app.files.sweep();
     expect(await f.app.db.read((r) => r.task(task.id))).toMatchObject({

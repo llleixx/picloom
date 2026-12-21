@@ -10,39 +10,39 @@
 
 ## 配置
 
-| 字段 | 含义 | 必填 | 默认值 | 约束 |
-| --- | --- | --- | --- | --- |
-| `type` | 水印类型 | 是 | `"text"` | `text`, `image` |
-| `text` | 文字 | 否 | — | 最多 500 字符 |
-| `font` | 字体 | 文字模式 | `"sans"` | — |
-| `fontFile` | 字体文件 | 否 | — | 服务端字体文件路径 |
-| `color` | 颜色 | 文字模式 | `"#ffffff"` | `#RRGGBB` |
-| `imagePath` | 图片路径 | 图片模式 | — | 非空服务端图片路径 |
-| `sizeMode` | 尺寸模式 | 是 | `"relative"` | `relative`, `fixed` |
-| `fontSizePercent` | 字号（短边百分比） | 文字且相对尺寸 | `3` | ≥ 0.1；≤ 50 |
-| `fontSize` | 字号（px） | 文字且固定尺寸 | `32` | ≥ 1；≤ 512 |
-| `widthPercent` | 图片宽度（%） | 图片且相对尺寸 | `10` | ≥ 1；≤ 100 |
-| `imageWidth` | 图片宽度（px） | 图片且固定尺寸 | `128` | ≥ 1；≤ 16384 |
-| `marginPercent` | 边距（短边百分比） | 相对尺寸 | `2` | ≥ 0；≤ 49 |
-| `margin` | 边距（px） | 固定尺寸 | `16` | ≥ 0；≤ 4096 |
-| `position` | 位置 | 是 | `"bottom-right"` | `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right` |
-| `opacity` | 不透明度（%） | 是 | `70` | ≥ 0；≤ 100 |
+| 字段              | 含义               | 必填           | 默认值           | 约束                                                                                               |
+| ----------------- | ------------------ | -------------- | ---------------- | -------------------------------------------------------------------------------------------------- |
+| `type`            | 水印类型           | 是             | `"text"`         | `text`, `image`                                                                                    |
+| `text`            | 文字               | 否             | —                | 最多 500 字符                                                                                      |
+| `font`            | 字体               | 文字模式       | `"sans"`         | —                                                                                                  |
+| `fontFile`        | 字体文件           | 否             | —                | 服务端字体文件路径                                                                                 |
+| `color`           | 颜色               | 文字模式       | `"#ffffff"`      | `#RRGGBB`                                                                                          |
+| `imagePath`       | 图片路径           | 图片模式       | —                | 非空服务端图片路径                                                                                 |
+| `sizeMode`        | 尺寸模式           | 是             | `"relative"`     | `relative`, `fixed`                                                                                |
+| `fontSizePercent` | 字号（短边百分比） | 文字且相对尺寸 | `3`              | ≥ 0.1；≤ 50                                                                                        |
+| `fontSize`        | 字号（px）         | 文字且固定尺寸 | `32`             | ≥ 1；≤ 512                                                                                         |
+| `widthPercent`    | 图片宽度（%）      | 图片且相对尺寸 | `10`             | ≥ 1；≤ 100                                                                                         |
+| `imageWidth`      | 图片宽度（px）     | 图片且固定尺寸 | `128`            | ≥ 1；≤ 16384                                                                                       |
+| `marginPercent`   | 边距（短边百分比） | 相对尺寸       | `2`              | ≥ 0；≤ 49                                                                                          |
+| `margin`          | 边距（px）         | 固定尺寸       | `16`             | ≥ 0；≤ 4096                                                                                        |
+| `position`        | 位置               | 是             | `"bottom-right"` | `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right` |
+| `opacity`         | 不透明度（%）      | 是             | `70`             | ≥ 0；≤ 100                                                                                         |
 
 上传和访问步骤可勾选开放以下请求参数（在上传 `params` JSON 或图片 URL 查询参数中传入），按次覆盖步骤配置，类型和约束与对应配置字段一致：
 
-| 请求参数 | 覆盖字段 |
-| --- | --- |
-| `watermarkText` | `text` |
-| `watermarkColor` | `color` |
-| `watermarkPosition` | `position` |
-| `watermarkOpacity` | `opacity` |
-| `watermarkSizeMode` | `sizeMode` |
-| `watermarkFontSize` | `fontSize` |
+| 请求参数                   | 覆盖字段          |
+| -------------------------- | ----------------- |
+| `watermarkText`            | `text`            |
+| `watermarkColor`           | `color`           |
+| `watermarkPosition`        | `position`        |
+| `watermarkOpacity`         | `opacity`         |
+| `watermarkSizeMode`        | `sizeMode`        |
+| `watermarkFontSize`        | `fontSize`        |
 | `watermarkFontSizePercent` | `fontSizePercent` |
-| `watermarkImageWidth` | `imageWidth` |
-| `watermarkWidthPercent` | `widthPercent` |
-| `watermarkMargin` | `margin` |
-| `watermarkMarginPercent` | `marginPercent` |
+| `watermarkImageWidth`      | `imageWidth`      |
+| `watermarkWidthPercent`    | `widthPercent`    |
+| `watermarkMargin`          | `margin`          |
+| `watermarkMarginPercent`   | `marginPercent`   |
 
 `type`、`font`、`fontFile` 和 `imagePath` 仅可在步骤配置中设置。通过 `watermarkSizeMode` 切换尺寸模式时，合并后的配置必须包含目标模式所需的字号／图片宽度与边距。开放 `watermarkOpacity` 后，传入 `0` 可在单次请求中跳过水印。
 

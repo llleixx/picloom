@@ -2,10 +2,10 @@
 
 ## 选择数据库
 
-| 方案 | 适用情况 | 宿主机数据目录 | 内置备份 |
-| --- | --- | --- | --- |
-| SQLite（推荐） | 常规单实例部署 | `./data` | 支持 |
-| PostgreSQL | 需要使用 PostgreSQL | `./data` 和 `./postgres` | 不支持，需使用数据库工具备份 |
+| 方案           | 适用情况            | 宿主机数据目录           | 内置备份                     |
+| -------------- | ------------------- | ------------------------ | ---------------------------- |
+| SQLite（推荐） | 常规单实例部署      | `./data`                 | 支持                         |
+| PostgreSQL     | 需要使用 PostgreSQL | `./data` 和 `./postgres` | 不支持，需使用数据库工具备份 |
 
 两种方案均运行单个 Picloom 实例，不可让多个实例共用同一数据目录。更换 Compose 文件不会自动迁移数据库。
 
@@ -43,11 +43,11 @@ docker compose up -d
 
 以下宿主机路径均相对于 Compose 文件所在目录。两种方案都将 `./data` 挂载到容器的 `/var/lib/picloom`：
 
-| 宿主机路径 | 容器内路径 | 用途 |
-| --- | --- | --- |
-| `./data/app` | `/var/lib/picloom/app` | 应用数据（`DATA_DIR`）；默认本地图片位于其中的 `images/` |
-| `./data/backups` | `/var/lib/picloom/backups` | 内置备份，仅 SQLite 方案使用 |
-| `./postgres` | `/var/lib/postgresql/data` | PostgreSQL 数据，仅 PostgreSQL 方案使用 |
+| 宿主机路径       | 容器内路径                 | 用途                                                     |
+| ---------------- | -------------------------- | -------------------------------------------------------- |
+| `./data/app`     | `/var/lib/picloom/app`     | 应用数据（`DATA_DIR`）；默认本地图片位于其中的 `images/` |
+| `./data/backups` | `/var/lib/picloom/backups` | 内置备份，仅 SQLite 方案使用                             |
+| `./postgres`     | `/var/lib/postgresql/data` | PostgreSQL 数据，仅 PostgreSQL 方案使用                  |
 
 PostgreSQL 仅替代数据库，插件包、主题包、`site-settings.json` 和默认本地图片仍保存在 `./data/app`。重建或升级容器时，保留原有 `.env`、`DATA_DIR` 和全部挂载目录（含额外挂载的本地存储目录）；修改 Compose 不会自动迁移已保存的存储路径。备份与升级步骤见 [数据、备份与升级](./data.md)。
 
@@ -55,9 +55,9 @@ PostgreSQL 仅替代数据库，插件包、主题包、`site-settings.json` 和
 
 在 `.env` 中修改后执行 `docker compose up -d` 应用：
 
-| 配置 | 默认值 | 作用 |
-| --- | --- | --- |
-| `HTTP_PORT` | `7425` | 宿主机访问端口，容器内仍使用 `7425` |
+| 配置              | 默认值    | 作用                                   |
+| ----------------- | --------- | -------------------------------------- |
+| `HTTP_PORT`       | `7425`    | 宿主机访问端口，容器内仍使用 `7425`    |
 | `PUBLISH_ADDRESS` | `0.0.0.0` | 宿主机监听地址，默认监听所有 IPv4 接口 |
 
 如果反向代理运行在同一宿主机上，可限制应用端口仅供本机访问：

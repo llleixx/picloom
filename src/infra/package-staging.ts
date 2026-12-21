@@ -109,7 +109,9 @@ export class PackageStageManager<M extends { id: string; version: string }> {
     }
   }
 
-  async periodicCleanup(exclusive: <T>(fn: () => Promise<T>) => Promise<T>): Promise<void> {
+  async periodicCleanup(
+    exclusive: <T>(fn: () => Promise<T>) => Promise<T>,
+  ): Promise<void> {
     const now = Date.now();
     if (now - this.lastCleanup < 60 * 60_000) return;
     this.lastCleanup = now;
@@ -150,7 +152,10 @@ export class PackageStageManager<M extends { id: string; version: string }> {
       ticket,
       manifest,
       fileCount: files.size,
-      expandedBytes: [...files.values()].reduce((sum, b) => sum + b.byteLength, 0),
+      expandedBytes: [...files.values()].reduce(
+        (sum, b) => sum + b.byteLength,
+        0,
+      ),
     };
   }
 

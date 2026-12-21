@@ -181,7 +181,9 @@ test("registration validates translations and management APIs return untranslate
     expect(view.defaultLocale).toBe("en-US");
     expect(view.messages).toEqual(pluginManifest.messages);
     if (view.manifest.kind !== "path") throw new Error("Expected path");
-    expect((view.manifest.configSchema.properties?.mode as any)?.title).toBeUndefined();
+    expect(
+      (view.manifest.configSchema.properties?.mode as any)?.title,
+    ).toBeUndefined();
   } finally {
     await f.close();
   }
@@ -194,7 +196,10 @@ test("plugin authoring requires a default name and keeps schema text out of data
     { ...pluginManifest, defaultLocale: "en-us" },
     {
       ...pluginManifest,
-      messages: { ...pluginManifest.messages, "en-US": { "package.name": " " } },
+      messages: {
+        ...pluginManifest.messages,
+        "en-US": { "package.name": " " },
+      },
     },
     {
       ...pluginManifest,

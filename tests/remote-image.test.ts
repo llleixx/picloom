@@ -73,7 +73,9 @@ test("remote download streams into managed storage and enforces size during tran
     callback: any,
   ) => {
     expect(options.hostname).toBe("93.184.216.34");
-    expect(options.headers["user-agent"]).toBe(`Picloom/${packageJson.version}`);
+    expect(options.headers["user-agent"]).toBe(
+      `Picloom/${packageJson.version}`,
+    );
     const incoming = Readable.from(
       (async function* () {
         yield Buffer.from(f.png);

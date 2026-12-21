@@ -12,13 +12,13 @@ Store and stream images through an authenticated WebDAV server.
 
 Fields marked `immutable` cannot be changed after creation.
 
-| Field | Meaning | Required | Default | Constraints |
-| --- | --- | --- | --- | --- |
-| `endpoint` | WebDAV endpoint | Yes | — | HTTP(S), no credentials, query or fragment; immutable |
-| `keyPrefix` | Directory prefix | No | `""` | immutable |
-| `timeoutMs` | Timeout (ms) | Yes | `30000` | ≥ 100; ≤ 120000; advanced |
-| `username` | Username | Yes | — | no `:` or control characters; secret |
-| `password` | Password or app password | Yes | — | no control characters; secret |
+| Field       | Meaning                  | Required | Default | Constraints                                           |
+| ----------- | ------------------------ | -------- | ------- | ----------------------------------------------------- |
+| `endpoint`  | WebDAV endpoint          | Yes      | —       | HTTP(S), no credentials, query or fragment; immutable |
+| `keyPrefix` | Directory prefix         | No       | `""`    | immutable                                             |
+| `timeoutMs` | Timeout (ms)             | Yes      | `30000` | ≥ 100; ≤ 120000; advanced                             |
+| `username`  | Username                 | Yes      | —       | no `:` or control characters; secret                  |
+| `password`  | Password or app password | Yes      | —       | no control characters; secret                         |
 
 ## Usage example
 

@@ -31,8 +31,7 @@ export function usePackageUpload() {
           if (state.value) state.value.inspecting = true;
         };
         xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300)
-            resolve(xhr.response as T);
+          if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response as T);
           else {
             reject(decodeError(xhr.response, xhr.status));
             if (xhr.status === 401) onUnauthorized();

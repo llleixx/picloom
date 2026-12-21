@@ -494,7 +494,9 @@ test("task timeout cancels execution and retains its source until the reader exi
                 async process(_input, ctx) {
                   if (ctx.signal.aborted) aborted();
                   else
-                    ctx.signal.addEventListener("abort", aborted, { once: true });
+                    ctx.signal.addEventListener("abort", aborted, {
+                      once: true,
+                    });
                   await finished;
                   ctx.signal.throwIfAborted();
                   return { status: "pass" };

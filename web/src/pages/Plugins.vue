@@ -110,8 +110,13 @@ const filteredMarketPlugins = computed(() => {
     if (publisherFilter.value && item.publisher !== publisherFilter.value)
       return false;
     if (!q) return true;
-    return [item.name, item.description, item.id, item.author ?? "", item.repo]
-      .some((text) => text.toLowerCase().includes(q));
+    return [
+      item.name,
+      item.description,
+      item.id,
+      item.author ?? "",
+      item.repo,
+    ].some((text) => text.toLowerCase().includes(q));
   });
 });
 
@@ -393,11 +398,7 @@ async function uninstall() {
       </div>
 
       <PackageUploadStatus v-if="packageUpload" :state="packageUpload" />
-      <p
-        v-if="error && !inspection && !remove"
-        role="alert"
-        class="error-box"
-      >
+      <p v-if="error && !inspection && !remove" role="alert" class="error-box">
         {{ error }}
       </p>
 
@@ -482,10 +483,8 @@ async function uninstall() {
                         stagingId ===
                         family.plugin.id +
                           '@' +
-                          availableMarketUpdate(
-                            family.plugin,
-                            family.versions,
-                          )!.version
+                          availableMarketUpdate(family.plugin, family.versions)!
+                            .version
                       "
                       :disabled="busy || !!inspection"
                       @click="
@@ -501,10 +500,8 @@ async function uninstall() {
                         stagingId ===
                         family.plugin.id +
                           "@" +
-                          availableMarketUpdate(
-                            family.plugin,
-                            family.versions,
-                          )!.version
+                          availableMarketUpdate(family.plugin, family.versions)!
+                            .version
                           ? t("marketplace.downloading")
                           : t("marketplace.updateAvailable", {
                               version: availableMarketUpdate(
@@ -714,10 +711,7 @@ async function uninstall() {
                   >
                 </template>
               </div>
-              <p
-                v-if="item.description"
-                class="text-sm text-muted-foreground"
-              >
+              <p v-if="item.description" class="text-sm text-muted-foreground">
                 {{ item.description }}
               </p>
               <div

@@ -1067,8 +1067,7 @@ export const en = {
   "themes.installed": "Theme installed.",
   "errors.marketplace_unavailable":
     "Cannot reach the extension marketplace. Try again later.",
-  "errors.marketplace_invalid":
-    "Extension marketplace returned invalid data.",
+  "errors.marketplace_invalid": "Extension marketplace returned invalid data.",
   "errors.package_checksum_mismatch":
     "Downloaded package checksum mismatch. Installation aborted.",
   "ui.publicPrefixHint":

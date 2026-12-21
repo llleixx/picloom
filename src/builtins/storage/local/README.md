@@ -12,9 +12,9 @@ Store images in a local directory accessible to the server.
 
 Fields marked `immutable` cannot be changed after creation.
 
-| Field | Meaning | Required | Default | Constraints |
-| --- | --- | --- | --- | --- |
-| `root` | Root directory | Yes | — | non-empty; immutable |
+| Field  | Meaning        | Required | Default | Constraints          |
+| ------ | -------------- | -------- | ------- | -------------------- |
+| `root` | Root directory | Yes      | —       | non-empty; immutable |
 
 ## Usage example
 

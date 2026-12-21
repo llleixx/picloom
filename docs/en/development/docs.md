@@ -4,20 +4,20 @@ The documentation site is built with VitePress. Its dependencies are installed s
 
 ## Directory Layout
 
-| Location | Contents |
-| --- | --- |
-| `docs/en/` | English documentation (rewritten to root `/` via `rewrites`) |
-| `docs/zh/` | Chinese documentation (served under `/zh/`, mirroring `docs/en/`) |
-| `docs/<locale>/guide/` | User concepts and operational guides |
-| `docs/<locale>/operations/` | Deployment, backups, and maintenance |
-| `docs/<locale>/development/` | Plugin development, theme development, and core development |
-| `docs/<locale>/reference/` | Settings, environment variables, HTTP API, official plugins, and glossary |
-| `docs/.vitepress/en.ts`, `docs/.vitepress/zh.ts` | English and Chinese top navigation, sidebars, and UI labels |
-| `docs/.vitepress/config.mts` | Site base path, `rewrites`, locales, local search, and Mermaid configuration |
-| `docs/.vitepress/theme/` | Custom styles and theme extensions |
-| `docs/public/` | Static assets such as site icons (`picloom.svg` stays in sync with `web/public/assets/picloom.svg`) |
-| `docs/package.json`, `docs/bun.lock` | Isolated documentation dependencies and lockfile |
-| `.github/workflows/docs.yml` | GitHub Pages build and deploy workflow |
+| Location                                         | Contents                                                                                            |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `docs/en/`                                       | English documentation (rewritten to root `/` via `rewrites`)                                        |
+| `docs/zh/`                                       | Chinese documentation (served under `/zh/`, mirroring `docs/en/`)                                   |
+| `docs/<locale>/guide/`                           | User concepts and operational guides                                                                |
+| `docs/<locale>/operations/`                      | Deployment, backups, and maintenance                                                                |
+| `docs/<locale>/development/`                     | Plugin development, theme development, and core development                                         |
+| `docs/<locale>/reference/`                       | Settings, environment variables, HTTP API, official plugins, and glossary                           |
+| `docs/.vitepress/en.ts`, `docs/.vitepress/zh.ts` | English and Chinese top navigation, sidebars, and UI labels                                         |
+| `docs/.vitepress/config.mts`                     | Site base path, `rewrites`, locales, local search, and Mermaid configuration                        |
+| `docs/.vitepress/theme/`                         | Custom styles and theme extensions                                                                  |
+| `docs/public/`                                   | Static assets such as site icons (`picloom.svg` stays in sync with `web/public/assets/picloom.svg`) |
+| `docs/package.json`, `docs/bun.lock`             | Isolated documentation dependencies and lockfile                                                    |
+| `.github/workflows/docs.yml`                     | GitHub Pages build and deploy workflow                                                              |
 
 `docs/dev/` is a locally ignored directory for internal design drafts and is excluded from the documentation build.
 

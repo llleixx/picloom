@@ -3,10 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import {
-  bootstrap,
-  initializeDevelopment,
-} from "../src/bootstrap";
+import { bootstrap, initializeDevelopment } from "../src/bootstrap";
 import { handler } from "../src/http/app";
 import type { Faults } from "../src/core/files";
 export async function fixture(faults: Faults = {}, databaseUrl = "") {

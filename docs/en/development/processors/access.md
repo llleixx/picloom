@@ -21,13 +21,13 @@ process(
 
 ### Input
 
-| Field | Description |
-| --- | --- |
-| `params` | Request parameters parsed and validated from the URL query string |
-| `metadata` | Metadata of the current image; check this first to decide whether processing is needed |
-| `getFile()` | `() => Promise<FileInput>`, **lazily** fetches the current image object on demand; returning `pass` without calling `getFile()` avoids unnecessary storage reads |
-| `limits` | `{ maxDimension: number; maxPixels: number }`, per-dimension and total pixel limits |
-| `writeOutput(source)` | `(source: ReadableStream<Uint8Array> \| Uint8Array) => Promise<OutputToken>`, writes the derived image and resolves to an `OutputToken` |
+| Field                 | Description                                                                                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `params`              | Request parameters parsed and validated from the URL query string                                                                                                |
+| `metadata`            | Metadata of the current image; check this first to decide whether processing is needed                                                                           |
+| `getFile()`           | `() => Promise<FileInput>`, **lazily** fetches the current image object on demand; returning `pass` without calling `getFile()` avoids unnecessary storage reads |
+| `limits`              | `{ maxDimension: number; maxPixels: number }`, per-dimension and total pixel limits                                                                              |
+| `writeOutput(source)` | `(source: ReadableStream<Uint8Array> \| Uint8Array) => Promise<OutputToken>`, writes the derived image and resolves to an `OutputToken`                          |
 
 `context` provides `signal`, `requestId`, structured `log`, and `data` shared across steps in the same access pipeline run (`record` and `organization` are not available in the access stage).
 

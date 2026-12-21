@@ -12,33 +12,33 @@ Build custom public image paths and optional storage paths from upload timestamp
 
 Select **Template Path** in **Configuration → Upload profiles**, enter a public path template and IANA time zone, and optionally set a separate storage path template under advanced options.
 
-| Field | Meaning | Required | Default | Constraints |
-| --- | --- | --- | --- | --- |
-| `template` | Public path template | Yes | `{year}/{month}/{day}/{original_name[:40] \|\| 'image'}-{id[:8]}` | Non-empty relative path pattern without a trailing file extension |
-| `timezone` | Time zone for date and time variables | No | `UTC` | Valid IANA time zone (for example `UTC` or `Asia/Shanghai`); empty defaults to `UTC` |
-| `storageTemplate` | Storage path template (advanced) | No | `""` | Leave empty to match `logicalKey`; supports `{logical_key}` when set |
+| Field             | Meaning                               | Required | Default                                                           | Constraints                                                                          |
+| ----------------- | ------------------------------------- | -------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `template`        | Public path template                  | Yes      | `{year}/{month}/{day}/{original_name[:40] \|\| 'image'}-{id[:8]}` | Non-empty relative path pattern without a trailing file extension                    |
+| `timezone`        | Time zone for date and time variables | No       | `UTC`                                                             | Valid IANA time zone (for example `UTC` or `Asia/Shanghai`); empty defaults to `UTC` |
+| `storageTemplate` | Storage path template (advanced)      | No       | `""`                                                              | Leave empty to match `logicalKey`; supports `{logical_key}` when set                 |
 
 ## Variables and syntax
 
 ### Variables
 
-| Variable | Example | Description |
-| --- | --- | --- |
-| `id` | `1234567812344abc8def123456789abc` | 32-character lowercase hexadecimal file ID without hyphens |
-| `uuid` | `12345678-1234-4abc-8def-123456789abc` | Full 36-character UUID |
-| `year` | `2026` | 4-digit year in `timezone` |
-| `month` | `12` | 2-digit month (`01`–`12`) |
-| `day` | `07` | 2-digit day (`01`–`31`) |
-| `hour` | `19` | 2-digit 24-hour clock hour (`00`–`23`) |
-| `minute` | `45` | 2-digit minute (`00`–`59`) |
-| `second` | `09` | 2-digit second (`00`–`59`) |
-| `timestamp` | `1796643909` | 10-digit Unix timestamp in seconds |
-| `timestamp_ms` | `1796643909123` | 13-digit Unix timestamp in milliseconds |
-| `original_name` | `screenshot-1` | Sanitized source filename without extension; `""` when absent |
-| `ext` | `webp` | Final image extension without a dot, usable as a directory or prefix |
-| `width` | `1920` | Final pixel width, or `""` when unavailable |
-| `height` | `1080` | Final pixel height, or `""` when unavailable |
-| `logical_key` | `2026/12/07/screenshot-1-12345678` | Available in `storageTemplate` only: rendered public path without `.ext` |
+| Variable        | Example                                | Description                                                              |
+| --------------- | -------------------------------------- | ------------------------------------------------------------------------ |
+| `id`            | `1234567812344abc8def123456789abc`     | 32-character lowercase hexadecimal file ID without hyphens               |
+| `uuid`          | `12345678-1234-4abc-8def-123456789abc` | Full 36-character UUID                                                   |
+| `year`          | `2026`                                 | 4-digit year in `timezone`                                               |
+| `month`         | `12`                                   | 2-digit month (`01`–`12`)                                                |
+| `day`           | `07`                                   | 2-digit day (`01`–`31`)                                                  |
+| `hour`          | `19`                                   | 2-digit 24-hour clock hour (`00`–`23`)                                   |
+| `minute`        | `45`                                   | 2-digit minute (`00`–`59`)                                               |
+| `second`        | `09`                                   | 2-digit second (`00`–`59`)                                               |
+| `timestamp`     | `1796643909`                           | 10-digit Unix timestamp in seconds                                       |
+| `timestamp_ms`  | `1796643909123`                        | 13-digit Unix timestamp in milliseconds                                  |
+| `original_name` | `screenshot-1`                         | Sanitized source filename without extension; `""` when absent            |
+| `ext`           | `webp`                                 | Final image extension without a dot, usable as a directory or prefix     |
+| `width`         | `1920`                                 | Final pixel width, or `""` when unavailable                              |
+| `height`        | `1080`                                 | Final pixel height, or `""` when unavailable                             |
+| `logical_key`   | `2026/12/07/screenshot-1-12345678`     | Available in `storageTemplate` only: rendered public path without `.ext` |
 
 ### Slicing, modifiers, and fallbacks
 
@@ -52,12 +52,12 @@ Inside `{...}`, combine code-point slices, pipe modifiers, and `||` fallbacks:
 
 For `screenshot (1).png` uploaded on `2026-12-07` and converted to WebP with file ID `12345678-1234-4abc-8def-123456789abc`:
 
-| Scenario | `template` | `storageTemplate` | Result |
-| --- | --- | --- | --- |
-| Readable filename with collision guard (default) | `{year}/{month}/{day}/{original_name[:40] \|\| 'image'}-{id[:8]}` | *(empty)* | `2026/12/07/screenshot-1-12345678.webp` |
-| ASCII-only slug with fallback | `{year}/{month}/{original_name \| slug[:32] \|\| 'img'}-{id[:8]}` | *(empty)* | `2026/12/screenshot-1-12345678.webp` |
-| Short public URL, archived storage layout | `{id[:12]}` | `{ext}/{year}/{month}/{logical_key}` | Public: `123456781234.webp`<br>Storage: `webp/2026/12/123456781234.webp` |
-| Flat public ID with 2-level storage sharding | `{id}` | `{id[0:2]}/{id[2:4]}/{logical_key}` | Public: `12345678...9abc.webp`<br>Storage: `12/34/12345678...9abc.webp` |
+| Scenario                                         | `template`                                                        | `storageTemplate`                    | Result                                                                   |
+| ------------------------------------------------ | ----------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------ |
+| Readable filename with collision guard (default) | `{year}/{month}/{day}/{original_name[:40] \|\| 'image'}-{id[:8]}` | _(empty)_                            | `2026/12/07/screenshot-1-12345678.webp`                                  |
+| ASCII-only slug with fallback                    | `{year}/{month}/{original_name \| slug[:32] \|\| 'img'}-{id[:8]}` | _(empty)_                            | `2026/12/screenshot-1-12345678.webp`                                     |
+| Short public URL, archived storage layout        | `{id[:12]}`                                                       | `{ext}/{year}/{month}/{logical_key}` | Public: `123456781234.webp`<br>Storage: `webp/2026/12/123456781234.webp` |
+| Flat public ID with 2-level storage sharding     | `{id}`                                                            | `{id[0:2]}/{id[2:4]}/{logical_key}`  | Public: `12345678...9abc.webp`<br>Storage: `12/34/12345678...9abc.webp`  |
 
 ```json
 {

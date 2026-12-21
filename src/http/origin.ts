@@ -8,7 +8,9 @@ export function resolveRequestOrigin(request: Request): string {
     request.headers.get("x-forwarded-proto"),
   ).toLowerCase();
   const protocol =
-    rawProto === "http" || rawProto === "https" ? `${rawProto}:` : base.protocol;
+    rawProto === "http" || rawProto === "https"
+      ? `${rawProto}:`
+      : base.protocol;
   const rawHost =
     firstToken(request.headers.get("x-forwarded-host")) || base.host;
   try {

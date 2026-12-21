@@ -194,11 +194,26 @@ test("public prefix normalization and validation match backend rules", () => {
     expect(prefix(valid)).toBe(valid);
   }
   expect(validatePublicPrefix("/")).toBe("root");
-  for (const reserved of ["/api/", "/api/v1/", "/app/", "/login/", "/assets/"]) {
+  for (const reserved of [
+    "/api/",
+    "/api/v1/",
+    "/app/",
+    "/login/",
+    "/assets/",
+  ]) {
     expect(validatePublicPrefix(reserved)).toBe("reserved");
     expect(() => prefix(reserved)).toThrow();
   }
-  for (const malformed of ["", "/xx", "xx/", "//", "/a//b/", "/a/../b/", "/a?b/", "/a:b/"]) {
+  for (const malformed of [
+    "",
+    "/xx",
+    "xx/",
+    "//",
+    "/a//b/",
+    "/a/../b/",
+    "/a?b/",
+    "/a:b/",
+  ]) {
     expect(validatePublicPrefix(malformed)).toBe("format");
     expect(() => prefix(malformed)).toThrow();
   }

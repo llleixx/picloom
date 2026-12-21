@@ -40,10 +40,10 @@ Open a pull request against [`llleixx/picloom-extensions`](https://github.com/ll
 }
 ```
 
-| Field | Description |
-| --- | --- |
-| `id` | Exact extension `id` matching `plugin.json` or `theme.json` inside the archive |
-| `type` | `"plugin"` or `"theme"`, matching the package type |
+| Field  | Description                                                                                            |
+| ------ | ------------------------------------------------------------------------------------------------------ |
+| `id`   | Exact extension `id` matching `plugin.json` or `theme.json` inside the archive                         |
+| `type` | `"plugin"` or `"theme"`, matching the package type                                                     |
 | `repo` | Public GitHub `owner/name` repository hosting the source and Releases (no URL prefix or `.git` suffix) |
 
 CI validates the schema, ID uniqueness, and reserved prefixes on the pull request. Publish your initial GitHub Release before or alongside the pull request so the extension is indexed immediately once merged.

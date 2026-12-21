@@ -6,19 +6,19 @@ A theme is a browser-side ESM module that the host mounts into the home (`/`) or
 
 All theme metadata is declared via `defineTheme({...})` in `src/index.ts`, from which `@picloom/theme-tools` extracts `theme.json` at the package root during build:
 
-| Field | Required | Description |
-| --- | --- | --- |
-| `id` | Yes | Stable identifier; starts with a lowercase letter, may contain lowercase letters, digits, `.`, `_`, `-`, max 100 chars; external themes cannot start with `builtin.`, and `picloom.` is reserved for official extensions |
-| `version` | Yes | Standard SemVer string (e.g. `1.0.0`), max 64 chars |
-| `apiVersion` | No | Host protocol version, defaults to `1` |
-| `author` | No | Author name, max 200 chars |
-| `defaultLocale` | Yes | Default fallback locale for theme copy and localized config fields (canonical BCP 47, e.g. `en-US`) |
-| `messages` | Yes | UI and form localization dictionary; `defaultLocale` must include `"package.name"` and may include `"package.description"` |
-| `pages` | No | Array `["home"]` or object `{ home: { styles?: ["assets/home.css"] }, login: {} }`; defaults to supporting both `home` and `login` (place per-page stylesheets under `public/assets/` and omit `public/` here) |
-| `styles` | No | Shared stylesheet paths; CSS imported by `src/index.ts` is bundled into `style.css` and added automatically |
-| `preview` | No | Relative path to a preview image shown on theme cards in the dashboard (e.g. `"assets/preview.webp"`, placed under `public/assets/`; PNG / JPEG / WebP supported) |
-| `configSchema` | No | Dashboard configuration form schema; omitting means no settings (config is `{}`) |
-| `mount` | Yes | Mount entry `(container: HTMLElement, ctx: ThemeContext) => ({ dispose() }) \| Promise<{ dispose() }>` |
+| Field           | Required | Description                                                                                                                                                                                                              |
+| --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`            | Yes      | Stable identifier; starts with a lowercase letter, may contain lowercase letters, digits, `.`, `_`, `-`, max 100 chars; external themes cannot start with `builtin.`, and `picloom.` is reserved for official extensions |
+| `version`       | Yes      | Standard SemVer string (e.g. `1.0.0`), max 64 chars                                                                                                                                                                      |
+| `apiVersion`    | No       | Host protocol version, defaults to `1`                                                                                                                                                                                   |
+| `author`        | No       | Author name, max 200 chars                                                                                                                                                                                               |
+| `defaultLocale` | Yes      | Default fallback locale for theme copy and localized config fields (canonical BCP 47, e.g. `en-US`)                                                                                                                      |
+| `messages`      | Yes      | UI and form localization dictionary; `defaultLocale` must include `"package.name"` and may include `"package.description"`                                                                                               |
+| `pages`         | No       | Array `["home"]` or object `{ home: { styles?: ["assets/home.css"] }, login: {} }`; defaults to supporting both `home` and `login` (place per-page stylesheets under `public/assets/` and omit `public/` here)           |
+| `styles`        | No       | Shared stylesheet paths; CSS imported by `src/index.ts` is bundled into `style.css` and added automatically                                                                                                              |
+| `preview`       | No       | Relative path to a preview image shown on theme cards in the dashboard (e.g. `"assets/preview.webp"`, placed under `public/assets/`; PNG / JPEG / WebP supported)                                                        |
+| `configSchema`  | No       | Dashboard configuration form schema; omitting means no settings (config is `{}`)                                                                                                                                         |
+| `mount`         | Yes      | Mount entry `(container: HTMLElement, ctx: ThemeContext) => ({ dispose() }) \| Promise<{ dispose() }>`                                                                                                                   |
 
 > Theme ZIP packages are capped at 20 MiB (50 MiB uncompressed, max 512 files). Frameworks and dependencies are bundled into the entry point, and static package assets are served publicly at `/assets/themes/:id/:version/...`—never include sensitive files.
 
@@ -37,7 +37,9 @@ import type { AppThemeContext } from "./index";
 const props = defineProps<{ context: AppThemeContext }>();
 const { state, config, t, localized, formatLink } = useTheme(props.context);
 
-const title = computed(() => localized(config.heading) || state.value.site.name);
+const title = computed(
+  () => localized(config.heading) || state.value.site.name,
+);
 </script>
 
 <template>
@@ -70,27 +72,28 @@ mount(container, ctx) {
 
 `state.value` (i.e. `ctx.getSnapshot()`) contains all live state needed to render the home and login pages:
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `page` | `"home" \| "login"` | Page currently being rendered; single-component themes switch views using this field |
-| `site` | `{ name, description, logoUrl, faviconUrl }` | Site branding fields (all `string`, `""` when unset) |
-| `user` | `{ name: string } \| null` | Currently signed-in user, or `null` for guests |
-| `locale` / `defaultLocale` | `string` | Active locale tag and site default locale tag |
-| `locales` | `readonly string[]` | Locale tags available for switching (e.g. `["en-US", "zh-CN"]`) |
-| `languages` | `readonly { tag: string; name: string; direction: string }[]` | Metadata for language selectors (localized `name` and text `direction`) |
-| `mode` / `dark` | `"light" \| "dark" \| "auto"` / `boolean` | `mode` is the user's selected preference; `dark` is the resolved boolean factoring in OS preference—use `state.dark` for styling |
-| `loading` / `error` | `boolean` / `string` | Initial bootstrap loading flag and localized global load error (`""` when none) |
-| `profiles` | `readonly Profile[]` | Upload profiles: `{ id, name, enabled, available, maxUploadBytes: number, allowedMimeTypes: string[], reason: string \| null }` (`reason` is the localized unavailability message) |
-| `selectedProfileId` | `string` | Currently selected Upload Profile ID, or `""` if none are available |
-| `uploads` | `readonly Upload[]` | Upload queue items: `{ id, name, size: number, profileName, sourceUrl?, status, progress, resumable?, error?, result?: { id: string; url: string } }` (`size` is `0` for remote URL uploads; `status` is `"queued" \| "uploading" \| "processing" \| "success" \| "failed" \| "cancelled"`; `progress` is `0–100`) |
-| `organization` | `{ tagIds: readonly string[]; collectionIds: readonly string[] }` | Tags and collections selected for the next queued uploads (always empty arrays for guests) |
-| `login` | `{ busy: boolean; error: string; expired: boolean; unavailable: boolean }` | Login form state: localized `error` message and session `expired` flag |
-| `copy` | `{ format: string; auto: boolean; formats: readonly string[] }` | Link copy preferences; `formats` is `["URL", "Markdown", "HTML", "BBCode"]` |
-| `notice` | `string` | Ephemeral host toast message (cleared automatically after 4 seconds; `""` when empty) |
+| Field                      | Type                                                                       | Description                                                                                                                                                                                                                                                                                                        |
+| -------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `page`                     | `"home" \| "login"`                                                        | Page currently being rendered; single-component themes switch views using this field                                                                                                                                                                                                                               |
+| `site`                     | `{ name, description, logoUrl, faviconUrl }`                               | Site branding fields (all `string`, `""` when unset)                                                                                                                                                                                                                                                               |
+| `user`                     | `{ name: string } \| null`                                                 | Currently signed-in user, or `null` for guests                                                                                                                                                                                                                                                                     |
+| `locale` / `defaultLocale` | `string`                                                                   | Active locale tag and site default locale tag                                                                                                                                                                                                                                                                      |
+| `locales`                  | `readonly string[]`                                                        | Locale tags available for switching (e.g. `["en-US", "zh-CN"]`)                                                                                                                                                                                                                                                    |
+| `languages`                | `readonly { tag: string; name: string; direction: string }[]`              | Metadata for language selectors (localized `name` and text `direction`)                                                                                                                                                                                                                                            |
+| `mode` / `dark`            | `"light" \| "dark" \| "auto"` / `boolean`                                  | `mode` is the user's selected preference; `dark` is the resolved boolean factoring in OS preference—use `state.dark` for styling                                                                                                                                                                                   |
+| `loading` / `error`        | `boolean` / `string`                                                       | Initial bootstrap loading flag and localized global load error (`""` when none)                                                                                                                                                                                                                                    |
+| `profiles`                 | `readonly Profile[]`                                                       | Upload profiles: `{ id, name, enabled, available, maxUploadBytes: number, allowedMimeTypes: string[], reason: string \| null }` (`reason` is the localized unavailability message)                                                                                                                                 |
+| `selectedProfileId`        | `string`                                                                   | Currently selected Upload Profile ID, or `""` if none are available                                                                                                                                                                                                                                                |
+| `uploads`                  | `readonly Upload[]`                                                        | Upload queue items: `{ id, name, size: number, profileName, sourceUrl?, status, progress, resumable?, error?, result?: { id: string; url: string } }` (`size` is `0` for remote URL uploads; `status` is `"queued" \| "uploading" \| "processing" \| "success" \| "failed" \| "cancelled"`; `progress` is `0–100`) |
+| `organization`             | `{ tagIds: readonly string[]; collectionIds: readonly string[] }`          | Tags and collections selected for the next queued uploads (always empty arrays for guests)                                                                                                                                                                                                                         |
+| `login`                    | `{ busy: boolean; error: string; expired: boolean; unavailable: boolean }` | Login form state: localized `error` message and session `expired` flag                                                                                                                                                                                                                                             |
+| `copy`                     | `{ format: string; auto: boolean; formats: readonly string[] }`            | Link copy preferences; `formats` is `["URL", "Markdown", "HTML", "BBCode"]`                                                                                                                                                                                                                                        |
+| `notice`                   | `string`                                                                   | Ephemeral host toast message (cleared automatically after 4 seconds; `""` when empty)                                                                                                                                                                                                                              |
 
 ## 4. `ThemeContext` Methods and SDK Helpers
 
 ### Site, Locale, and Navigation
+
 - `ctx.config`: Mounted theme configuration object (constant for the lifetime of a mount)
 - `ctx.t(key, params?)`: Resolves a key from theme `messages` and interpolates `{name}` placeholders
 - `ctx.localized(value)`: Resolves an `x-localized` config field using the locale fallback chain
@@ -101,6 +104,7 @@ mount(container, ctx) {
 - `ctx.refresh(): Promise<void>`: Refetches site settings, session, and upload profiles
 
 ### Upload Queue and Paste Helpers
+
 - `ctx.selectProfile(id: string): void`: Selects an available Upload Profile
 - `ctx.uploads.add(files: File[]): void`: Enqueues local files (convert `<input type="file">` `FileList` with `Array.from(files)`)
 - `ctx.uploads.addUrls(urls: string[]): void`: Enqueues remote `http(s)://` image URLs
@@ -121,6 +125,7 @@ formatBytes(bytes: number): string;
 ```
 
 ### Login and Link Copying
+
 - `ctx.login(username: string, password: string): Promise<void>`: Submits credentials. **On success, the host refreshes the session and redirects to the return target** (`?return=...` or the dashboard), so the theme should not call `ctx.navigate` manually. Failures never reject; errors are written to `state.login.error`.
 - `ctx.logout(): Promise<void>`: Signs out the current session in place, clears `state.user` and `state.organization`, and refreshes available upload profiles. Failures never reject; network or server errors are written to `state.notice`.
 - `ctx.links.format(url: string): string`: Formats a URL using `state.copy.format` (in Vue, use `formatLink(url)` from `useTheme`)
@@ -128,6 +133,7 @@ formatBytes(bytes: number): string;
 - `ctx.links.setPreferences(format: string, auto: boolean): void`: Sets the link format (case-sensitive: `"URL" | "Markdown" | "HTML" | "BBCode"`, or iterate `state.copy.formats`) and auto-copy-on-upload toggle
 
 ### Upload Organization (Authenticated Users Only)
+
 - `ctx.organization.list(kind: "tags" | "collections", query?: { q?: string; limit?: number; offset?: number }): Promise<{ items: { id: string; name: string }[]; total: number }>`: Searches and paginates the signed-in user's tags or collections (`limit` defaults to `50`, range `1–100`); rejects with a localized `Error.message` on failure
 - `ctx.organization.create(kind: "tags" | "collections", name: string): Promise<{ id: string; name: string }>`: Creates a tag or collection; rejects with a localized `Error.message` on duplicate or validation errors (does not write `state.notice`)
 - `ctx.organization.select(selection: { tagIds: readonly string[]; collectionIds: readonly string[] }): void`: Updates `state.organization`; each file snapshots the active selection at the moment it is queued (hide organization controls when `state.user === null`)

@@ -13,7 +13,10 @@ function toStream(
       },
     });
   }
-  if (source && typeof (source as ReadableStream<Uint8Array>).getReader === "function") {
+  if (
+    source &&
+    typeof (source as ReadableStream<Uint8Array>).getReader === "function"
+  ) {
     return source;
   }
   throw new AppError("PLUGIN_OUTPUT", "Invalid output source", 500);

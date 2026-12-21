@@ -188,7 +188,8 @@ export class Files {
       }
       throw new AppError(
         "REJECTED",
-        sanitizePlainMessage(reason ?? "") || "Processor does not support this file",
+        sanitizePlainMessage(reason ?? "") ||
+          "Processor does not support this file",
         422,
       );
     }
@@ -199,7 +200,11 @@ export class Files {
           "Invalid rejection",
           500,
         );
-      throw new AppError("REJECTED", sanitizePlainMessage(result.reason) || "Invalid input", 422);
+      throw new AppError(
+        "REJECTED",
+        sanitizePlainMessage(result.reason) || "Invalid input",
+        422,
+      );
     }
     if (
       result.status === "replace" &&
@@ -441,8 +446,15 @@ export class Files {
         throw new AppError("DISABLED", "Upload profile is disabled", 403);
       const g = requireValue(await r.group(p.storage_group_id));
       const members = await r.members(g.id);
-      const steps = p.upload_pipeline_id ? await r.steps(p.upload_pipeline_id) : [];
-      await this.eligibleStorage(r, members, g.replica_count, steps.length ? 1 : bytes);
+      const steps = p.upload_pipeline_id
+        ? await r.steps(p.upload_pipeline_id)
+        : [];
+      await this.eligibleStorage(
+        r,
+        members,
+        g.replica_count,
+        steps.length ? 1 : bytes,
+      );
       return {
         profile: p,
         group: g,
@@ -537,8 +549,7 @@ export class Files {
     );
     if (!Number.isSafeInteger(size) || size < 0)
       throw new AppError("TOO_LARGE", "Invalid upload size", 413);
-    if (size === 0)
-      throw new AppError("EMPTY_FILE", "File is empty", 400);
+    if (size === 0) throw new AppError("EMPTY_FILE", "File is empty", 400);
     if (size > limit)
       throw detailedError(
         "TOO_LARGE",
@@ -617,8 +628,7 @@ export class Files {
       plan.profile.max_upload_bytes ?? Infinity,
       limits.maxBytes,
     );
-    if (blob.size === 0)
-      throw new AppError("EMPTY_FILE", "File is empty", 400);
+    if (blob.size === 0) throw new AppError("EMPTY_FILE", "File is empty", 400);
     if (blob.size > uploadLimit)
       throw detailedError(
         "TOO_LARGE",
@@ -751,7 +761,10 @@ export class Files {
       await this.db.transaction(async (r) => {
         prefix(record!.public_prefix);
         const eligible = await this.eligibleStorage(
-          r, plan.members, plan.group.replica_count, current.metadata.byteSize!,
+          r,
+          plan.members,
+          plan.group.replica_count,
+          current.metadata.byteSize!,
         );
         await r.insertFile(record!);
         await this.organization.write(
@@ -767,7 +780,11 @@ export class Files {
           { ignoreMissing: true },
         );
         for (let i = 0; i < plan.group.replica_count; i++) {
-          const target = selectStorage(eligible, plan.group.selection_strategy, this.random);
+          const target = selectStorage(
+            eligible,
+            plan.group.selection_strategy,
+            this.random,
+          );
           eligible.splice(eligible.indexOf(target), 1);
           const replica = {
             ...entity(),
@@ -980,7 +997,8 @@ export class Files {
           url.username ||
           url.password ||
           (result.expiresAt !== undefined &&
-            (!Number.isFinite(result.expiresAt) || result.expiresAt <= Date.now()))
+            (!Number.isFinite(result.expiresAt) ||
+              result.expiresAt <= Date.now()))
         )
           throw new AppError("PLUGIN_RESULT", "Invalid redirect", 502);
         await storage.release();
@@ -1111,7 +1129,10 @@ export class Files {
                 this.config,
                 result.expiresAt === undefined
                   ? undefined
-                  : Math.max(0, Math.floor((result.expiresAt - Date.now()) / 1000)),
+                  : Math.max(
+                      0,
+                      Math.floor((result.expiresAt - Date.now()) / 1000),
+                    ),
               ),
             },
           });

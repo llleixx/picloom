@@ -31,11 +31,11 @@ my-plugin/
 
 Picloom 支持三类插件，上传时依次按「`upload` 处理 → `path` 生成路径 → `storage` 写入副本 →（发布后异步）`post_save` 处理」执行：
 
-| 类型 (`kind`) | 做什么 | 在后台哪里配置 | 教程 |
-| --- | --- | --- | --- |
-| `path` | 根据上传处理后的图片信息生成相对公开路径和存储键 | 上传配置 | [路径插件](./plugin-path.md) |
-| `storage` | 把图片写到目标位置、读取和删除 | 存储源 | [存储插件](./plugin-storage.md) |
-| `processor` | 在上传前、访问时或保存后处理图片 | 处理链步骤 | [处理插件](./plugin-api.md) |
+| 类型 (`kind`) | 做什么                                           | 在后台哪里配置 | 教程                            |
+| ------------- | ------------------------------------------------ | -------------- | ------------------------------- |
+| `path`        | 根据上传处理后的图片信息生成相对公开路径和存储键 | 上传配置       | [路径插件](./plugin-path.md)    |
+| `storage`     | 把图片写到目标位置、读取和删除                   | 存储源         | [存储插件](./plugin-storage.md) |
+| `processor`   | 在上传前、访问时或保存后处理图片                 | 处理链步骤     | [处理插件](./plugin-api.md)     |
 
 ## 3. 修改代码
 
@@ -45,8 +45,8 @@ Picloom 支持三类插件，上传时依次按「`upload` 处理 → `path` 生
 import { definePlugin } from "@picloom/plugin-sdk";
 
 export default definePlugin({
-  id: "example.my-date-path",   // 稳定标识，外部插件不能以 builtin. 开头，picloom. 保留给官方扩展
-  version: "0.1.0",             // 语义化版本（SemVer），决定后台安装的版本号
+  id: "example.my-date-path", // 稳定标识，外部插件不能以 builtin. 开头，picloom. 保留给官方扩展
+  version: "0.1.0", // 语义化版本（SemVer），决定后台安装的版本号
   kind: "path",
   defaultLocale: "en-US",
   messages: {
@@ -58,7 +58,10 @@ export default definePlugin({
     return {
       async generate({ record, metadata }) {
         const ext = metadata.mimeType?.split("/")[1] ?? "bin";
-        const date = new Date(record.createdAt).toISOString().slice(0, 10).replaceAll("-", "/");
+        const date = new Date(record.createdAt)
+          .toISOString()
+          .slice(0, 10)
+          .replaceAll("-", "/");
         return { logicalKey: `albums/${date}/${record.id}.${ext}` };
       },
     };
@@ -72,15 +75,15 @@ export default definePlugin({
 
 所有插件在 `definePlugin({...})` 顶层都会用到这些字段：
 
-| 字段 | 必填 | 说明 |
-| --- | --- | --- |
-| `id` | 是 | 稳定标识；小写字母开头，可含小写字母、数字、`.`、`_`、`-`，最长 100 字符；不能以 `builtin.` 开头，`picloom.` 保留给官方扩展 |
-| `version` | 是 | 标准 SemVer 版本（如 `1.0.0`、`1.0.0-rc.1`），最长 64 字符；`package.json` 的版本不影响安装版本 |
-| `kind` | 是 | `"path" \| "storage" \| "processor"` |
-| `apiVersion` | 否 | 宿主协议版本，默认 `1` |
-| `author` | 否 | 后台显示的作者名，最长 200 字符 |
-| `defaultLocale` | 是 | 默认语言（规范 BCP 47，如 `en-US`） |
-| `messages` | 是 | 多语言字典；`defaultLocale` 必须包含 `"package.name"`（名称），可选 `"package.description"`（简介），详见[配置表单与多语言](./schema.md#多语言字典) |
+| 字段            | 必填 | 说明                                                                                                                                                |
+| --------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`            | 是   | 稳定标识；小写字母开头，可含小写字母、数字、`.`、`_`、`-`，最长 100 字符；不能以 `builtin.` 开头，`picloom.` 保留给官方扩展                         |
+| `version`       | 是   | 标准 SemVer 版本（如 `1.0.0`、`1.0.0-rc.1`），最长 64 字符；`package.json` 的版本不影响安装版本                                                     |
+| `kind`          | 是   | `"path" \| "storage" \| "processor"`                                                                                                                |
+| `apiVersion`    | 否   | 宿主协议版本，默认 `1`                                                                                                                              |
+| `author`        | 否   | 后台显示的作者名，最长 200 字符                                                                                                                     |
+| `defaultLocale` | 是   | 默认语言（规范 BCP 47，如 `en-US`）                                                                                                                 |
+| `messages`      | 是   | 多语言字典；`defaultLocale` 必须包含 `"package.name"`（名称），可选 `"package.description"`（简介），详见[配置表单与多语言](./schema.md#多语言字典) |
 
 路径和存储插件在顶层写 `configSchemaVersion`、`configSchema` 和 `createInstance`；处理插件把它们按阶段写在 `stages` 里。
 

@@ -47,8 +47,16 @@ const theme = defineTheme({
   version: "0.1.0",
   defaultLocale: "en-US",
   messages: {
-    "en-US": { "package.name": "My theme", "heading.label": "Hero heading", "login.heading": "Sign in" },
-    "zh-CN": { "package.name": "我的主题", "heading.label": "首页标题", "login.heading": "登录" },
+    "en-US": {
+      "package.name": "My theme",
+      "heading.label": "Hero heading",
+      "login.heading": "Sign in",
+    },
+    "zh-CN": {
+      "package.name": "我的主题",
+      "heading.label": "首页标题",
+      "login.heading": "登录",
+    },
   },
   configSchema: {
     type: "object",
@@ -87,6 +95,7 @@ bun run preview    # 用构建好的真实产物再预览一次
 ```
 
 安装到 Picloom：
+
 1. 以 Owner 登录后台，进入 **主题** 页面上传 ZIP 并确认安装。
 2. 点击 **配置** 填写表单并保存，点 **预览首页 / 登录页** 检查效果，确认无误后点击 **应用到网站**。
 3. 打开公开首页上传一张真实图片，再打开登录页验证登录流程。

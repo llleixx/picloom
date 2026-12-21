@@ -22,9 +22,7 @@ export interface Identity {
   hash: string;
 }
 export type UploadIdentity =
-  | Identity
-  | { ownerId: string | null; sourceTokenId: string | null }
-  | null;
+  Identity | { ownerId: string | null; sourceTokenId: string | null } | null;
 export const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 const normalize = (name: string) => name.trim().toLowerCase();

@@ -4,15 +4,15 @@ The SQL database stores accounts, extension instance configurations, image recor
 
 ## Data & Configuration Tables
 
-| Domain | Main Tables | Stored Data |
-| --- | --- | --- |
-| Accounts & Auth | `users`, `sessions`, `api_tokens`, `user_upload_profiles`, `daily_upload_usage` | User roles and quotas, login sessions, API tokens, authorized upload profiles, and daily upload counts |
-| Plugin Instances | `plugin_instances` | Path, storage, or processor instance config (`config_json`), encrypted secrets (`secrets_encrypted`), and init error (`init_error_json`) |
-| Storage Groups & Upload Profiles | `storage_groups`, `storage_group_members`, `upload_profiles` | Storage source grouping and selection policies, plus upload profiles binding path instances, storage groups, upload/post-save pipelines, and public prefixes |
-| Pipelines & Steps | `pipelines`, `pipeline_steps` | Upload, Access (global singleton), and Post-Save pipelines defining step order, inapplicable behavior, and exposed request parameters |
-| Files, Replicas & Tasks | `files`, `file_replicas`, `tasks`, `upload_sessions` | Public paths and metadata, per-source replica locations and states, background write/post-save/delete task progress, and chunked upload sessions |
-| Organization | `tags`, `collections`, `file_tags`, `collection_files` | Registered user tags, collections, and many-to-many file associations |
-| Source Cleanups | `source_cleanup_jobs`, `source_cleanup_items` | Per-source batch delete or detach jobs, purged image counter (`removed_item_count`), and target replica snapshots |
+| Domain                           | Main Tables                                                                     | Stored Data                                                                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Accounts & Auth                  | `users`, `sessions`, `api_tokens`, `user_upload_profiles`, `daily_upload_usage` | User roles and quotas, login sessions, API tokens, authorized upload profiles, and daily upload counts                                                       |
+| Plugin Instances                 | `plugin_instances`                                                              | Path, storage, or processor instance config (`config_json`), encrypted secrets (`secrets_encrypted`), and init error (`init_error_json`)                     |
+| Storage Groups & Upload Profiles | `storage_groups`, `storage_group_members`, `upload_profiles`                    | Storage source grouping and selection policies, plus upload profiles binding path instances, storage groups, upload/post-save pipelines, and public prefixes |
+| Pipelines & Steps                | `pipelines`, `pipeline_steps`                                                   | Upload, Access (global singleton), and Post-Save pipelines defining step order, inapplicable behavior, and exposed request parameters                        |
+| Files, Replicas & Tasks          | `files`, `file_replicas`, `tasks`, `upload_sessions`                            | Public paths and metadata, per-source replica locations and states, background write/post-save/delete task progress, and chunked upload sessions             |
+| Organization                     | `tags`, `collections`, `file_tags`, `collection_files`                          | Registered user tags, collections, and many-to-many file associations                                                                                        |
+| Source Cleanups                  | `source_cleanup_jobs`, `source_cleanup_items`                                   | Per-source batch delete or detach jobs, purged image counter (`removed_item_count`), and target replica snapshots                                            |
 
 Full domain types and repository methods are defined in `src/persistence/port.ts`.
 
@@ -31,11 +31,11 @@ export async function listEnabledProfiles(db: Persistence) {
 }
 ```
 
-| API | Purpose |
-| --- | --- |
-| `db.read(callback)` | Read data inside a consistent transaction snapshot |
-| `db.transaction(callback)` | Re-verify preconditions and atomically update multiple records in one transaction |
-| `Repositories` | Domain data access methods; valid only inside the current callback and must not be cached across callbacks |
+| API                        | Purpose                                                                                                    |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `db.read(callback)`        | Read data inside a consistent transaction snapshot                                                         |
+| `db.transaction(callback)` | Re-verify preconditions and atomically update multiple records in one transaction                          |
+| `Repositories`             | Domain data access methods; valid only inside the current callback and must not be cached across callbacks |
 
 State transitions must re-read records and verify preconditions inside the transaction; write methods such as `saveFile(value, expectedStatus)` check the expected status to guard against concurrent overwrites. Operations spanning files, replicas, and tasks should reuse existing helpers under `src/core/`.
 
@@ -47,13 +47,13 @@ Storage I/O, plugin calls, network notifications, and local file deletions must 
 
 ## Shared Database Implementation
 
-| File (`src/persistence/`) | Responsibility |
-| --- | --- |
-| `open.ts` | Connects to PostgreSQL when `DATABASE_URL` is set, otherwise opens `DATA_DIR/database.sqlite` |
-| `port.ts` | Domain data models and async repository interfaces |
-| `repositories.ts` | Shared Kysely queries and column type conversions for both engines |
-| `store.ts` | Transaction wrapper, unique/foreign-key conflict mapping, and PostgreSQL serialization retry |
-| `sqlite/store.ts`, `postgres/store.ts` | Connection pool/worker setup, initial schema creation, and `schema_info` verification |
+| File (`src/persistence/`)              | Responsibility                                                                                |
+| -------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `open.ts`                              | Connects to PostgreSQL when `DATABASE_URL` is set, otherwise opens `DATA_DIR/database.sqlite` |
+| `port.ts`                              | Domain data models and async repository interfaces                                            |
+| `repositories.ts`                      | Shared Kysely queries and column type conversions for both engines                            |
+| `store.ts`                             | Transaction wrapper, unique/foreign-key conflict mapping, and PostgreSQL serialization retry  |
+| `sqlite/store.ts`, `postgres/store.ts` | Connection pool/worker setup, initial schema creation, and `schema_info` verification         |
 
 SQLite enables foreign keys, WAL, and busy timeout; PostgreSQL uses `repeatable read` for read transactions and `serializable` for write transactions. Booleans are stored as `0/1` integers and timestamps as Unix millisecond integers, converted by `repositories.ts` and `values.ts`.
 

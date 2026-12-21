@@ -2,7 +2,11 @@ import { readDirectory, type DirectoryEntry } from "./enumeration";
 import { definePlugin, PluginError, type Locator } from "@picloom/plugin-sdk";
 import { logicalKey as storageKey, retainStream } from "@picloom/plugin-sdk/fs";
 import { timeoutSignal } from "@picloom/plugin-sdk/http";
-import { decodeCursor, encodeCursor, scanScope } from "@picloom/plugin-sdk/scan";
+import {
+  decodeCursor,
+  encodeCursor,
+  scanScope,
+} from "@picloom/plugin-sdk/scan";
 
 function endpoint(value: string) {
   const url = new URL(value);
@@ -201,9 +205,13 @@ export const webdavStorage = definePlugin({
         };
         return await fetch(url, init);
       } catch {
-        throw new PluginError("NETWORK", "WebDAV " + method + " request failed", {
-          retryable: true,
-        });
+        throw new PluginError(
+          "NETWORK",
+          "WebDAV " + method + " request failed",
+          {
+            retryable: true,
+          },
+        );
       }
     };
     const ensureParents = async (path: string, signal: AbortSignal) => {

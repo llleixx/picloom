@@ -118,8 +118,7 @@ test("default template, date-path style, random-path sharding and full variable 
 
 test("code-point slicing preserves emoji and CJK, supports negative slices, and trims edge punctuation", async () => {
   const plugin = await createRuntime({
-    template:
-      "{year[-2:]}/{original_name[:1]}/{original_name[:3]}/{id[-6:]}",
+    template: "{year[-2:]}/{original_name[:1]}/{original_name[:3]}/{id[-6:]}",
   });
   const result = await plugin.generate(
     {
@@ -371,9 +370,9 @@ test("validateConfig catches invalid timezones, syntax errors, trailing extensio
   const validate = templatePath.module.validateConfig!;
 
   expect(await validate({ template: DEFAULT_TEMPLATE })).toEqual([]);
-  expect(
-    await validate({ template: DEFAULT_TEMPLATE, timezone: "" }),
-  ).toEqual([]);
+  expect(await validate({ template: DEFAULT_TEMPLATE, timezone: "" })).toEqual(
+    [],
+  );
   expect(
     await validate({
       template: DEFAULT_TEMPLATE,
@@ -389,13 +388,18 @@ test("validateConfig catches invalid timezones, syntax errors, trailing extensio
       timezone,
       storageTemplate: "",
     });
-    expect(errors).toEqual([
-      expect.objectContaining({ path: "/timezone" }),
-    ]);
+    expect(errors).toEqual([expect.objectContaining({ path: "/timezone" })]);
   }
 
   // Trailing hardcoded file extensions
-  for (const suffix of [".jpg", ".JPEG", ".png", ".webp", ".{ext}", ".{ ext }"]) {
+  for (const suffix of [
+    ".jpg",
+    ".JPEG",
+    ".png",
+    ".webp",
+    ".{ext}",
+    ".{ ext }",
+  ]) {
     const errors = await validate({
       template: `{year}/{id}${suffix}`,
       timezone: "UTC",
@@ -451,9 +455,7 @@ test("validateConfig catches invalid timezones, syntax errors, trailing extensio
       timezone: "UTC",
       storageTemplate: "",
     });
-    expect(errors).toEqual([
-      expect.objectContaining({ path: "/template" }),
-    ]);
+    expect(errors).toEqual([expect.objectContaining({ path: "/template" })]);
   }
 
   // Sandbox dry-run catches missing fallback when optional values are empty
@@ -571,7 +573,9 @@ test("template path integrates end-to-end with upload profiles, format conversio
     await readRes.arrayBuffer();
 
     // Switch to a deterministic template without {id}: duplicate uploads return 409 without overwriting
-    const beforeCollision = await f.app.configuration.profileEditor(f.profileId);
+    const beforeCollision = await f.app.configuration.profileEditor(
+      f.profileId,
+    );
     await f.app.configuration.saveProfileEditor(
       {
         ...beforeCollision,

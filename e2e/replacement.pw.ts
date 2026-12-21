@@ -65,13 +65,11 @@ for (const postSave of [false, true]) {
     })
       .png()
       .toBuffer();
-    await dialog
-      .locator('input[type="file"]')
-      .setInputFiles({
-        name: "replacement.png",
-        mimeType: "image/png",
-        buffer,
-      });
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: "replacement.png",
+      mimeType: "image/png",
+      buffer,
+    });
     const completed = page.waitForResponse(
       (r) =>
         r.url().endsWith(`/api/files/${old.id}/replace`) &&

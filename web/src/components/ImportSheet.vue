@@ -94,7 +94,10 @@ const categoryFilters = computed(() => {
     },
   ];
   const entries: Array<[Exclude<IssueCategory, "ALL">, string]> = [
-    ["PATH_CONFLICT", t("import.filterConflict", { count: counts.PATH_CONFLICT })],
+    [
+      "PATH_CONFLICT",
+      t("import.filterConflict", { count: counts.PATH_CONFLICT }),
+    ],
     [
       "UNSUPPORTED_TYPE",
       t("import.filterUnsupported", { count: counts.UNSUPPORTED_TYPE }),
@@ -297,7 +300,11 @@ function close(value: boolean) {
           <p class="subtle">{{ t("organization.importHint") }}</p>
           <p class="text-sm">{{ t("import.takeover") }}</p>
           <p class="subtle">{{ t("import.restart") }}</p>
-          <div v-if="started" aria-live="polite" class="space-y-3 border-t pt-4">
+          <div
+            v-if="started"
+            aria-live="polite"
+            class="space-y-3 border-t pt-4"
+          >
             <p class="text-sm font-medium">{{ statusHeading }}</p>
             <dl class="grid grid-cols-3 gap-2 text-center">
               <div class="rounded-md border bg-muted/30 px-3 py-2">

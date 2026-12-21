@@ -10,7 +10,10 @@ export default withMermaid({
     "Self-hosted image hosting service with multi-storage, watermarks, image processing, and plugin extensions.",
   base,
   head: [
-    ["link", { rel: "icon", type: "image/svg+xml", href: `${base}picloom.svg` }],
+    [
+      "link",
+      { rel: "icon", type: "image/svg+xml", href: `${base}picloom.svg` },
+    ],
   ],
   lastUpdated: true,
   // Local development notes are not public documentation.

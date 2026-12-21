@@ -4,15 +4,15 @@ SQL 数据库保存账号、扩展实例配置、图片记录、副本定位和�
 
 ## 数据与配置的关系
 
-| 表域 | 主要表 | 保存内容 |
-| --- | --- | --- |
-| 账号与鉴权 | `users`、`sessions`、`api_tokens`、`user_upload_profiles`、`daily_upload_usage` | 用户角色与配额、登录会话、API 令牌、可用上传配置授权与按日上传计数 |
-| 插件实例 | `plugin_instances` | 路径、存储或处理步骤实例的配置 `config_json`、加密凭据 `secrets_encrypted` 与初始化错误 `init_error_json` |
-| 存储组与上传配置 | `storage_groups`、`storage_group_members`、`upload_profiles` | 存储源编组与选源策略，以及绑定路径实例、存储组、上传/保存后处理链与公开前缀的上传配置 |
-| 处理链与步骤 | `pipelines`、`pipeline_steps` | 上传、访问（全局唯一）与保存后处理链，定义步骤顺序、不适用策略与开放请求参数 |
-| 文件、副本与任务 | `files`、`file_replicas`、`tasks`、`upload_sessions` | 公开路径与元数据、各存储源副本定位与状态、后台写入/保存后/删除任务进度及分片上传会话 |
-| 归类 | `tags`、`collections`、`file_tags`、`collection_files` | 注册用户的标签、集合及与文件的多对多关联 |
-| 存储源清理 | `source_cleanup_jobs`、`source_cleanup_items` | 按存储源批量删除或解除关联的任务、已清除图片计数 `removed_item_count` 及目标副本快照 |
+| 表域             | 主要表                                                                          | 保存内容                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 账号与鉴权       | `users`、`sessions`、`api_tokens`、`user_upload_profiles`、`daily_upload_usage` | 用户角色与配额、登录会话、API 令牌、可用上传配置授权与按日上传计数                                        |
+| 插件实例         | `plugin_instances`                                                              | 路径、存储或处理步骤实例的配置 `config_json`、加密凭据 `secrets_encrypted` 与初始化错误 `init_error_json` |
+| 存储组与上传配置 | `storage_groups`、`storage_group_members`、`upload_profiles`                    | 存储源编组与选源策略，以及绑定路径实例、存储组、上传/保存后处理链与公开前缀的上传配置                     |
+| 处理链与步骤     | `pipelines`、`pipeline_steps`                                                   | 上传、访问（全局唯一）与保存后处理链，定义步骤顺序、不适用策略与开放请求参数                              |
+| 文件、副本与任务 | `files`、`file_replicas`、`tasks`、`upload_sessions`                            | 公开路径与元数据、各存储源副本定位与状态、后台写入/保存后/删除任务进度及分片上传会话                      |
+| 归类             | `tags`、`collections`、`file_tags`、`collection_files`                          | 注册用户的标签、集合及与文件的多对多关联                                                                  |
+| 存储源清理       | `source_cleanup_jobs`、`source_cleanup_items`                                   | 按存储源批量删除或解除关联的任务、已清除图片计数 `removed_item_count` 及目标副本快照                      |
 
 完整业务类型与仓储方法定义在 `src/persistence/port.ts`。
 
@@ -31,11 +31,11 @@ export async function listEnabledProfiles(db: Persistence) {
 }
 ```
 
-| 接口 | 用途 |
-| --- | --- |
-| `db.read(callback)` | 在一致的事务快照中读取数据 |
-| `db.transaction(callback)` | 在同一事务内复查前置条件并原子更新多条记录 |
-| `Repositories` | 业务数据访问方法集合；仅在当前回调内有效，不可跨回调缓存 |
+| 接口                       | 用途                                                     |
+| -------------------------- | -------------------------------------------------------- |
+| `db.read(callback)`        | 在一致的事务快照中读取数据                               |
+| `db.transaction(callback)` | 在同一事务内复查前置条件并原子更新多条记录               |
+| `Repositories`             | 业务数据访问方法集合；仅在当前回调内有效，不可跨回调缓存 |
 
 状态变更须在事务内重新读取记录并核对前置条件；`saveFile(value, expectedStatus)` 等写方法会校验预期状态以拦截并发覆盖。涉及文件、副本与任务联动的操作应复用 `src/core/` 已有方法。
 
@@ -47,13 +47,13 @@ PostgreSQL 遇到序列化冲突或死锁时，持久化层最多自动重试事
 
 ## 数据库共用实现
 
-| 文件（`src/persistence/`） | 职责 |
-| --- | --- |
-| `open.ts` | 配置 `DATABASE_URL` 时连接 PostgreSQL，否则打开 `DATA_DIR/database.sqlite` |
-| `port.ts` | 业务数据模型与异步仓储接口 |
-| `repositories.ts` | 基于 Kysely 的双库共用查询与字段类型转换 |
-| `store.ts` | 事务封装、唯一键/外键冲突转换与 PostgreSQL 序列化冲突重试 |
-| `sqlite/store.ts`、`postgres/store.ts` | 连接池/Worker 配置、初始表结构创建与 `schema_info` 校验 |
+| 文件（`src/persistence/`）             | 职责                                                                       |
+| -------------------------------------- | -------------------------------------------------------------------------- |
+| `open.ts`                              | 配置 `DATABASE_URL` 时连接 PostgreSQL，否则打开 `DATA_DIR/database.sqlite` |
+| `port.ts`                              | 业务数据模型与异步仓储接口                                                 |
+| `repositories.ts`                      | 基于 Kysely 的双库共用查询与字段类型转换                                   |
+| `store.ts`                             | 事务封装、唯一键/外键冲突转换与 PostgreSQL 序列化冲突重试                  |
+| `sqlite/store.ts`、`postgres/store.ts` | 连接池/Worker 配置、初始表结构创建与 `schema_info` 校验                    |
 
 SQLite 启用外键、WAL 和忙等待；PostgreSQL 读取事务使用 `repeatable read`，写入事务使用 `serializable`。布尔字段统一存为 `0/1` 整数，时间戳统一存为 Unix 毫秒整数，由 `repositories.ts` 与 `values.ts` 转换。
 

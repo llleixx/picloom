@@ -10,13 +10,13 @@ Send post-save text notifications to Telegram when the accumulated pipeline disp
 
 ## Configuration
 
-| Field | Meaning | Required | Default | Constraints |
-| --- | --- | --- | --- | --- |
-| `botToken` | Bot token | Yes | — | secret |
-| `chatId` | Chat ID | Yes | — | numeric string, may be negative |
-| `statuses` | Notify on statuses | Yes | `["block", "delete"]` | 1–3 of `pass`, `block`, `delete` |
-| `includeDetails` | Include previous step details | Yes | `false` | — |
-| `timeoutMs` | Timeout (ms) | Yes | `10000` | ≥ 100; ≤ 120000; advanced |
+| Field            | Meaning                       | Required | Default               | Constraints                      |
+| ---------------- | ----------------------------- | -------- | --------------------- | -------------------------------- |
+| `botToken`       | Bot token                     | Yes      | —                     | secret                           |
+| `chatId`         | Chat ID                       | Yes      | —                     | numeric string, may be negative  |
+| `statuses`       | Notify on statuses            | Yes      | `["block", "delete"]` | 1–3 of `pass`, `block`, `delete` |
+| `includeDetails` | Include previous step details | Yes      | `false`               | —                                |
+| `timeoutMs`      | Timeout (ms)                  | Yes      | `10000`               | ≥ 100; ≤ 120000; advanced        |
 
 ## Usage example
 
@@ -24,10 +24,7 @@ Grant the bot permission to post in the target chat, then add a **Telegram Notif
 
 ```json
 {
-  "statuses": [
-    "block",
-    "delete"
-  ],
+  "statuses": ["block", "delete"],
   "includeDetails": true,
   "timeoutMs": 10000,
   "botToken": "123456:YOUR_BOT_TOKEN",

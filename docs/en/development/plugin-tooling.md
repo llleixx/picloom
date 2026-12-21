@@ -31,11 +31,11 @@ You do not need to write `plugin.json` by hand—`@picloom/plugin-tools` extract
 
 Picloom supports three plugin types. During upload, they run in order: "`upload` processing → `path` generation → `storage` write → (asynchronously after publish) `post_save` processing":
 
-| Type (`kind`) | Purpose | Configured under | Guide |
-| --- | --- | --- | --- |
-| `path` | Generates the relative public path and storage key from post-upload image metadata | Upload Profiles | [Path Plugins](./plugin-path.md) |
-| `storage` | Writes, reads, and deletes images in target storage | Storage Sources | [Storage Plugins](./plugin-storage.md) |
-| `processor` | Processes images before upload, on access, or after saving | Pipeline steps (`Pipelines`) | [Processor Plugins](./plugin-api.md) |
+| Type (`kind`) | Purpose                                                                            | Configured under             | Guide                                  |
+| ------------- | ---------------------------------------------------------------------------------- | ---------------------------- | -------------------------------------- |
+| `path`        | Generates the relative public path and storage key from post-upload image metadata | Upload Profiles              | [Path Plugins](./plugin-path.md)       |
+| `storage`     | Writes, reads, and deletes images in target storage                                | Storage Sources              | [Storage Plugins](./plugin-storage.md) |
+| `processor`   | Processes images before upload, on access, or after saving                         | Pipeline steps (`Pipelines`) | [Processor Plugins](./plugin-api.md)   |
 
 ## 3. Edit the Code
 
@@ -45,8 +45,8 @@ Open `src/index.ts`. The scaffold already includes a working plugin that generat
 import { definePlugin } from "@picloom/plugin-sdk";
 
 export default definePlugin({
-  id: "example.my-date-path",   // Stable ID; cannot start with builtin., picloom. is reserved for official extensions
-  version: "0.1.0",             // SemVer version used as the installed version in the dashboard
+  id: "example.my-date-path", // Stable ID; cannot start with builtin., picloom. is reserved for official extensions
+  version: "0.1.0", // SemVer version used as the installed version in the dashboard
   kind: "path",
   defaultLocale: "en-US",
   messages: {
@@ -58,7 +58,10 @@ export default definePlugin({
     return {
       async generate({ record, metadata }) {
         const ext = metadata.mimeType?.split("/")[1] ?? "bin";
-        const date = new Date(record.createdAt).toISOString().slice(0, 10).replaceAll("-", "/");
+        const date = new Date(record.createdAt)
+          .toISOString()
+          .slice(0, 10)
+          .replaceAll("-", "/");
         return { logicalKey: `albums/${date}/${record.id}.${ext}` };
       },
     };
@@ -72,15 +75,15 @@ export default definePlugin({
 
 All plugins use these top-level fields in `definePlugin({...})`:
 
-| Field | Required | Description |
-| --- | --- | --- |
-| `id` | Yes | Stable identifier; starts with a lowercase letter, may contain lowercase letters, digits, `.`, `_`, `-`, max 100 chars; cannot start with `builtin.`, and `picloom.` is reserved for official extensions |
-| `version` | Yes | Standard SemVer string (e.g. `1.0.0`, `1.0.0-rc.1`), max 64 chars; `package.json` version does not affect the installed version |
-| `kind` | Yes | `"path" \| "storage" \| "processor"` |
-| `apiVersion` | No | Host protocol version, defaults to `1` |
-| `author` | No | Author name shown in the dashboard, max 200 chars |
-| `defaultLocale` | Yes | Default locale (canonical BCP 47, e.g. `en-US`) |
-| `messages` | Yes | Localization dictionary; `defaultLocale` must include `"package.name"` and may include `"package.description"`. See [Localization Dictionaries](./schema.md#localization-dictionaries) |
+| Field           | Required | Description                                                                                                                                                                                              |
+| --------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`            | Yes      | Stable identifier; starts with a lowercase letter, may contain lowercase letters, digits, `.`, `_`, `-`, max 100 chars; cannot start with `builtin.`, and `picloom.` is reserved for official extensions |
+| `version`       | Yes      | Standard SemVer string (e.g. `1.0.0`, `1.0.0-rc.1`), max 64 chars; `package.json` version does not affect the installed version                                                                          |
+| `kind`          | Yes      | `"path" \| "storage" \| "processor"`                                                                                                                                                                     |
+| `apiVersion`    | No       | Host protocol version, defaults to `1`                                                                                                                                                                   |
+| `author`        | No       | Author name shown in the dashboard, max 200 chars                                                                                                                                                        |
+| `defaultLocale` | Yes      | Default locale (canonical BCP 47, e.g. `en-US`)                                                                                                                                                          |
+| `messages`      | Yes      | Localization dictionary; `defaultLocale` must include `"package.name"` and may include `"package.description"`. See [Localization Dictionaries](./schema.md#localization-dictionaries)                   |
 
 Path and storage plugins place `configSchemaVersion`, `configSchema`, and `createInstance` at the top level; processor plugins place them per stage inside `stages`.
 

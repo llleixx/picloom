@@ -58,11 +58,7 @@ export async function identify(
         415,
         { limit: maxPixels },
       );
-    throw new AppError(
-      "INVALID_IMAGE",
-      "Invalid or corrupted image file",
-      415,
-    );
+    throw new AppError("INVALID_IMAGE", "Invalid or corrupted image file", 415);
   }
 }
 
