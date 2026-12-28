@@ -147,3 +147,56 @@ test.describe("browser calendar days", () => {
     }
   });
 });
+
+test("system tabs preserve the route and a 90-day chart takes one keyboard stop across widths", async ({
+  page,
+  service,
+}) => {
+  await login(page, service.url);
+  await page.goto(service.url + "/app/system?source=admin");
+  const overview = page.getByRole("tab", { name: "Statistics overview" });
+  const maintenance = page.getByRole("tab", { name: "Maintenance" });
+  await overview.press("ArrowRight");
+  await expect(maintenance).toBeFocused();
+  await expect(maintenance).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get("view") === "system",
+  );
+  await maintenance.press("ArrowLeft");
+  await expect(overview).toBeFocused();
+  await expect(overview).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL((url) => url.search === "?source=admin");
+  const panel = page.getByRole("tabpanel", { name: "Statistics overview" });
+  await panel.getByRole("combobox", { name: "Period" }).selectOption("90");
+  const chart = panel.getByRole("group", { name: "New images" });
+  const bars = chart.getByRole("button");
+  await expect(bars).toHaveCount(90);
+  await expect(chart.locator('button[tabindex="0"]')).toHaveCount(1);
+  const day = panel.getByRole("combobox", { name: "Day" });
+  await panel.getByRole("button", { name: "Size" }).press("Tab");
+  await expect(bars.first()).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(bars.nth(1)).toBeFocused();
+  await expect(bars.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("End");
+  await expect(bars.last()).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(bars.nth(88)).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(bars.first()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(day).toBeFocused();
+  for (const width of [1360, 768, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect(day).toBeVisible();
+    await day.selectOption({ index: 49 });
+    await expect(bars.nth(48)).toHaveAttribute("aria-pressed", "true");
+    await day.press("Shift+Tab");
+    await expect(bars.nth(48)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(day).toBeFocused();
+    await expect(
+      panel.getByRole("link", { name: "View images →" }),
+    ).toBeVisible();
+  }
+});

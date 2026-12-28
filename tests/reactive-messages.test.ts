@@ -30,15 +30,15 @@ test("stored errors and notification parameters use the current language", () =>
     ),
   );
   const english = messageText(error);
-  notify({ key: "images.previewLabel", params: { name: "相册/a.png" } });
-  expect(notice.value).toBe("Preview 相册/a.png");
+  notify({ key: "images.openLabel", params: { name: "相册/a.png" } });
+  expect(notice.value).toBe("Open 相册/a.png");
   setLocale("zh-CN");
   expect(messageText(error)).toBe(
     t("ui.fileIsEmptyOrExceedsTheUpload") +
       t("errors.requestId", { id: "request-1" }),
   );
   expect(messageText(error)).not.toBe(english);
-  expect(notice.value).toBe("预览 相册/a.png");
+  expect(notice.value).toBe("打开 相册/a.png");
   setLocale("en-US");
   expect(messageText(error)).toBe(english);
 });

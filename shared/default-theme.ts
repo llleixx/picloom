@@ -1,3 +1,4 @@
+import { uploadMessages } from "./upload-messages";
 import type { ThemeManifest } from "@picloom/package-rules";
 
 export const defaultTheme = {
@@ -12,6 +13,12 @@ export const defaultTheme = {
   styles: ["style.css"],
   messages: {
     "en-US": {
+      ...uploadMessages["en-US"],
+      "home.title": "Upload images",
+      "home.signInToUpload": "Sign in to upload",
+      "home.unavailable": "Uploads are temporarily unavailable.",
+      "home.private": "Only signed-in users can upload images here.",
+      "home.brand": "Home",
       "package.name": "Default theme",
       "package.description": "Built-in upload and sign-in pages.",
       "profiles.required":
@@ -61,11 +68,24 @@ export const defaultTheme = {
       "organization.collections": "Collections",
       "organization.search": "Search or enter a name",
       "organization.create": "Create",
+      "organization.searchTags": "Search tags",
+      "organization.searchCollections": "Search collections",
+      "organization.noTags": "No tags yet",
+      "organization.noCollections": "No collections yet",
+      "organization.noMatches": "No matching results",
+      "organization.previous": "Previous",
+      "organization.next": "Next",
       "organization.addTags": "Add tags",
       "organization.addCollections": "Add collections",
       "organization.removeItem": "Remove {name}",
     },
     "zh-CN": {
+      ...uploadMessages["zh-CN"],
+      "home.title": "上传图片",
+      "home.signInToUpload": "登录后上传",
+      "home.unavailable": "上传服务暂时不可用。",
+      "home.private": "本站仅允许已登录用户上传图片。",
+      "home.brand": "首页",
       "package.name": "默认主题",
       "package.description": "内置的简洁上传与登录页面。",
       "profiles.required": "没有可用的默认上传配置，请选择上传配置。",
@@ -112,6 +132,13 @@ export const defaultTheme = {
       "organization.collections": "集合",
       "organization.search": "搜索或输入名称",
       "organization.create": "创建",
+      "organization.searchTags": "搜索标签",
+      "organization.searchCollections": "搜索集合",
+      "organization.noTags": "暂无标签",
+      "organization.noCollections": "暂无集合",
+      "organization.noMatches": "未找到匹配项",
+      "organization.previous": "上一页",
+      "organization.next": "下一页",
       "organization.addTags": "添加标签",
       "organization.addCollections": "添加集合",
       "organization.removeItem": "移除{name}",

@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
 import type { FileView, UploadProfileView } from "../../../shared/api";
 import { api, errorText, session, messageText } from "@/lib/api";
-import { enqueue, uploads } from "@/lib/uploads";
+import {
+  dismissUpload,
+  enqueue,
+  isPendingUpload,
+  uploads,
+} from "@/lib/uploads";
 import { t } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,8 +22,27 @@ const props = defineProps<{ file: FileView }>();
 const emit = defineEmits<{ replaced: [id: string] }>();
 const open = ref(false),
   selected = ref(props.file.uploadProfileId ?? ""),
-  chosen = ref<File>(),
+  target = ref<string>(),
   batch = ref("");
+const input = useTemplateRef<HTMLInputElement>("input");
+function reset() {
+  if (input.value) input.value.value = "";
+  selected.value = props.file.uploadProfileId ?? "";
+  target.value = undefined;
+  clearBatch();
+}
+watch(open, reset, { flush: "sync" });
+watch(
+  () => props.file.id,
+  () => {
+    open.value = false;
+  },
+  { flush: "sync" },
+);
+function choose() {
+  clearBatch();
+  target.value = input.value?.files?.length ? props.file.id : undefined;
+}
 const profiles = useQuery({
   queryKey: computed(() => ["profiles", session.value?.user.id ?? "guest"]),
   queryFn: () => api<UploadProfileView[]>("/api/upload-profiles"),
@@ -29,23 +54,39 @@ const profile = computed(() =>
 const item = computed(() =>
   uploads.find((item) => item.batchId === batch.value),
 );
-const busy = computed(
-  () =>
-    !!item.value &&
-    ["queued", "uploading", "processing"].includes(item.value.status),
-);
+const busy = computed(() => !!item.value && isPendingUpload(item.value));
+// A replacement belongs to this detail view and has no global queue entry.
+onBeforeRouteUpdate(() => !busy.value);
+onBeforeRouteLeave(() => !busy.value);
+function clearBatch() {
+  const previous = item.value;
+  batch.value = "";
+  if (previous) void dismissUpload(previous);
+}
+onBeforeUnmount(clearBatch);
 watch(
   () => item.value?.result,
   (result) => {
-    if (result) {
+    if (result && open.value && target.value === props.file.id) {
       open.value = false;
       emit("replaced", result.id);
     }
   },
 );
+const canReplace = computed(
+  () =>
+    open.value &&
+    target.value === props.file.id &&
+    !props.file.backgroundPending &&
+    !!profile.value &&
+    !busy.value,
+);
 function submit() {
-  if (chosen.value && profile.value && !busy.value)
-    batch.value = enqueue([chosen.value], profile.value, props.file.id);
+  const file = input.value?.files?.[0];
+  if (canReplace.value && file && profile.value) {
+    clearBatch();
+    batch.value = enqueue([file], profile.value, props.file.id);
+  }
 }
 </script>
 <template>
@@ -82,11 +123,12 @@ function submit() {
         </select>
       </label>
       <input
+        ref="input"
         type="file"
         accept="image/*"
         :aria-label="t('ui.chooseFiles')"
         :disabled="busy"
-        @change="chosen = ($event.target as HTMLInputElement).files?.[0]"
+        @change="choose"
       />
       <p v-if="profiles.error.value" class="error-box">
         {{ errorText(profiles.error.value) }}
@@ -101,12 +143,9 @@ function submit() {
         <Button variant="outline" :disabled="busy" @click="open = false">{{
           t("ui.cancel")
         }}</Button>
-        <Button
-          :loading="busy"
-          :disabled="busy || !chosen || !profile"
-          @click="submit"
-          >{{ t("images.replace") }}</Button
-        >
+        <Button :loading="busy" :disabled="!canReplace" @click="submit">{{
+          t("images.replace")
+        }}</Button>
       </div>
     </DialogContent>
   </Dialog>

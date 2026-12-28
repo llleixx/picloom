@@ -263,11 +263,18 @@ async function showPreview() {
         >{{ t("ui.retry") }}</Button
       >
     </div>
-    <LoaderCircle
+    <span
       v-else-if="query.isPending.value"
-      class="animate-spin"
-      :size="16"
-    />
+      role="status"
+      class="inline-flex items-center gap-2"
+    >
+      <LoaderCircle
+        class="motion-safe:animate-spin"
+        :size="16"
+        aria-hidden="true"
+      />
+      <span class="motion-safe:sr-only">{{ t("ui.loading") }}</span>
+    </span>
     <details
       v-else-if="fields.size"
       class="group/parameters"
@@ -470,9 +477,11 @@ async function showPreview() {
             ><Plus :size="16" />{{ t("linkBuilder.add") }}</Button
           >
           <Button type="submit" variant="outline" size="sm" :disabled="busy"
-            ><LoaderCircle v-if="busy" class="animate-spin" :size="16" />{{
-              t("ui.generatePreview")
-            }}</Button
+            ><LoaderCircle
+              v-if="busy"
+              class="motion-safe:animate-spin"
+              :size="16"
+            />{{ t("ui.generatePreview") }}</Button
           >
           <Button
             v-if="selected.length"

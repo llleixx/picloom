@@ -25,7 +25,7 @@ test("empty category management, collection upload, detail and batch organizatio
     page.getByRole("heading", { name: "Collections", exact: true }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "New collection", exact: true })
+    .getByRole("button", { name: "Create collection", exact: true })
     .click();
   await page.getByLabel("Name", { exact: true }).fill("Trips");
   await page.getByLabel("Description", { exact: true }).fill("Travel photos");
@@ -148,7 +148,7 @@ test("empty category management, collection upload, detail and batch organizatio
   await expect(
     page.getByRole("heading", { name: "Tags", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "New tag", exact: true }).click();
+  await page.getByRole("button", { name: "Create tag", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("Empty tag");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(

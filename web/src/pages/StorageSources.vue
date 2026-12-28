@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { size } from "@/lib/utils";
 import { t, locale, formatNumber } from "@/lib/i18n";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -8,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import ActionMenu from "@/components/ActionMenu.vue";
 import ActionMenuItem from "@/components/ActionMenuItem.vue";
 import { Input } from "@/components/ui/input";
+import ConfigurationSheet from "@/components/ConfigurationSheet.vue";
+import { useConfigurationEditor } from "@/lib/configuration-editor";
 import {
   Sheet,
   SheetContent,
@@ -20,7 +23,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { api, ApiError, errorText, notify, queryClient } from "@/lib/api";
+import { api, errorText, notify, queryClient } from "@/lib/api";
 import SourceCleanup from "@/components/SourceCleanup.vue";
 import ImportSheet from "@/components/ImportSheet.vue";
 import { createPluginDraft } from "@/lib/plugin-draft";
@@ -47,28 +50,18 @@ const plugins = useQuery({
         .map((item) => localizePackage(item, language));
   }),
 });
-const conflict = ref(false),
-  open = ref(false),
-  busy = ref(false),
+const busy = ref(false),
   initializingId = ref(""),
   error = ref(""),
   deleting = ref("");
 const cleanupSource = ref<InstanceView>();
-const fieldErrors = ref<Array<{ path: string; message: string }>>([]);
+
 async function refresh() {
   await Promise.all(
     ["sources", "groups", "profiles", "pipelines", "plugins"].map((key) =>
       queryClient.invalidateQueries({ queryKey: [key] }),
     ),
   );
-}
-function capacitySize(bytes: number) {
-  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
-  const unit =
-    bytes > 0
-      ? Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
-      : 0;
-  return `${formatNumber(bytes / 1024 ** unit, { maximumFractionDigits: 1 })} ${units[unit]}`;
 }
 const rows = computed(() =>
   instances.data.value?.map((item) => {
@@ -79,11 +72,11 @@ const rows = computed(() =>
     const text =
       item.maxStorageBytes == null
         ? t("storage.usageUnlimited", {
-            used: capacitySize(item.usedStorageBytes),
+            used: size(item.usedStorageBytes),
           })
         : t("storage.usageLimited", {
-            used: capacitySize(item.usedStorageBytes),
-            limit: capacitySize(item.maxStorageBytes),
+            used: size(item.usedStorageBytes),
+            limit: size(item.maxStorageBytes),
             percent: formatNumber(Math.floor(ratio * 100)),
           });
     return {
@@ -101,128 +94,97 @@ const rows = computed(() =>
 const loading = computed(() => instances.isPending.value);
 const loadError = computed(() => instances.error.value ?? plugins.error.value);
 const route = useRoute();
-const instance = ref<InstanceView>(),
-  instanceName = ref(""),
-  importSource = ref<InstanceView>();
-const storage = ref<PluginConfiguration>({
-  pluginId: "",
-  version: "",
-  config: {},
-});
+const importSource = ref<InstanceView>();
 const editorReady = ref(false);
-const maxStorageGiB = ref<number | string>("");
-let openedQuery = "";
-watch(
-  () => [route.query.plugin, route.query.instance, plugins.data.value],
-  async () => {
-    if (!plugins.data.value) return;
-    const id =
-      typeof route.query.instance === "string"
-        ? route.query.instance
-        : undefined;
-    const choice =
-      typeof route.query.plugin === "string" ? route.query.plugin : undefined;
-    const key = id ?? choice;
-    if (!key || openedQuery === key) return;
-    openedQuery = key;
-    await edit(id);
-    if (!id && choice) {
-      const plugin = plugins.data.value.find(
-        (p) => p.id + "@" + p.version === choice,
-      );
-      if (plugin) {
-        try {
-          storage.value = createPluginDraft(plugin);
-        } catch (e) {
-          error.value = errorText(e);
-        }
-      }
-    }
-  },
-  { immediate: true },
-);
-function setInstance(value?: InstanceView) {
-  instance.value = value;
-  maxStorageGiB.value =
-    value?.maxStorageBytes == null ? "" : value.maxStorageBytes / 1024 ** 3;
-  instanceName.value = value?.name ?? "";
-  storage.value = value
+function sourceDraft(instance?: InstanceView, plugin?: PackageView) {
+  const storage: PluginConfiguration = instance
     ? {
-        key: value.id,
-        pluginId: value.pluginId,
-        version: value.version,
-        config: value.config,
-        secretPresence: value.secretPresence,
+        key: instance.id,
+        pluginId: instance.pluginId,
+        version: instance.version,
+        config: instance.config,
+        secretPresence: instance.secretPresence,
         secretEdits: {},
-        ready: value.ready,
-        error: value.error,
-        errorCode: value.errorCode,
+        ready: instance.ready,
+        error: instance.error,
+        errorCode: instance.errorCode,
       }
-    : { pluginId: "", version: "", config: {} };
+    : plugin
+      ? createPluginDraft(plugin)
+      : { pluginId: "", version: "", config: {} };
+  return {
+    id: instance?.id ?? "",
+    name: instance?.name ?? "",
+    maxStorageGiB:
+      instance?.maxStorageBytes == null
+        ? ""
+        : instance.maxStorageBytes / 1024 ** 3,
+    instance,
+    storage,
+  };
 }
-async function edit(id?: string) {
-  conflict.value = false;
-  error.value = "";
-  fieldErrors.value = [];
-  open.value = true;
-  busy.value = true;
-  try {
-    setInstance(
-      id ? await api<InstanceView>("/api/storage-sources/" + id) : undefined,
+const {
+  draft: source,
+  editor,
+  edit,
+} = useConfigurationEditor<ReturnType<typeof sourceDraft>>({
+  async load(id, signal, choice) {
+    editorReady.value = false;
+    if (id)
+      return sourceDraft(
+        await api<InstanceView>(
+          "/api/storage-sources/" + encodeURIComponent(id),
+          { signal },
+        ),
+      );
+    const plugin = plugins.data.value?.find(
+      (p) => p.id + "@" + p.version === choice,
     );
-  } catch (e) {
-    error.value = errorText(e);
-  } finally {
-    busy.value = false;
-  }
-}
-async function save() {
-  if (busy.value) return;
-  error.value = "";
-  fieldErrors.value = [];
-  busy.value = true;
-  try {
-    const value = await api<InstanceView>(
-      "/api/storage-sources" + (instance.value ? "/" + instance.value.id : ""),
+    return sourceDraft(undefined, plugin);
+  },
+  validate: () => editorReady.value,
+  async save({ id, instance, name, storage, maxStorageGiB }) {
+    const saved = await api<InstanceView>(
+      "/api/storage-sources" + (id ? "/" + id : ""),
       {
-        method: instance.value ? "PUT" : "POST",
+        method: id ? "PUT" : "POST",
         body: JSON.stringify({
-          pluginId: storage.value.pluginId,
-          version: storage.value.version,
-          name: instanceName.value,
+          pluginId: storage.pluginId,
+          version: storage.version,
+          name,
           maxStorageBytes:
-            maxStorageGiB.value === ""
+            maxStorageGiB === ""
               ? null
-              : Math.round(Number(maxStorageGiB.value) * 1024 ** 3),
-          config: storage.value.config,
-          secretEdits: storage.value.secretEdits,
-          upgrade: storage.value.upgrade,
-          expectedVersion: instance.value?.configVersion,
+              : Math.round(Number(maxStorageGiB) * 1024 ** 3),
+          config: storage.config,
+          secretEdits: storage.secretEdits,
+          upgrade: storage.upgrade,
+          expectedVersion: instance?.configVersion,
         }),
       },
     );
-    setInstance(value);
-    if (!value.ready) {
-      await refresh();
-      error.value = t("ui.savedButInitializationFailedCheckSettingsOr");
-      return;
-    }
-    await refresh();
-    open.value = false;
-    notify({ key: "ui.saved" });
-  } catch (e) {
-    error.value = errorText(e);
-    if (e instanceof ApiError) {
-      fieldErrors.value = e.fields;
-      if (e.code === "CONFLICT") {
-        conflict.value = true;
-        error.value += t("ui.yourDraftIsPreservedReloadBeforeSaving");
-      }
-    }
-  } finally {
-    busy.value = false;
-  }
-}
+    if (!saved.ready)
+      return {
+        draft: sourceDraft(saved),
+        warning: t("ui.savedButInitializationFailedCheckSettingsOr"),
+      };
+  },
+  refresh,
+});
+const instance = computed(() => source.value?.instance);
+watch(
+  [
+    () => route.query.instance,
+    () => route.query.plugin,
+    () => !!plugins.data.value,
+  ],
+  ([id, choice, loaded]) => {
+    if (!loaded) return;
+    if (typeof id === "string" && id) void edit(id);
+    else if (typeof choice === "string" && choice) void edit("", choice);
+  },
+  { immediate: true },
+);
 async function initialize(id: string) {
   if (busy.value) return;
   busy.value = true;
@@ -264,10 +226,7 @@ async function remove() {
 <template>
   <section>
     <header class="page-header">
-      <div class="min-w-0">
-        <h1 class="page-heading">{{ t("ui.storageSources") }}</h1>
-        <p class="mt-2 subtle">{{ t("ui.configureStorageConnections") }}</p>
-      </div>
+      <h1 class="page-heading">{{ t("ui.storageSources") }}</h1>
       <Button @click="edit()"><Plus />{{ t("ui.create") }}</Button>
     </header>
     <div v-if="loading" role="status" class="subtle">{{ t("ui.loading") }}</div>
@@ -284,14 +243,14 @@ async function remove() {
     <div v-else-if="!rows?.length" class="py-16 text-center subtle">
       {{ t("configuration.empty") }}
     </div>
-    <div v-else class="divide-y border-y">
+    <div v-else class="record-list">
       <article
         v-for="item in rows"
         :key="item.id"
         class="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-8"
       >
         <div class="min-w-0 flex-1">
-          <h2 class="break-words font-medium">{{ item.name }}</h2>
+          <h2 class="break-words font-semibold">{{ item.name }}</h2>
           <p class="mt-1 break-words text-sm text-muted-foreground">
             {{
               plugins.data.value?.find(
@@ -337,7 +296,7 @@ async function remove() {
                 item.full
                   ? 'text-destructive'
                   : item.warning
-                    ? 'text-amber-500 dark:text-amber-400'
+                    ? 'text-warning'
                     : 'text-primary'
               "
             >
@@ -385,7 +344,11 @@ async function remove() {
         </div>
       </article>
     </div>
-    <p v-if="error && !open && !deleting" role="alert" class="error-box mt-4">
+    <p
+      v-if="error && !editor.open && !deleting"
+      role="alert"
+      class="error-box mt-4"
+    >
       {{ error }}
     </p>
     <Sheet
@@ -418,124 +381,69 @@ async function remove() {
       :source="importSource"
       @close="importSource = undefined"
     />
-    <Sheet
-      :open="open"
-      @update:open="
-        (value) => {
-          if (!value && !busy) {
-            open = false;
-            error = '';
-          }
-        }
-      "
-      ><SheetContent
-        :busy="busy"
-        class="flex w-full flex-col overflow-hidden p-0 sm:max-w-2xl"
-        ><div class="shrink-0 px-6 pt-6 pr-12">
-          <SheetTitle>{{
-            t(`configuration.${instance?.id ? "edit" : "create"}.sources`)
-          }}</SheetTitle
-          ><SheetDescription>{{
-            t("ui.changesApplyToFutureRequests")
-          }}</SheetDescription>
-        </div>
-        <form class="flex min-h-0 flex-1 flex-col" @submit.prevent="save">
-          <div class="editor-body">
-            <div class="space-y-5">
-              <label class="field"
-                >{{ t("ui.sourceName")
-                }}<Input v-model="instanceName" required maxlength="100"
-              /></label>
-              <label class="field">
-                {{ t("storage.capacity") }}
-                <Input
-                  v-model="maxStorageGiB"
-                  type="number"
-                  min="0.000000001"
-                  step="any"
-                  :placeholder="t('storage.unlimited')"
-                />
-                <span class="text-xs text-muted-foreground">{{
-                  t("storage.capacityHelp")
-                }}</span>
-              </label>
-              <PluginConfigurationEditor
-                v-model="storage"
-                :plugins="plugins.data.value ?? []"
-                kind="storage"
-                :label="t('ui.plugin')"
-                :locked="!!instance || busy"
-                :errors="fieldErrors"
-                @ready="editorReady = $event"
-              />
-              <div
-                v-if="
-                  instance &&
-                  (instance.references.length || instance.replicaCount)
-                "
-                class="space-y-2 border-t pt-4"
-              >
-                <p class="text-sm font-medium">{{ t("ui.usedBy") }}</p>
-                <p
-                  v-if="instance.replicaCount"
-                  class="text-sm text-muted-foreground"
-                >
-                  {{
-                    t("configuration.storedReplicas", {
-                      count: instance.replicaCount,
-                    })
-                  }}
-                </p>
-                <div
-                  v-if="instance.references.length"
-                  class="max-h-40 space-y-2 overflow-y-auto"
-                >
-                  <p
-                    v-for="reference in instance.references"
-                    :key="reference.type + reference.id"
-                    class="break-words text-sm text-muted-foreground"
-                  >
-                    {{ reference.name }}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div v-if="error" role="alert" class="error-box">
-              {{ error }}
-              <Button
-                v-if="conflict"
-                type="button"
-                variant="outline"
-                size="sm"
-                class="mt-3 block"
-                :disabled="busy"
-                @click="edit(instance?.id)"
-                >{{ t("ui.reload") }}</Button
-              >
-            </div>
-          </div>
-          <div class="editor-footer">
-            <Button
-              type="button"
-              variant="outline"
-              :disabled="busy"
-              @click="
-                open = false;
-                error = '';
-              "
-              >{{ t("ui.cancel") }}</Button
-            >
-            <Button
-              type="submit"
-              :loading="busy"
-              :disabled="busy || !editorReady"
-              >{{ busy ? t("ui.saving") : t("ui.save") }}</Button
-            >
-          </div>
-        </form>
-      </SheetContent></Sheet
+    <ConfigurationSheet
+      :editor="editor"
+      kind="sources"
+      :name="rows?.find((item) => item.id === editor.target)?.name"
+      :ready="!!source"
+      :disabled="!editorReady"
     >
+      <div v-if="source" class="space-y-5">
+        <label class="field"
+          >{{ t("ui.sourceName")
+          }}<Input v-model="source.name" required maxlength="100"
+        /></label>
+        <label class="field">
+          {{ t("storage.capacity") }}
+          <Input
+            v-model="source.maxStorageGiB"
+            type="number"
+            min="0.000000001"
+            step="any"
+            :placeholder="t('storage.unlimited')"
+          />
+          <span class="text-xs text-muted-foreground">{{
+            t("storage.capacityHelp")
+          }}</span>
+        </label>
+        <PluginConfigurationEditor
+          v-model="source.storage"
+          :plugins="plugins.data.value ?? []"
+          kind="storage"
+          :label="t('ui.plugin')"
+          :locked="!!instance || editor.saving"
+          :errors="editor.fieldErrors"
+          @ready="editorReady = $event"
+        />
+        <div
+          v-if="
+            instance && (instance.references.length || instance.replicaCount)
+          "
+          class="space-y-2 border-t pt-4"
+        >
+          <p class="text-sm font-medium">{{ t("ui.usedBy") }}</p>
+          <p v-if="instance.replicaCount" class="text-sm text-muted-foreground">
+            {{
+              t("configuration.storedReplicas", {
+                count: instance.replicaCount,
+              })
+            }}
+          </p>
+          <div
+            v-if="instance.references.length"
+            class="max-h-40 space-y-2 overflow-y-auto"
+          >
+            <p
+              v-for="reference in instance.references"
+              :key="reference.type + reference.id"
+              class="break-words text-sm text-muted-foreground"
+            >
+              {{ reference.name }}
+            </p>
+          </div>
+        </div>
+      </div>
+    </ConfigurationSheet>
     <Dialog
       :open="!!deleting"
       @update:open="
@@ -547,7 +455,11 @@ async function remove() {
         }
       "
       ><DialogContent :busy="busy"
-        ><DialogTitle>{{ t("storage.deleteSourceTitle") }}</DialogTitle
+        ><DialogTitle>{{
+          t("storage.deleteSourceTitle", {
+            name: rows?.find((item) => item.id === deleting)?.name ?? deleting,
+          })
+        }}</DialogTitle
         ><DialogDescription>{{
           t("storage.deleteConfigurationHint")
         }}</DialogDescription>

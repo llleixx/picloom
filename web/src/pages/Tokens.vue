@@ -1,4 +1,12 @@
 <script setup lang="ts">
+import { useDraftGuard } from "@/lib/draft-guard";
+import DiscardChangesDialog from "@/components/DiscardChangesDialog.vue";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet";
 import { t } from "@/lib/i18n";
 import { computed, onUnmounted, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
@@ -54,7 +62,12 @@ const missingDefault = computed(
     profiles.data.value &&
     !profiles.data.value.some((p) => p.id === defaultProfile.value),
 );
+const defaultChanged = computed(
+  () =>
+    defaultProfile.value !== (defaults.data.value?.userDefaultProfileId ?? ""),
+);
 async function saveDefault() {
+  if (!defaultChanged.value || savingDefault.value) return;
   savingDefault.value = true;
   defaultError.value = "";
   defaultSaved.value = false;
@@ -86,7 +99,38 @@ const name = ref(""),
   error = ref(""),
   busy = ref(false),
   revokeId = ref("");
+const revokeName = computed(() => {
+  const token = tokens.data.value?.find((item) => item.id === revokeId.value);
+  return token ? token.name + " · ••••" + token.hint : revokeId.value;
+});
 onUnmounted(() => (secret.value = ""));
+const open = ref(false);
+const guard = useDraftGuard(
+  open,
+  busy,
+  () => [
+    name.value,
+    duration.value,
+    customExpiry.value,
+    scopes.value,
+    profileScope.value,
+    profileIds.value,
+  ],
+  () => {
+    error.value = "";
+  },
+);
+function startCreate() {
+  name.value = "";
+  duration.value = "90";
+  customExpiry.value = "";
+  scopes.value = ["files:upload"];
+  profileScope.value = "all";
+  profileIds.value = [];
+  error.value = "";
+  guard.markClean();
+  open.value = true;
+}
 async function create() {
   if (busy.value || !scopes.value.length) return;
   busy.value = true;
@@ -118,11 +162,8 @@ async function create() {
         profileIds: restrictProfiles.value ? profileIds.value : null,
       }),
     });
+    open.value = false;
     secret.value = value.token;
-    name.value = "";
-    scopes.value = ["files:upload"];
-    profileScope.value = "all";
-    profileIds.value = [];
     await tokens.refetch();
   } catch (e) {
     error.value = errorText(e);
@@ -146,18 +187,16 @@ async function revoke() {
 }
 </script>
 <template>
-  <div class="max-w-2xl">
+  <section>
     <header class="page-header">
-      <div class="min-w-0">
-        <h1 class="page-heading">{{ t("ui.apiTokens") }}</h1>
-        <p class="mt-2 subtle">
-          {{ t("tokens.description") }}
-        </p>
-      </div>
+      <h1 class="page-heading">{{ t("ui.apiTokens") }}</h1>
+      <Button :aria-label="t('ui.createToken')" @click="startCreate"
+        ><Plus />{{ t("ui.create") }}</Button
+      >
     </header>
     <form class="mb-6 space-y-2 border-b pb-6" @submit.prevent="saveDefault">
       <div class="flex items-end gap-2">
-        <label class="field flex-1"
+        <label class="field min-w-0 flex-1"
           >{{ t("profiles.defaultLabel") }}
           <select
             v-model="defaultProfile"
@@ -188,6 +227,7 @@ async function revoke() {
           type="submit"
           :loading="savingDefault"
           :disabled="
+            !defaultChanged ||
             savingDefault ||
             defaults.isPending.value ||
             profiles.isPending.value ||
@@ -212,111 +252,147 @@ async function revoke() {
         {{ t("ui.saved") }}
       </p>
     </form>
-    <form class="mb-6 space-y-5 border-b pb-6" @submit.prevent="create">
-      <div class="grid gap-4 sm:grid-cols-2">
-        <label class="field min-w-0"
-          >{{ t("ui.tokenName")
-          }}<Input
-            v-model="name"
-            required
-            maxlength="100"
-            :placeholder="t('ui.eGBlogUploader')"
-        /></label>
-        <label class="field"
-          >{{ t("tokens.validFor") }}
-          <select v-model="duration" class="native-select">
-            <option
-              v-for="days in [7, 30, 90, 365]"
-              :key="days"
-              :value="String(days)"
-            >
-              {{ t("tokens.days", { count: days }) }}
-            </option>
-            <option value="never">{{ t("tokens.neverExpires") }}</option>
-            <option value="custom">{{ t("tokens.custom") }}</option>
-          </select>
-        </label>
-        <label v-if="duration === 'custom'" class="field"
-          >{{ t("tokens.expiryDate")
-          }}<Input v-model="customExpiry" type="datetime-local" required
-        /></label>
-      </div>
-      <fieldset>
-        <legend class="mb-2 text-sm font-medium">
-          {{ t("tokens.scopes") }}
-        </legend>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <label
-            v-for="scope in TOKEN_SCOPES"
-            :key="scope"
-            class="flex cursor-pointer items-start gap-2 text-sm"
-          >
-            <input
-              v-model="scopes"
-              type="checkbox"
-              class="mt-1"
-              :value="scope"
-            />
-            <span>
-              <span class="font-medium">{{ t(`tokens.${scope}`) }}</span>
-              <span class="block text-xs text-muted-foreground">{{
-                t(`tokens.${scope}.hint`)
-              }}</span>
-            </span>
-          </label>
-        </div>
-      </fieldset>
-      <label v-if="canUpload" class="field"
-        >{{ t("tokens.profileScope") }}
-        <select v-model="profileScope" class="native-select">
-          <option value="all">{{ t("tokens.allProfiles") }}</option>
-          <option value="selected">{{ t("tokens.selectedProfiles") }}</option>
-        </select>
-      </label>
-      <fieldset v-if="restrictProfiles" class="space-y-2">
-        <legend class="mb-2 text-sm">{{ t("tokens.allowedProfiles") }}</legend>
-        <p v-if="profiles.isPending.value" role="status" class="subtle">
-          {{ t("ui.loading") }}
-        </p>
-        <div
-          v-else-if="profiles.error.value"
-          role="alert"
-          class="error-box flex flex-wrap items-center justify-between gap-3"
-        >
-          <span>{{ errorText(profiles.error.value) }}</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            @click="profiles.refetch()"
-            >{{ t("ui.retry") }}</Button
-          >
-        </div>
-        <p v-else-if="!profiles.data.value?.length" class="subtle">
-          {{ t("configuration.empty") }}
-        </p>
-        <label
-          v-for="profile in profiles.data.value"
-          :key="profile.id"
-          class="flex items-center gap-2 text-sm"
-        >
-          <input v-model="profileIds" type="checkbox" :value="profile.id" />{{
-            profile.name
-          }}
-        </label>
-      </fieldset>
-      <Button
-        type="submit"
-        :loading="busy && !revokeId"
-        :disabled="busy || !scopes.length"
-        ><Plus v-if="!(busy && !revokeId)" />{{
-          busy && !revokeId ? t("ui.creating") : t("ui.createToken")
-        }}</Button
+    <Sheet :open="open" @update:open="!$event && guard.close()">
+      <SheetContent
+        :busy="busy"
+        class="flex w-full flex-col overflow-hidden p-0 sm:max-w-2xl"
       >
-    </form>
-    <p v-if="error && !revokeId" role="alert" class="error-box mb-4">
-      {{ error }}
-    </p>
+        <div class="shrink-0 px-6 pt-6 pr-12">
+          <SheetTitle>{{ t("ui.createToken") }}</SheetTitle>
+          <SheetDescription class="sr-only">{{
+            t("tokens.description")
+          }}</SheetDescription>
+        </div>
+        <form class="flex min-h-0 flex-1 flex-col" @submit.prevent="create">
+          <div class="editor-body">
+            <fieldset class="min-w-0 space-y-5" :disabled="busy">
+              <div class="grid gap-4 sm:grid-cols-2">
+                <label class="field min-w-0"
+                  >{{ t("ui.tokenName")
+                  }}<Input
+                    v-model="name"
+                    required
+                    maxlength="100"
+                    :placeholder="t('ui.eGBlogUploader')"
+                /></label>
+                <label class="field"
+                  >{{ t("tokens.validFor") }}
+                  <select v-model="duration" class="native-select">
+                    <option
+                      v-for="days in [7, 30, 90, 365]"
+                      :key="days"
+                      :value="String(days)"
+                    >
+                      {{ t("tokens.days", { count: days }) }}
+                    </option>
+                    <option value="never">
+                      {{ t("tokens.neverExpires") }}
+                    </option>
+                    <option value="custom">{{ t("tokens.custom") }}</option>
+                  </select>
+                </label>
+                <label v-if="duration === 'custom'" class="field"
+                  >{{ t("tokens.expiryDate")
+                  }}<Input
+                    v-model="customExpiry"
+                    type="datetime-local"
+                    required
+                /></label>
+              </div>
+              <fieldset>
+                <legend class="mb-2 text-sm font-medium">
+                  {{ t("tokens.scopes") }}
+                </legend>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <label
+                    v-for="scope in TOKEN_SCOPES"
+                    :key="scope"
+                    class="flex cursor-pointer items-start gap-2 text-sm"
+                  >
+                    <input
+                      v-model="scopes"
+                      type="checkbox"
+                      class="mt-1"
+                      :value="scope"
+                    />
+                    <span>
+                      <span class="font-medium">{{
+                        t(`tokens.${scope}`)
+                      }}</span>
+                      <span class="block text-xs text-muted-foreground">{{
+                        t(`tokens.${scope}.hint`)
+                      }}</span>
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
+              <label v-if="canUpload" class="field"
+                >{{ t("tokens.profileScope") }}
+                <select v-model="profileScope" class="native-select">
+                  <option value="all">{{ t("tokens.allProfiles") }}</option>
+                  <option value="selected">
+                    {{ t("tokens.selectedProfiles") }}
+                  </option>
+                </select>
+              </label>
+              <fieldset v-if="restrictProfiles" class="space-y-2">
+                <legend class="mb-2 text-sm">
+                  {{ t("tokens.allowedProfiles") }}
+                </legend>
+                <p v-if="profiles.isPending.value" role="status" class="subtle">
+                  {{ t("ui.loading") }}
+                </p>
+                <div
+                  v-else-if="profiles.error.value"
+                  role="alert"
+                  class="error-box flex flex-wrap items-center justify-between gap-3"
+                >
+                  <span>{{ errorText(profiles.error.value) }}</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    @click="profiles.refetch()"
+                    >{{ t("ui.retry") }}</Button
+                  >
+                </div>
+                <p v-else-if="!profiles.data.value?.length" class="subtle">
+                  {{ t("configuration.empty") }}
+                </p>
+                <label
+                  v-for="profile in profiles.data.value"
+                  :key="profile.id"
+                  class="flex items-center gap-2 text-sm"
+                >
+                  <input
+                    v-model="profileIds"
+                    type="checkbox"
+                    :value="profile.id"
+                  />{{ profile.name }}
+                </label>
+              </fieldset>
+            </fieldset>
+            <p v-if="error" role="alert" class="error-box">{{ error }}</p>
+          </div>
+          <div class="editor-footer">
+            <Button
+              type="button"
+              variant="outline"
+              :disabled="busy"
+              @click="guard.close"
+              >{{ t("ui.cancel") }}</Button
+            >
+            <Button
+              type="submit"
+              :loading="busy"
+              :disabled="busy || !scopes.length"
+              >{{ busy ? t("ui.creating") : t("ui.createToken") }}</Button
+            >
+          </div>
+        </form>
+      </SheetContent>
+    </Sheet>
+    <DiscardChangesDialog :leave="guard.leave" />
     <p v-if="tokens.isPending.value" role="status" class="subtle">
       {{ t("ui.loading") }}
     </p>
@@ -335,14 +411,14 @@ async function revoke() {
       <p>{{ t("ui.noTokensYet") }}</p>
       <p class="mt-2 subtle">{{ t("tokens.emptyHint") }}</p>
     </div>
-    <div v-else class="divide-y border-y">
+    <div v-else class="record-list">
       <div
         v-for="token in tokens.data.value"
         :key="token.id"
         class="flex flex-wrap items-center justify-between gap-2 py-3"
       >
-        <div>
-          <p class="break-words font-medium">{{ token.name }}</p>
+        <div class="min-w-0 [overflow-wrap:anywhere]">
+          <p class="break-words font-semibold">{{ token.name }}</p>
           <p class="mt-1 text-xs text-muted-foreground">
             ••••{{ token.hint }} ·
             {{
@@ -425,7 +501,9 @@ async function revoke() {
         }
       "
       ><DialogContent :busy="busy"
-        ><DialogTitle>{{ t("ui.revokeToken") }}</DialogTitle
+        ><DialogTitle>{{
+          t("ui.revokeToken", { name: revokeName })
+        }}</DialogTitle
         ><DialogDescription>{{ t("tokens.revokeHint") }}</DialogDescription>
         <p v-if="error" role="alert" class="error-box">{{ error }}</p>
         <div class="flex justify-end gap-2">
@@ -443,5 +521,5 @@ async function revoke() {
         </div></DialogContent
       ></Dialog
     >
-  </div>
+  </section>
 </template>

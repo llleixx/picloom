@@ -2,9 +2,9 @@
 import { computed, ref } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import type { BackupView } from "../../../shared/backup";
-import { api, errorText, session, clearSession } from "@/lib/api";
-import { t, formatNumber } from "@/lib/i18n";
-import { date } from "@/lib/utils";
+import { api, errorText, notify, session, clearSession } from "@/lib/api";
+import { t } from "@/lib/i18n";
+import { date, size } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -56,13 +56,14 @@ async function upload(event: Event) {
     error.value = t("backup.limit");
     return;
   }
-  await run(() =>
-    api("/api/system/backups/upload", {
+  await run(async () => {
+    await api("/api/system/backups/upload", {
       method: "POST",
       body: file,
       headers: { "content-type": "application/gzip" },
-    }),
-  );
+    });
+    notify({ key: "backup.imported" });
+  });
 }
 async function deleteBackup() {
   if (!selected.value) return;
@@ -146,12 +147,7 @@ async function restore() {
           <div>
             <p class="text-sm font-medium">{{ date(item.createdAt) }}</p>
             <p class="subtle">
-              {{
-                formatNumber(item.byteSize / 1024 ** 2, {
-                  maximumFractionDigits: 1,
-                })
-              }}
-              MiB
+              {{ size(item.byteSize) }}
             </p>
           </div>
           <div class="flex gap-2">

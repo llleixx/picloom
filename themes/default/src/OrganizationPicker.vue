@@ -2,51 +2,82 @@
 import { computed, ref, watch } from "vue";
 import type {
   ThemeContext,
+  Snapshot,
   OrganizationItem,
   OrganizationKind,
 } from "@picloom/theme-sdk";
-import { useTheme } from "@picloom/theme-sdk/vue";
-const props = defineProps<{ context: ThemeContext; kind: OrganizationKind }>();
+import { useOrganizationSearch } from "./useOrganizationSearch";
+const props = defineProps<{
+  context: ThemeContext;
+  organization: Snapshot["organization"];
+  kind: OrganizationKind;
+}>();
 const ctx = props.context;
-const { state: snapshot, t } = useTheme(ctx);
-const search = ref(""),
-  offset = ref(0),
-  items = ref<OrganizationItem[]>([]),
+const t = ctx.t;
+const {
+  field,
+  open,
+  search,
+  composing,
+  query,
+  offset,
+  pending,
+  submitSearch,
+  hasExactMatch,
+} = useOrganizationSearch();
+const items = ref<OrganizationItem[]>([]),
   total = ref(0),
   known = ref(new Map<string, string>()),
   error = ref(""),
+  retry = ref(0),
+  loading = ref(false),
+  loadError = ref(""),
   busy = ref(false);
 const selected = computed(() =>
   props.kind === "tags"
-    ? snapshot.value.organization.tagIds
-    : snapshot.value.organization.collectionIds,
+    ? props.organization.tagIds
+    : props.organization.collectionIds,
 );
 const selectedItems = computed(() =>
   selected.value.map((id) => ({ id, name: known.value.get(id) ?? id })),
 );
-let generation = 0;
-async function load() {
-  const request = ++generation;
+const canCreate = computed(
+  () =>
+    open.value &&
+    !loading.value &&
+    !pending.value &&
+    !busy.value &&
+    !loadError.value &&
+    !!query.value &&
+    selected.value.length < 100 &&
+    !hasExactMatch(items.value),
+);
+watch(search, () => (error.value = ""));
+watch([open, query, offset, retry], async (_, __, onCleanup) => {
+  if (!open.value) return;
+  let current = true;
+  onCleanup(() => {
+    current = false;
+  });
+  loading.value = true;
+  loadError.value = "";
   error.value = "";
   try {
     const result = await ctx.organization.list(props.kind, {
-      q: search.value,
+      q: query.value,
       limit: 50,
       offset: offset.value,
     });
-    if (request !== generation) return;
+    if (!current) return;
     items.value = result.items;
     total.value = result.total;
     for (const item of items.value) known.value.set(item.id, item.name);
   } catch (e) {
-    if (request === generation)
-      error.value = e instanceof Error ? e.message : String(e);
+    if (current) loadError.value = e instanceof Error ? e.message : String(e);
+  } finally {
+    if (current) loading.value = false;
   }
-}
-watch(search, () => {
-  offset.value = 0;
 });
-watch([search, offset], load, { immediate: true });
 function toggle(id: string) {
   const value = selected.value.includes(id)
     ? selected.value.filter((item) => item !== id)
@@ -54,21 +85,19 @@ function toggle(id: string) {
       ? [...selected.value, id]
       : [...selected.value];
   ctx.organization.select({
-    ...snapshot.value.organization,
+    ...props.organization,
     [props.kind === "tags" ? "tagIds" : "collectionIds"]: value,
   });
 }
 async function create() {
-  if (!search.value.trim() || busy.value || selected.value.length >= 100)
-    return;
+  if (!canCreate.value) return;
   busy.value = true;
   error.value = "";
   try {
-    const item = await ctx.organization.create(props.kind, search.value);
+    const item = await ctx.organization.create(props.kind, query.value);
     known.value.set(item.id, item.name);
     if (!selected.value.includes(item.id)) toggle(item.id);
     search.value = "";
-    await load();
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
   } finally {
@@ -78,7 +107,7 @@ async function create() {
 defineExpose({ selectedItems, toggle });
 </script>
 <template>
-  <fieldset class="organization-picker" :disabled="busy">
+  <fieldset ref="field" class="organization-picker" :disabled="busy">
     <legend>
       {{
         t(kind === "tags" ? "organization.tags" : "organization.collections")
@@ -89,18 +118,37 @@ defineExpose({ selectedItems, toggle });
         v-model="search"
         :placeholder="t('organization.search')"
         :aria-label="
-          t(kind === 'tags' ? 'organization.tags' : 'organization.collections')
+          t(
+            kind === 'tags'
+              ? 'organization.searchTags'
+              : 'organization.searchCollections',
+          )
         "
-        @keydown.enter.prevent="create"
-      /><button
-        type="button"
-        :disabled="!search.trim() || selected.length >= 100"
-        @click="create"
-      >
+        enterkeyhint="search"
+        @compositionstart="composing = true"
+        @compositionend="composing = false"
+        @keydown.enter="submitSearch"
+      /><button type="button" :disabled="!canCreate" @click="create">
         {{ t("organization.create") }}
       </button>
     </div>
-    <div class="organization-options">
+    <p v-if="loading || pending" role="status">{{ t("ui.loading") }}</p>
+    <p v-else-if="loadError" role="alert">
+      {{ loadError }}
+      <button type="button" @click="retry++">{{ t("ui.retry") }}</button>
+    </p>
+    <p v-else-if="!items.length" role="status">
+      {{
+        t(
+          query
+            ? "organization.noMatches"
+            : kind === "tags"
+              ? "organization.noTags"
+              : "organization.noCollections",
+        )
+      }}
+    </p>
+    <div v-else class="organization-options">
       <button
         v-for="item in items"
         :key="item.id"
@@ -112,16 +160,19 @@ defineExpose({ selectedItems, toggle });
         {{ item.name }}
       </button>
     </div>
-    <div v-if="total > 50" class="organization-search">
+    <div
+      v-if="!loading && !pending && !loadError && total > 50"
+      class="organization-search"
+    >
       <button type="button" :disabled="offset === 0" @click="offset -= 50">
-        ←</button
+        {{ t("organization.previous") }}</button
       ><span>{{ offset + 1 }}–{{ offset + items.length }} / {{ total }}</span
       ><button
         type="button"
         :disabled="offset + 50 >= total"
         @click="offset += 50"
       >
-        →
+        {{ t("organization.next") }}
       </button>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -172,5 +223,6 @@ defineExpose({ selectedItems, toggle });
 }
 .organization-picker p {
   margin-top: 6px;
+  overflow-wrap: anywhere;
 }
 </style>

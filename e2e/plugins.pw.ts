@@ -21,13 +21,16 @@ test("install a ZIP, create an instance, block referenced uninstall, remove inst
   const builtinStorage = page.locator("article").filter({
     has: page.getByText("builtin.local", { exact: true }),
   });
-  await builtinStorage
-    .getByRole("button", { name: /^More actions for / })
-    .click();
   await expect(
-    page.getByRole("menuitem", { name: "Uninstall", exact: true }),
+    builtinStorage.getByRole("button", { name: /^More actions for / }),
   ).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(
+    builtinStorage.getByRole("button", { name: "Uninstall" }),
+  ).toHaveCount(0);
+  await builtinStorage.getByRole("button", { name: "Create source" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page).toHaveURL(/app\/config\/sources/);
+  await page.goto(service.url + "/app/plugins");
   await page.getByLabel("Upload package", { exact: true }).setInputFiles({
     name: "example.zip",
     mimeType: "application/zip",

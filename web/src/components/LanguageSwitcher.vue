@@ -8,7 +8,7 @@ import { languages } from "../../../shared/locales";
     v-if="availableLocales.length > 1"
     :value="locale"
     :aria-label="t('ui.language')"
-    class="h-9 rounded-md border bg-background px-2 text-sm text-foreground"
+    class="h-9 rounded-md bg-transparent px-1 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
     @change="setLocale(($event.target as HTMLSelectElement).value)"
   >
     <option

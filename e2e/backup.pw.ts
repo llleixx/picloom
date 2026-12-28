@@ -18,9 +18,10 @@ test("Owner creates, downloads, uploads and restores a backup through System", a
   const archive = await download.path();
   expect(archive).toBeTruthy();
   await page
-    .getByLabel("Restore Backup", { exact: true })
+    .getByLabel("Import backup", { exact: true })
     .setInputFiles(archive!);
   await expect(restore).toHaveCount(2);
+  await expect(page.getByText(/Backup imported/)).toBeVisible();
   await expect(restore.first()).toBeEnabled();
   const remove = page.getByRole("button", { name: "Delete", exact: true });
   await remove.first().click();

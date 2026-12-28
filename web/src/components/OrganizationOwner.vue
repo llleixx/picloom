@@ -87,7 +87,7 @@ function setOpen(value: boolean) {
     :open="open"
     open-on-click
     ignore-filter
-    class="w-24 min-w-0 sm:w-36"
+    class="w-32 min-w-0 sm:w-36"
     @update:open="setOpen"
     @update:model-value="model = String($event)"
   >

@@ -73,10 +73,7 @@ async function remove() {
 <template>
   <section>
     <header class="page-header">
-      <div class="min-w-0">
-        <h1 class="page-heading">{{ t("pipelines.title") }}</h1>
-        <p class="mt-2 subtle">{{ t("pipelines.description") }}</p>
-      </div>
+      <h1 class="page-heading">{{ t("pipelines.title") }}</h1>
       <Button @click="edit()"><Plus />{{ t("ui.create") }}</Button>
     </header>
     <p v-if="pipelines.isPending.value" role="status" class="subtle">
@@ -114,21 +111,19 @@ async function remove() {
       >
         <h2
           :id="'pipelines-' + group.kind"
-          class="section-heading mb-3 flex items-center gap-3"
+          class="section-heading mb-3 flex items-center gap-2"
         >
           {{ group.label
-          }}<span class="text-sm font-normal text-muted-foreground">{{
-            group.items.length
-          }}</span>
+          }}<span class="section-count">{{ group.items.length }}</span>
         </h2>
-        <div class="divide-y border-y">
+        <div class="record-list">
           <article
             v-for="p in group.items"
             :key="p.id"
             class="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-8"
           >
             <div class="min-w-0 flex-1">
-              <h3 class="break-words font-medium">{{ p.name }}</h3>
+              <h3 class="break-words font-semibold">{{ p.name }}</h3>
               <p class="mt-1 subtle">
                 {{
                   p.steps.length === 1
@@ -194,7 +189,9 @@ async function remove() {
         }
       "
       ><DialogContent :busy="busy">
-        <DialogTitle>{{ t("pipelines.delete") }}</DialogTitle
+        <DialogTitle>{{
+          t("pipelines.delete", { name: deleting?.name ?? "" })
+        }}</DialogTitle
         ><DialogDescription>{{ t("pipelines.deleteHint") }}</DialogDescription>
         <p v-if="error" role="alert" class="error-box">{{ error }}</p>
         <div class="flex justify-end gap-2">

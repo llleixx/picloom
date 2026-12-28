@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import type { OrganizationItem, TagView } from "../../../shared/organization";
+import { useOrganizationSearch } from "../../../themes/default/src/useOrganizationSearch";
 const props = withDefaults(
   defineProps<{
     kind: "tags" | "collections";
@@ -19,9 +20,18 @@ const props = withDefaults(
   { create: true, max: 100 },
 );
 const model = defineModel<string[]>({ required: true });
-const search = ref(""),
-  offset = ref(0),
-  busy = ref(false),
+const {
+  field,
+  open,
+  search,
+  composing,
+  query,
+  offset,
+  pending,
+  submitSearch,
+  hasExactMatch,
+} = useOrganizationSearch();
+const busy = ref(false),
   error = ref("");
 const known = ref(new Map<string, OrganizationItem>());
 const selectedItems = computed(() =>
@@ -43,18 +53,22 @@ watch(
     known.value.clear();
   },
 );
-watch(search, () => (offset.value = 0));
+watch(search, () => (error.value = ""));
 const list = useQuery({
+  // Preselected filter chips and collection uploads still need their names.
+  enabled: computed(
+    () => open.value || model.value.some((id) => !known.value.has(id)),
+  ),
   queryKey: computed(() => [
     "organization",
     props.kind,
     props.owner,
-    search.value,
+    query.value,
     offset.value,
   ]),
   queryFn: async ({ signal }) => {
     const p = new URLSearchParams({
-      q: search.value,
+      q: query.value,
       limit: "50",
       offset: String(offset.value),
     });
@@ -66,6 +80,20 @@ const list = useQuery({
     };
   },
 });
+const loading = computed(
+  () => pending.value || list.isPending.value || list.isFetching.value,
+);
+const canCreate = computed(
+  () =>
+    props.create &&
+    !props.disabled &&
+    !busy.value &&
+    !loading.value &&
+    !list.error.value &&
+    !!query.value &&
+    (props.max === 1 || model.value.length < props.max) &&
+    !hasExactMatch(list.data.value?.items ?? []),
+);
 watch(
   list.data,
   (value) => {
@@ -80,14 +108,14 @@ function toggle(id: string) {
   else if (model.value.length < props.max) model.value = [...model.value, id];
 }
 async function create() {
-  if (!search.value.trim() || busy.value) return;
+  if (!canCreate.value) return;
   busy.value = true;
   error.value = "";
   try {
     const item = await api<TagView>(`/api/${props.kind}`, {
       method: "POST",
       body: JSON.stringify({
-        name: search.value,
+        name: query.value,
         ...(props.owner !== undefined ? { ownerId: props.owner } : {}),
       }),
     });
@@ -106,6 +134,7 @@ async function create() {
 </script>
 <template>
   <fieldset
+    ref="field"
     :disabled="disabled || busy"
     class="min-w-0 space-y-2"
     :class="!compact && 'rounded-lg border p-3'"
@@ -132,7 +161,15 @@ async function create() {
     <div class="flex gap-2">
       <Input
         v-model="search"
-        :placeholder="t('organization.search')"
+        :placeholder="
+          t(
+            props.create
+              ? 'organization.search'
+              : kind === 'tags'
+                ? 'organization.searchTags'
+                : 'organization.searchCollections',
+          )
+        "
         :aria-label="
           t(
             kind === 'tags'
@@ -141,18 +178,47 @@ async function create() {
           )
         "
         class="min-w-0"
-        @keydown.enter.prevent="props.create && create()"
+        enterkeyhint="search"
+        @compositionstart="composing = true"
+        @compositionend="composing = false"
+        @keydown.enter="submitSearch"
       /><Button
         v-if="props.create"
         type="button"
         variant="outline"
         size="sm"
-        :disabled="!search.trim() || (max !== 1 && model.length >= max)"
+        :disabled="!canCreate"
         @click="create"
         >{{ t("ui.create") }}</Button
       >
     </div>
-    <div class="flex max-h-32 flex-wrap gap-1 overflow-y-auto">
+    <p v-if="loading" class="subtle" role="status">{{ t("ui.loading") }}</p>
+    <div
+      v-else-if="list.error.value"
+      role="alert"
+      class="error-box flex flex-wrap items-center justify-between gap-2"
+    >
+      {{ errorText(list.error.value) }}
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        @click="list.refetch()"
+        >{{ t("ui.retry") }}</Button
+      >
+    </div>
+    <p v-else-if="!list.data.value?.items.length" role="status" class="subtle">
+      {{
+        t(
+          query
+            ? "organization.noMatches"
+            : kind === "tags"
+              ? "organization.noTags"
+              : "organization.noCollections",
+        )
+      }}
+    </p>
+    <div v-else class="flex max-h-32 flex-wrap gap-1 overflow-y-auto">
       <button
         v-for="item in list.data.value?.items"
         :key="item.id"
@@ -168,15 +234,8 @@ async function create() {
         {{ item.name }}
       </button>
     </div>
-    <p v-if="list.isPending.value" class="subtle">{{ t("ui.loading") }}</p>
-    <p
-      v-else-if="!list.data.value?.items.length && !list.error.value"
-      class="subtle"
-    >
-      {{ t("organization.empty") }}
-    </p>
     <div
-      v-if="(list.data.value?.total ?? 0) > 50"
+      v-if="!loading && !list.error.value && (list.data.value?.total ?? 0) > 50"
       class="flex items-center gap-2"
     >
       <Button
@@ -198,8 +257,8 @@ async function create() {
         >{{ t("organization.next") }}</Button
       >
     </div>
-    <p v-if="error || list.error.value" class="error-box" role="alert">
-      {{ error || errorText(list.error.value) }}
+    <p v-if="error" class="error-box" role="alert">
+      {{ error }}
     </p>
   </fieldset>
 </template>

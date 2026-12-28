@@ -1,3 +1,4 @@
+import { mimeLabels } from "../../../shared/upload-messages";
 import { isSiteAdmin } from "../../../shared/roles";
 import { t, formatNumber, type MessageKey } from "./i18n";
 import { size } from "./utils";
@@ -41,15 +42,6 @@ export function notify(message: DisplayMessage) {
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => (noticeSource.value = ""), 4000);
 }
-const mimeLabels: Record<string, string> = {
-  "image/jpeg": "JPEG",
-  "image/png": "PNG",
-  "image/webp": "WebP",
-  "image/svg+xml": "SVG",
-  "image/gif": "GIF",
-  "image/avif": "AVIF",
-  "image/tiff": "TIFF",
-};
 function formatDetailedMessage(
   code: string,
   details?: ErrorDetails,
@@ -339,11 +331,14 @@ export async function getSession() {
   session.value = value;
   return value;
 }
-export async function copy(text: string) {
+export async function copy(text: string, onCopied?: () => void) {
+  if (!text.trim()) return;
   try {
     await navigator.clipboard.writeText(text);
-    notify({ key: "ui.copied" });
   } catch {
     notify({ key: "ui.clipboardUnavailableCopyTheLinkManually" });
+    return;
   }
+  notify({ key: "ui.copied" });
+  onCopied?.();
 }

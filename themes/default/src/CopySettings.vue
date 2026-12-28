@@ -5,7 +5,7 @@ const props = defineProps<{
   format: string;
   formats: readonly string[];
   auto: boolean;
-  t: (key: "uploads.copyFormat" | "ui.copy" | "uploads.autoCopy") => string;
+  t: (key: "uploads.copyFormat" | "uploads.autoCopy") => string;
 }>();
 const emit = defineEmits<{
   change: [format: string, auto: boolean];
@@ -23,7 +23,7 @@ function choose(format: string) {
     align="end"
   >
     <template #trigger>
-      {{ t("ui.copy") }}: {{ format }}
+      {{ t("uploads.copyFormat") }}: {{ format }}
       <svg
         viewBox="0 0 16 16"
         fill="none"

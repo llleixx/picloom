@@ -7,11 +7,12 @@ import { comparePluginVersions } from "@/lib/plugin-versions";
 import { repoUrl, useMarketplace } from "@/lib/marketplace";
 import { size as formatSize } from "@/lib/utils";
 import PluginUpgradeSheet from "@/components/PluginUpgradeSheet.vue";
+import PackageTabs from "@/components/PackageTabs.vue";
 import PackageUploadStatus from "@/components/PackageUploadStatus.vue";
 import { usePackageUpload } from "@/lib/package-upload";
-import { ExternalLink, Plus, RefreshCw, Search } from "lucide-vue-next";
+import { ExternalLink, Plus, RefreshCw } from "lucide-vue-next";
+import SearchField from "@/components/SearchField.vue";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import ActionMenu from "@/components/ActionMenu.vue";
 import ActionMenuItem from "@/components/ActionMenuItem.vue";
 import {
@@ -31,7 +32,6 @@ import {
 } from "../../../shared/config";
 
 const router = useRouter();
-const tab = ref<"installed" | "market">("installed");
 const search = ref("");
 const kindFilter = ref<"" | PluginKind>("");
 const publisherFilter = ref<"" | "official" | "community">("");
@@ -328,16 +328,10 @@ async function uninstall() {
 <template>
   <div>
     <header class="page-header">
-      <div class="min-w-0">
-        <h1 class="page-heading">
-          {{ t("ui.plugins") }}
-        </h1>
-        <p class="mt-2 subtle">
-          {{ t("ui.installPluginsForStoragePathsProcessingAnd") }}
-        </p>
-      </div>
+      <h1 class="page-heading">{{ t("ui.plugins") }}</h1>
       <div>
         <Button
+          class="max-sm:px-2.5"
           :loading="busy && !inspection && !remove && !stagingId"
           :disabled="busy || !!inspection"
           @click="packageInput?.click()"
@@ -359,53 +353,16 @@ async function uninstall() {
         />
       </div>
     </header>
-    <div class="space-y-6">
-      <div class="border-b pb-3">
-        <div
-          role="tablist"
-          :aria-label="t('ui.plugins')"
-          class="inline-flex rounded-lg bg-muted p-1 text-sm"
-        >
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="tab === 'installed'"
-            class="rounded-md px-3 py-1.5 font-medium"
-            :class="
-              tab === 'installed'
-                ? 'bg-background text-foreground shadow-sm'
-                : 'bg-transparent text-muted-foreground hover:text-foreground'
-            "
-            @click="tab = 'installed'"
-          >
-            {{ t("marketplace.tab.installed") }}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="tab === 'market'"
-            class="rounded-md px-3 py-1.5 font-medium"
-            :class="
-              tab === 'market'
-                ? 'bg-background text-foreground shadow-sm'
-                : 'bg-transparent text-muted-foreground hover:text-foreground'
-            "
-            @click="tab = 'market'"
-          >
-            {{ t("marketplace.tab.market") }}
-          </button>
-        </div>
-      </div>
-
+    <PackageTabs
+      :label="t('ui.plugins')"
+      :hint="[t('ui.zipOnlyUpTo20Mb512'), t('plugins.ownerHint')].join(' ')"
+    >
       <PackageUploadStatus v-if="packageUpload" :state="packageUpload" />
       <p v-if="error && !inspection && !remove" role="alert" class="error-box">
         {{ error }}
       </p>
 
-      <template v-if="tab === 'installed'">
-        <p class="text-sm text-muted-foreground">
-          {{ t("ui.zipOnlyUpTo20Mb512") }}
-        </p>
+      <template #installed>
         <p v-if="packages.isPending.value" role="status" class="subtle">
           {{ t("ui.loading") }}
         </p>
@@ -433,47 +390,67 @@ async function uninstall() {
           >
             <h2
               :id="'plugins-' + group.kind"
-              class="section-heading mb-3 flex items-center gap-3"
+              class="section-heading mb-3 flex items-center gap-2"
             >
               {{ group.label
-              }}<span class="text-sm font-normal text-muted-foreground">{{
-                group.items.length
-              }}</span>
+              }}<span class="section-count">{{ group.items.length }}</span>
             </h2>
-            <div class="divide-y border-y">
+            <div class="record-list">
               <article
                 v-for="family in group.items"
                 :key="family.plugin.id"
-                class="space-y-2 py-3"
+                class="grid grid-cols-1 items-center gap-x-4 gap-y-2 py-4 lg:grid-cols-[minmax(0,1fr)_auto]"
               >
-                <div class="flex flex-wrap items-start justify-between gap-4">
-                  <div class="min-w-0 flex-1 space-y-1">
-                    <h3 class="font-medium">{{ family.plugin.name }}</h3>
-                    <p
-                      v-if="family.plugin.description"
-                      class="text-sm text-muted-foreground"
+                <div class="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <h3
+                      class="text-[0.9375rem] font-semibold"
+                      :title="family.plugin.id"
                     >
-                      {{ family.plugin.description }}
-                    </p>
-                    <div
-                      v-if="family.plugin.kind === 'processor'"
-                      class="flex flex-wrap gap-2"
+                      {{ family.plugin.name }}
+                    </h3>
+                    <span
+                      v-if="family.versions.length === 1"
+                      class="text-xs text-muted-foreground"
+                      >v{{ family.plugin.version }}</span
                     >
-                      <span
-                        v-for="stage in [
-                          ...new Set(
-                            family.versions.flatMap(
-                              (p) => p.supportedStages ?? [],
-                            ),
-                          ),
-                        ]"
-                        :key="stage"
-                        class="rounded-md bg-primary/5 px-2 py-0.5 text-xs text-primary"
-                        >{{ t(`plugins.stage.${stage}`) }}</span
-                      >
-                    </div>
+                    <span
+                      v-if="family.plugin.source === 'builtin'"
+                      class="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground"
+                      >{{ t("ui.builtIn") }}</span
+                    >
                   </div>
-                  <div class="flex flex-wrap items-center gap-2">
+                  <p
+                    v-if="family.plugin.description"
+                    class="text-sm text-muted-foreground"
+                  >
+                    {{ family.plugin.description }}
+                  </p>
+                  <div
+                    v-if="family.plugin.kind === 'processor'"
+                    class="flex flex-wrap gap-2"
+                  >
+                    <span
+                      v-for="stage in [
+                        ...new Set(
+                          family.versions.flatMap(
+                            (p) => p.supportedStages ?? [],
+                          ),
+                        ),
+                      ]"
+                      :key="stage"
+                      class="rounded-md bg-primary/5 px-2 py-0.5 text-xs text-primary"
+                      >{{ t(`plugins.stage.${stage}`) }}</span
+                    >
+                  </div>
+                  <span class="sr-only">{{ family.plugin.id }}</span>
+                  <div
+                    v-if="
+                      availableMarketUpdate(family.plugin, family.versions) ||
+                      hasUpgrades(family.versions)
+                    "
+                    class="flex flex-wrap items-center gap-2 pt-1"
+                  >
                     <Button
                       v-if="
                         availableMarketUpdate(family.plugin, family.versions)
@@ -520,89 +497,86 @@ async function uninstall() {
                     >
                   </div>
                 </div>
-                <div
-                  v-for="p in family.versions"
-                  :key="p.version"
-                  class="flex flex-wrap items-center justify-between gap-3"
-                >
+                <div class="min-w-0 space-y-1">
                   <div
-                    class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+                    v-for="p in family.versions"
+                    :key="p.version"
+                    class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 lg:justify-end"
                   >
-                    <span class="break-all">{{ p.id }}</span>
-                    <span class="font-medium text-foreground"
-                      >v{{ p.version }}</span
+                    <div
+                      class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
                     >
-                    <span
-                      v-if="p.source === 'builtin'"
-                      class="rounded-md border px-2 py-0.5 text-xs text-muted-foreground"
-                      >{{ t("ui.builtIn") }}</span
-                    >
-                    <span
-                      v-if="p.status === 'failed'"
-                      class="rounded-md bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive"
-                      >{{ t("ui.loadFailed") }}</span
-                    >
-                    <span>{{
-                      t("plugins.usageCount", { count: p.instances.length })
-                    }}</span>
-                    <span v-if="family.versions.length > 1 && p.canUninstall">{{
-                      t("plugins.unusedVersion")
-                    }}</span>
-                  </div>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <Button size="sm" variant="outline" @click="details = p">{{
-                      t("ui.details")
-                    }}</Button>
-                    <Button
-                      v-if="p.status === 'failed'"
-                      size="sm"
-                      variant="outline"
-                      :disabled="busy"
-                      @click="reload(p)"
-                      >{{ t("ui.retryLoading") }}</Button
-                    >
-                    <ActionMenu
-                      v-if="
-                        p.source === 'external' ||
-                        (p.status === 'loaded' && p.kind === 'storage')
-                      "
-                      :label="
-                        t('ui.moreActions', {
-                          name: p.name + ' · v' + p.version,
-                        })
-                      "
-                    >
-                      <ActionMenuItem
+                      <span
+                        v-if="family.versions.length > 1"
+                        class="font-medium text-foreground"
+                        >v{{ p.version }}</span
+                      >
+                      <span
+                        v-if="p.status === 'failed'"
+                        class="rounded-md bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive"
+                        >{{ t("ui.loadFailed") }}</span
+                      >
+                      <span class="tabular-nums">{{
+                        t("plugins.usageCount", { count: p.instances.length })
+                      }}</span>
+                      <span
+                        v-if="family.versions.length > 1 && p.canUninstall"
+                        >{{ t("plugins.unusedVersion") }}</span
+                      >
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        @click="details = p"
+                        >{{ t("ui.details") }}</Button
+                      >
+                      <Button
+                        v-if="p.status === 'failed'"
+                        size="sm"
+                        variant="outline"
+                        :disabled="busy"
+                        @click="reload(p)"
+                        >{{ t("ui.retryLoading") }}</Button
+                      >
+                      <Button
                         v-if="p.status === 'loaded' && p.kind === 'storage'"
-                        @select="
+                        size="sm"
+                        variant="outline"
+                        @click="
                           router.push({
                             path: '/app/config/sources',
                             query: { plugin: p.id + '@' + p.version },
                           })
                         "
-                        >{{ t("ui.createSource") }}</ActionMenuItem
+                        >{{ t("ui.createSource") }}</Button
                       >
-                      <ActionMenuItem
+                      <ActionMenu
                         v-if="p.source === 'external'"
-                        destructive
-                        :separator="
-                          p.status === 'loaded' && p.kind === 'storage'
+                        :label="
+                          t('ui.moreActions', {
+                            name: p.name + ' · v' + p.version,
+                          })
                         "
-                        :disabled="busy || !p.canUninstall"
-                        :description="
-                          !p.canUninstall
-                            ? t('plugins.usageCount', {
-                                count: p.instances.length,
-                              })
-                            : undefined
-                        "
-                        @select="
-                          remove = p;
-                          error = '';
-                        "
-                        >{{ t("ui.uninstall") }}</ActionMenuItem
                       >
-                    </ActionMenu>
+                        <ActionMenuItem
+                          destructive
+                          :disabled="busy || !p.canUninstall"
+                          :description="
+                            !p.canUninstall
+                              ? t('plugins.usageCount', {
+                                  count: p.instances.length,
+                                })
+                              : undefined
+                          "
+                          @select="
+                            remove = p;
+                            error = '';
+                          "
+                          >{{ t("ui.uninstall") }}</ActionMenuItem
+                        >
+                      </ActionMenu>
+                    </div>
                   </div>
                 </div>
               </article>
@@ -611,20 +585,12 @@ async function uninstall() {
         </div>
       </template>
 
-      <template v-else>
+      <template #market>
         <div class="flex flex-wrap items-center gap-2">
-          <div class="relative min-w-48 flex-1">
-            <Search
-              :size="16"
-              class="pointer-events-none absolute left-3 top-2.5 text-muted-foreground"
-            />
-            <Input
-              v-model="search"
-              :aria-label="t('marketplace.searchPlugins')"
-              :placeholder="t('marketplace.searchPlugins')"
-              class="pl-9"
-            />
-          </div>
+          <SearchField
+            v-model="search"
+            :label="t('marketplace.searchPlugins')"
+          />
           <select
             v-model="kindFilter"
             :aria-label="t('marketplace.allKinds')"
@@ -651,9 +617,9 @@ async function uninstall() {
             :disabled="marketRefreshing || marketplace.isPending.value"
             @click="handleRefreshMarket"
           >
-            <RefreshCw :class="{ 'animate-spin': marketRefreshing }" />{{
-              t("ui.refresh")
-            }}
+            <RefreshCw
+              :class="{ 'motion-safe:animate-spin': marketRefreshing }"
+            />{{ t("ui.refresh") }}
           </Button>
         </div>
 
@@ -757,174 +723,167 @@ async function uninstall() {
           </article>
         </div>
       </template>
-
-      <PluginUpgradeSheet
-        v-if="upgradePlugin"
-        v-model="upgradeOpen"
-        :plugin-id="upgradePlugin.id"
-        :name="upgradePlugin.name"
-        :packages="packages.data.value ?? []"
-      />
-      <Dialog
-        :open="!!inspection"
-        @update:open="
-          (value) => {
-            if (!value && !busy) void cancel();
-          }
-        "
-        ><DialogContent :busy="busy"
-          ><DialogTitle>{{ t("ui.installPlugin") }}</DialogTitle
-          ><DialogDescription>{{
-            t("ui.packageStructureCheckedInstallingWillRunIts")
-          }}</DialogDescription>
-          <div v-if="inspection && inspectedMeta" class="space-y-3 text-sm">
-            <div>
-              <p class="font-medium">{{ inspectedMeta.name }}</p>
-              <p class="text-xs text-muted-foreground">
-                {{ inspection.manifest.id }}@{{ inspection.manifest.version }}
-              </p>
-            </div>
-            <p v-if="inspectedMeta.description" class="text-muted-foreground">
-              {{ inspectedMeta.description }}
+    </PackageTabs>
+    <PluginUpgradeSheet
+      v-if="upgradePlugin"
+      v-model="upgradeOpen"
+      :plugin-id="upgradePlugin.id"
+      :name="upgradePlugin.name"
+      :packages="packages.data.value ?? []"
+    />
+    <Dialog
+      :open="!!inspection"
+      @update:open="
+        (value) => {
+          if (!value && !busy) void cancel();
+        }
+      "
+      ><DialogContent :busy="busy"
+        ><DialogTitle>{{ t("ui.installPlugin") }}</DialogTitle
+        ><DialogDescription>{{
+          t("ui.packageStructureCheckedInstallingWillRunIts")
+        }}</DialogDescription>
+        <div v-if="inspection && inspectedMeta" class="space-y-3 text-sm">
+          <div>
+            <p class="font-medium">{{ inspectedMeta.name }}</p>
+            <p class="text-xs text-muted-foreground">
+              {{ inspection.manifest.id }}@{{ inspection.manifest.version }}
             </p>
+          </div>
+          <p v-if="inspectedMeta.description" class="text-muted-foreground">
+            {{ inspectedMeta.description }}
+          </p>
+          <p>
+            <span v-if="inspection.manifest.author"
+              >{{ inspection.manifest.author }} ·
+            </span>
+            {{ kinds[inspection.manifest.kind] }} ·
+            {{
+              t("plugins.archiveSize", {
+                count: inspection.fileCount,
+                size: formatSize(inspection.expandedBytes),
+              })
+            }}
+          </p>
+          <div
+            v-if="stagedMarket?.publisher === 'community'"
+            class="rounded-lg border p-3 text-xs text-muted-foreground"
+          >
             <p>
-              <span v-if="inspection.manifest.author"
-                >{{ inspection.manifest.author }} ·
-              </span>
-              {{ kinds[inspection.manifest.kind] }} ·
               {{
-                t("plugins.archiveSize", {
-                  count: inspection.fileCount,
-                  size: (inspection.expandedBytes / 1024).toFixed(1),
+                t("marketplace.communityNotice", {
+                  repo: stagedMarket.repo,
                 })
               }}
             </p>
-            <div
-              v-if="stagedMarket?.publisher === 'community'"
-              class="rounded-lg border p-3 text-xs text-muted-foreground"
-            >
-              <p>
-                {{
-                  t("marketplace.communityNotice", {
-                    repo: stagedMarket.repo,
-                  })
-                }}
-              </p>
-              <a
-                :href="repoUrl(stagedMarket.repo)"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="mt-1 inline-flex items-center gap-1 text-primary hover:underline"
-                >{{ stagedMarket.repo }}<ExternalLink class="size-3"
-              /></a>
-            </div>
-            <p class="rounded-lg bg-muted p-3">
-              {{ t("ui.pluginsCanAccessServerFilesAndThe") }}
-            </p>
-            <label class="flex items-center gap-2"
-              ><input v-model="trusted" type="checkbox" :disabled="busy" />{{
-                t("ui.iTrustThisPluginAndAllowIt")
-              }}</label
-            >
-            <p v-if="error" role="alert" class="error-box">
-              {{ error }}
-            </p>
-            <div class="flex justify-end gap-2">
-              <Button variant="outline" :disabled="busy" @click="cancel">{{
-                t("ui.cancel")
-              }}</Button
-              ><Button :loading="busy" :disabled="!trusted" @click="install">{{
-                busy ? t("ui.installing") : t("ui.install")
-              }}</Button>
-            </div>
-          </div></DialogContent
-        ></Dialog
-      >
-      <Dialog
-        :open="!!remove"
-        @update:open="
-          (value) => {
-            if (!value && !busy) {
+            <a
+              :href="repoUrl(stagedMarket.repo)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="mt-1 inline-flex items-center gap-1 text-primary hover:underline"
+              >{{ stagedMarket.repo }}<ExternalLink class="size-3"
+            /></a>
+          </div>
+          <p class="rounded-lg bg-muted p-3">
+            {{ t("ui.pluginsCanAccessServerFilesAndThe") }}
+          </p>
+          <label class="flex items-center gap-2"
+            ><input v-model="trusted" type="checkbox" :disabled="busy" />{{
+              t("ui.iTrustThisPluginAndAllowIt")
+            }}</label
+          >
+          <p v-if="error" role="alert" class="error-box">
+            {{ error }}
+          </p>
+          <div class="flex justify-end gap-2">
+            <Button variant="outline" :disabled="busy" @click="cancel">{{
+              t("ui.cancel")
+            }}</Button
+            ><Button :loading="busy" :disabled="!trusted" @click="install">{{
+              busy ? t("ui.installing") : t("ui.install")
+            }}</Button>
+          </div>
+        </div></DialogContent
+      ></Dialog
+    >
+    <Dialog
+      :open="!!remove"
+      @update:open="
+        (value) => {
+          if (!value && !busy) {
+            remove = null;
+            error = '';
+          }
+        }
+      "
+      ><DialogContent :busy="busy"
+        ><DialogTitle>{{ t("ui.uninstallPlugin") }}</DialogTitle
+        ><DialogDescription>{{
+          t("ui.removesThisVersionOnlySettingsAndImages")
+        }}</DialogDescription>
+        <p>{{ remove?.name }} · v{{ remove?.version }}</p>
+        <p v-if="error" role="alert" class="error-box">{{ error }}</p>
+        <div class="flex justify-end gap-2">
+          <Button
+            variant="outline"
+            :disabled="busy"
+            @click="
               remove = null;
               error = '';
-            }
-          }
-        "
-        ><DialogContent :busy="busy"
-          ><DialogTitle>{{ t("ui.uninstallPlugin") }}</DialogTitle
-          ><DialogDescription>{{
-            t("ui.removesThisVersionOnlySettingsAndImages")
-          }}</DialogDescription>
-          <p>{{ remove?.name }} · v{{ remove?.version }}</p>
-          <p v-if="error" role="alert" class="error-box">{{ error }}</p>
-          <div class="flex justify-end gap-2">
-            <Button
-              variant="outline"
-              :disabled="busy"
-              @click="
-                remove = null;
-                error = '';
-              "
-              >{{ t("ui.cancel") }}</Button
-            ><Button variant="destructive" :loading="busy" @click="uninstall">{{
-              busy ? t("ui.uninstalling") : t("ui.uninstallPlugin2")
-            }}</Button>
-          </div></DialogContent
-        ></Dialog
-      >
-      <Dialog
-        :open="!!details"
-        @update:open="
-          (value) => {
-            if (!value) details = null;
-          }
-        "
-        ><DialogContent
-          ><DialogTitle>{{ t("ui.pluginDetails") }}</DialogTitle
-          ><DialogDescription>{{ t("ui.statusAndUsage") }}</DialogDescription>
-          <div v-if="details" class="space-y-3 text-sm">
-            <p>{{ details.name }} · {{ details.id }}@{{ details.version }}</p>
-            <p>
-              <span v-if="details.source === 'builtin' || details.author">
-                {{
-                  details.source === "builtin"
-                    ? t("ui.builtIn")
-                    : details.author
-                }}
-                ·
-              </span>
+            "
+            >{{ t("ui.cancel") }}</Button
+          ><Button variant="destructive" :loading="busy" @click="uninstall">{{
+            busy ? t("ui.uninstalling") : t("ui.uninstallPlugin2")
+          }}</Button>
+        </div></DialogContent
+      ></Dialog
+    >
+    <Dialog
+      :open="!!details"
+      @update:open="
+        (value) => {
+          if (!value) details = null;
+        }
+      "
+      ><DialogContent
+        ><DialogTitle>{{ t("ui.pluginDetails") }}</DialogTitle
+        ><DialogDescription>{{ t("ui.statusAndUsage") }}</DialogDescription>
+        <div v-if="details" class="space-y-3 text-sm [overflow-wrap:anywhere]">
+          <p>{{ details.name }} · {{ details.id }}@{{ details.version }}</p>
+          <p>
+            <span v-if="details.source === 'builtin' || details.author">
               {{
-                details.status === "loaded"
-                  ? t("ui.loaded")
-                  : t("ui.loadFailed")
+                details.source === "builtin" ? t("ui.builtIn") : details.author
               }}
-            </p>
-            <p v-if="details.error" class="text-destructive">
-              {{ t("plugins.loadError") }}
-              <span
-                v-if="loadDiagnostic(details.error)"
-                class="block text-xs"
-                >{{ loadDiagnostic(details.error) }}</span
+              ·
+            </span>
+            {{
+              details.status === "loaded" ? t("ui.loaded") : t("ui.loadFailed")
+            }}
+          </p>
+          <p v-if="details.error" class="text-destructive">
+            {{ t("plugins.loadError") }}
+            <span v-if="loadDiagnostic(details.error)" class="block text-xs">{{
+              loadDiagnostic(details.error)
+            }}</span>
+          </p>
+          <p v-if="!details.instances.length">{{ t("ui.notInUse") }}</p>
+          <ul v-else class="space-y-2">
+            <li v-for="i in details.instances" :key="i.id">
+              <RouterLink
+                v-if="details.kind === 'storage'"
+                :to="{
+                  path: '/app/config/sources',
+                  query: { instance: i.id },
+                }"
+                class="text-primary"
+                >{{ i.name }}</RouterLink
               >
-            </p>
-            <p v-if="!details.instances.length">{{ t("ui.notInUse") }}</p>
-            <ul v-else class="space-y-2">
-              <li v-for="i in details.instances" :key="i.id">
-                <RouterLink
-                  v-if="details.kind === 'storage'"
-                  :to="{
-                    path: '/app/config/sources',
-                    query: { instance: i.id },
-                  }"
-                  class="text-primary"
-                  >{{ i.name }}</RouterLink
-                >
-                <span v-else>{{ i.name }}</span>
-              </li>
-            </ul>
-          </div></DialogContent
-        ></Dialog
-      >
-    </div>
+              <span v-else>{{ i.name }}</span>
+            </li>
+          </ul>
+        </div></DialogContent
+      ></Dialog
+    >
   </div>
 </template>

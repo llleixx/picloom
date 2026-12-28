@@ -1,4 +1,5 @@
-import { t, formatDate, formatNumber } from "./i18n";
+import { formatFileSize } from "../../../shared/file-size";
+import { t, formatDate, locale } from "./i18n";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import type { PublicPrefixIssue } from "../../../shared/web-routes";
@@ -13,13 +14,7 @@ export function publicPrefixMessage(issue: PublicPrefixIssue | null) {
 }
 export function size(n: number | null | undefined) {
   if (n == null) return t("ui.unknown");
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
-  let unit = 0;
-  while (n >= 1024 && unit < units.length - 1) {
-    n /= 1024;
-    unit++;
-  }
-  return `${formatNumber(n, { minimumFractionDigits: unit ? 1 : 0, maximumFractionDigits: unit ? 1 : 0 })} ${units[unit]}`;
+  return formatFileSize(n, locale.value);
 }
 export const date = (n: number | null | undefined) =>
   n == null ? t("ui.unknown") : formatDate(n);

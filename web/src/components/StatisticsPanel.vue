@@ -51,16 +51,28 @@ const maximum = computed(() =>
     ) ?? []),
   ),
 );
-const dayLabel = (day: number) =>
-  new Intl.DateTimeFormat(locale.value, {
-    month: "short",
-    day: "numeric",
-  }).format(day);
-const chartLabel = (d: SystemStatistics["trend"][number]) =>
-  `${dayLabel(d.day)} · ${t("statistics.uploads")}: ${formatNumber(d.uploads)} · ${t("statistics.imports")}: ${formatNumber(d.imports)} · ${size(d.uploadBytes + d.importBytes)}`;
-const selected = computed(() =>
-  stats.value?.trend.find((d) => d.day === selectedDay.value),
+const dayFormat = computed(
+  () =>
+    new Intl.DateTimeFormat(locale.value, { month: "short", day: "numeric" }),
 );
+const trend = computed(() =>
+  (stats.value?.trend ?? []).map((d) => {
+    const date = dayFormat.value.format(d.day);
+    const details = `${t("statistics.uploads")}: ${formatNumber(d.uploads)} · ${t("statistics.imports")}: ${formatNumber(d.imports)} · ${size(d.uploadBytes + d.importBytes)}`;
+    return { ...d, date, details, label: `${date} · ${details}` };
+  }),
+);
+const selected = computed(() =>
+  trend.value.find((d) => d.day === selectedDay.value),
+);
+const tabStop = computed(() => selected.value?.day ?? trend.value[0]?.day);
+const bars = ref<HTMLDivElement>();
+function selectBar(index: number) {
+  const item = trend.value[index];
+  if (!item) return;
+  selectedDay.value = item.day;
+  bars.value?.querySelectorAll("button")[index]?.focus();
+}
 const formats = computed(() =>
   [...(stats.value?.formats ?? [])].sort(
     (a, b) => b[composition.value] - a[composition.value],
@@ -165,9 +177,9 @@ const additions = (day?: number) =>
           <dd class="mt-2 text-2xl font-medium tabular-nums">
             {{ size(stats.originalBytes) }}
           </dd>
-          <p v-if="stats.unknownBytes" class="subtle mt-1">
+          <dd v-if="stats.unknownBytes" class="subtle mt-1">
             {{ t("statistics.unknownSizes", { count: stats.unknownBytes }) }}
-          </p>
+          </dd>
         </div>
         <div class="rounded-xl border p-4">
           <dt class="subtle">{{ t("statistics.added") }}</dt>
@@ -176,7 +188,7 @@ const additions = (day?: number) =>
               formatNumber(total.count)
             }}</RouterLink>
           </dd>
-          <p class="subtle mt-1">{{ size(total.bytes) }}</p>
+          <dd class="subtle mt-1">{{ size(total.bytes) }}</dd>
         </div>
         <div class="rounded-xl border p-4">
           <dt class="subtle">
@@ -251,30 +263,40 @@ const additions = (day?: number) =>
                 class="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed"
               />
               <div
-                class="relative grid h-full items-end gap-px sm:gap-1"
+                ref="bars"
+                class="relative grid h-full items-end"
                 :style="{
                   gridTemplateColumns: `repeat(${stats.trend.length}, minmax(0, 1fr))`,
                 }"
               >
                 <button
-                  v-for="d in stats.trend"
+                  v-for="(d, i) in trend"
                   :key="d.day"
                   type="button"
-                  class="flex h-full min-w-0 flex-col justify-end rounded-t-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-                  :class="selectedDay === d.day ? 'bg-muted' : ''"
-                  :aria-label="chartLabel(d)"
+                  class="flex h-full min-w-0 flex-col items-center justify-end rounded-t-sm hover:bg-muted focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring"
+                  :class="
+                    selectedDay === d.day
+                      ? 'bg-primary/10 ring-1 ring-primary'
+                      : ''
+                  "
+                  :tabindex="tabStop === d.day ? 0 : -1"
+                  :aria-label="d.label"
                   :aria-pressed="selectedDay === d.day"
-                  :title="chartLabel(d)"
+                  :title="d.label"
+                  @keydown.left.exact.prevent="selectBar(i - 1)"
+                  @keydown.right.exact.prevent="selectBar(i + 1)"
+                  @keydown.home.exact.prevent="selectBar(0)"
+                  @keydown.end.exact.prevent="selectBar(trend.length - 1)"
                   @click="selectedDay = d.day"
                 >
                   <span
-                    class="block w-full rounded-t-sm bg-primary/35"
+                    class="block w-[85%] rounded-t-sm bg-primary/35"
                     :style="{
                       height: `${(value(d, 'import') / maximum) * 100}%`,
                     }"
                   />
                   <span
-                    class="block w-full bg-primary"
+                    class="block w-[85%] bg-primary"
                     :style="{
                       height: `${(value(d, 'upload') / maximum) * 100}%`,
                     }"
@@ -286,32 +308,29 @@ const additions = (day?: number) =>
               class="mt-2 flex justify-between text-xs text-muted-foreground"
               aria-hidden="true"
             >
-              <span>{{ dayLabel(stats.trend[0]!.day) }}</span
-              ><span>{{
-                dayLabel(stats.trend[Math.floor(stats.trend.length / 2)]!.day)
-              }}</span
-              ><span>{{ dayLabel(stats.trend.at(-1)!.day) }}</span>
+              <span>{{ trend[0]?.date }}</span
+              ><span>{{ trend[Math.floor(trend.length / 2)]?.date }}</span
+              ><span>{{ trend.at(-1)?.date }}</span>
             </div>
           </div>
         </div>
-        <select
-          v-model="selectedDay"
-          class="native-select mt-4 w-auto sm:hidden"
-          :aria-label="t('statistics.day')"
-        >
-          <option :value="null">{{ t("statistics.selectDay") }}</option>
-          <option v-for="d in stats.trend" :key="d.day" :value="d.day">
-            {{ dayLabel(d.day) }}
-          </option>
-        </select>
-        <div
-          v-if="selected"
-          class="mt-4 flex min-h-8 flex-wrap items-center justify-between gap-2 text-sm"
-          aria-live="polite"
-        >
-          <span>{{ chartLabel(selected) }}</span>
+        <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <select
+            v-model="selectedDay"
+            class="native-select w-auto"
+            :aria-label="t('statistics.day')"
+          >
+            <option :value="null">{{ t("statistics.selectDay") }}</option>
+            <option v-for="d in trend" :key="d.day" :value="d.day">
+              {{ d.date }}
+            </option>
+          </select>
+          <span role="status" class="tabular-nums">{{
+            selected?.details
+          }}</span>
           <RouterLink
-            class="text-primary hover:underline"
+            v-if="selected"
+            class="text-primary hover:underline sm:ml-auto"
             :to="additions(selected.day)"
             >{{ t("statistics.viewImages") }} →</RouterLink
           >

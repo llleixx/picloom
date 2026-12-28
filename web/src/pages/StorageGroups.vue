@@ -8,19 +8,15 @@ import { Button } from "@/components/ui/button";
 import ActionMenu from "@/components/ActionMenu.vue";
 import ActionMenuItem from "@/components/ActionMenuItem.vue";
 import { Input } from "@/components/ui/input";
-import {
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  SheetDescription,
-} from "@/components/ui/sheet";
+import ConfigurationSheet from "@/components/ConfigurationSheet.vue";
+import { useConfigurationEditor } from "@/lib/configuration-editor";
 import {
   Dialog,
   DialogContent,
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { api, ApiError, errorText, notify, queryClient } from "@/lib/api";
+import { api, errorText, notify, queryClient } from "@/lib/api";
 import type { InstanceView, GroupView } from "../../../shared/config";
 const instances = useQuery({
   queryKey: ["sources"],
@@ -31,12 +27,10 @@ const groups = useQuery({
   queryKey: ["groups"],
   queryFn: ({ signal }) => api<GroupView[]>("/api/storage-groups", { signal }),
 });
-const conflict = ref(false),
-  open = ref(false),
-  busy = ref(false),
+const busy = ref(false),
   error = ref(""),
   deleting = ref("");
-const fieldErrors = ref<Array<{ path: string; message: string }>>([]);
+
 async function refresh() {
   await Promise.all(
     ["sources", "groups", "profiles", "pipelines", "plugins"].map((key) =>
@@ -47,17 +41,21 @@ async function refresh() {
 const rows = computed(() => groups.data.value);
 const loading = computed(() => groups.isPending.value);
 const loadError = computed(() => groups.error.value ?? instances.error.value);
-const group = ref<GroupView>();
 const member = ref("");
-async function edit(id?: string) {
-  conflict.value = false;
-  error.value = "";
-  fieldErrors.value = [];
-  open.value = true;
-  busy.value = true;
-  try {
-    group.value = id
-      ? await api<GroupView>("/api/storage-groups/" + id)
+const selectedMember = computed(() =>
+  instances.data.value?.find((i) => i.id === member.value),
+);
+const {
+  draft: group,
+  editor,
+  edit,
+} = useConfigurationEditor<GroupView>({
+  load(id, signal) {
+    member.value = "";
+    return id
+      ? api<GroupView>("/api/storage-groups/" + encodeURIComponent(id), {
+          signal,
+        })
       : {
           id: "",
           name: "",
@@ -66,12 +64,15 @@ async function edit(id?: string) {
           configVersion: 0,
           members: [],
         };
-  } catch (e) {
-    error.value = errorText(e);
-  } finally {
-    busy.value = false;
-  }
-}
+  },
+  async save(g) {
+    await api("/api/storage-groups" + (g.id ? "/" + g.id : ""), {
+      method: g.id ? "PUT" : "POST",
+      body: JSON.stringify({ ...g, expectedVersion: g.configVersion }),
+    });
+  },
+  refresh,
+});
 const route = useRoute();
 watch(
   () => route.query.edit,
@@ -80,34 +81,6 @@ watch(
   },
   { immediate: true },
 );
-async function save() {
-  if (busy.value) return;
-  error.value = "";
-  fieldErrors.value = [];
-  busy.value = true;
-  try {
-    if (!group.value) return;
-    const g = group.value;
-    await api("/api/storage-groups" + (g.id ? "/" + g.id : ""), {
-      method: g.id ? "PUT" : "POST",
-      body: JSON.stringify({ ...g, expectedVersion: g.configVersion }),
-    });
-    await refresh();
-    open.value = false;
-    notify({ key: "ui.saved" });
-  } catch (e) {
-    error.value = errorText(e);
-    if (e instanceof ApiError) {
-      fieldErrors.value = e.fields;
-      if (e.code === "CONFLICT") {
-        conflict.value = true;
-        error.value += t("ui.yourDraftIsPreservedReloadBeforeSaving");
-      }
-    }
-  } finally {
-    busy.value = false;
-  }
-}
 function move(n: number, d: number) {
   if (!group.value) return;
   const list = [...group.value.members],
@@ -133,12 +106,7 @@ async function remove() {
 <template>
   <section>
     <header class="page-header">
-      <div class="min-w-0">
-        <h1 class="page-heading">{{ t("ui.storageGroups") }}</h1>
-        <p class="mt-2 subtle">
-          {{ t("ui.chooseStorageTargetsAndCopies") }}
-        </p>
-      </div>
+      <h1 class="page-heading">{{ t("ui.storageGroups") }}</h1>
       <Button @click="edit()"><Plus />{{ t("ui.create") }}</Button>
     </header>
     <div v-if="loading" role="status" class="subtle">{{ t("ui.loading") }}</div>
@@ -155,14 +123,14 @@ async function remove() {
     <div v-else-if="!rows?.length" class="py-16 text-center subtle">
       {{ t("configuration.empty") }}
     </div>
-    <div v-else class="divide-y border-y">
+    <div v-else class="record-list">
       <article
         v-for="item in rows"
         :key="item.id"
         class="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-8"
       >
         <div class="min-w-0 flex-1">
-          <h2 class="break-words font-medium">{{ item.name }}</h2>
+          <h2 class="break-words font-semibold">{{ item.name }}</h2>
 
           <p class="mt-1 break-words text-sm text-muted-foreground">
             {{
@@ -195,191 +163,150 @@ async function remove() {
         </div>
       </article>
     </div>
-    <p v-if="error && !open && !deleting" role="alert" class="error-box mt-4">
+    <p
+      v-if="error && !editor.open && !deleting"
+      role="alert"
+      class="error-box mt-4"
+    >
       {{ error }}
     </p>
 
-    <Sheet
-      :open="open"
-      @update:open="
-        (value) => {
-          if (!value && !busy) {
-            open = false;
-            error = '';
-          }
-        }
-      "
-      ><SheetContent
-        :busy="busy"
-        class="flex w-full flex-col overflow-hidden p-0 sm:max-w-2xl"
-        ><div class="shrink-0 px-6 pt-6 pr-12">
-          <SheetTitle>{{
-            t(`configuration.${group?.id ? "edit" : "create"}.groups`)
-          }}</SheetTitle
-          ><SheetDescription>{{
-            t("ui.changesApplyToFutureRequests")
-          }}</SheetDescription>
-        </div>
-        <form class="flex min-h-0 flex-1 flex-col" @submit.prevent="save">
-          <div class="editor-body">
-            <p class="subtle">{{ t("groups.selectionHint") }}</p>
-            <template v-if="group"
-              ><label class="field"
-                >{{ t("ui.groupName")
-                }}<Input v-model="group.name" required maxlength="100" /></label
-              ><label class="field"
-                >{{ t("ui.selectionStrategy")
-                }}<select
-                  :aria-label="t('ui.selectionStrategy')"
-                  v-model="group.selectionStrategy"
-                  class="native-select"
-                >
-                  <option value="priority">{{ t("ui.priority") }}</option>
-                  <option value="weighted_random">
-                    {{ t("ui.weightedRandom") }}
-                  </option>
-                </select></label
-              ><label class="field"
-                >{{ t("ui.replicaCount")
-                }}<Input
-                  v-model="group.replicaCount"
-                  type="number"
-                  min="1"
-                  :max="Math.max(1, group.members.length)"
-                  required
-              /></label>
-              <div class="space-y-3">
-                <h3 class="text-sm font-medium">
-                  {{
-                    t(
-                      group.selectionStrategy === "priority"
-                        ? "ui.memberOrder"
-                        : "groups.members",
-                    )
-                  }}
-                </h3>
-                <div
-                  v-for="(entry, n) in group.members"
-                  :key="entry.instanceId"
-                  class="border-t py-4"
-                >
-                  <p class="text-sm">
-                    {{
-                      instances.data.value?.find(
-                        (i) => i.id === entry.instanceId,
-                      )?.name ?? entry.instanceId
-                    }}
-                    {{
-                      instances.data.value?.find(
-                        (i) => i.id === entry.instanceId,
-                      )?.ready
-                        ? ""
-                        : t("ui.unavailable2")
-                    }}
-                  </p>
-                  <label
-                    v-if="group.selectionStrategy === 'weighted_random'"
-                    class="field mt-2"
-                    >{{ t("ui.readAndUploadWeight")
-                    }}<Input
-                      v-model.number="entry.weight"
-                      :aria-label="t('groups.memberWeight', { number: n + 1 })"
-                      type="number"
-                      min="0"
-                      step="any"
-                      required
-                  /></label>
-                  <div class="mt-2 flex gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      v-if="group.selectionStrategy === 'priority'"
-                      :disabled="n === 0"
-                      @click="move(n, -1)"
-                      >{{ t("ui.moveUp") }}</Button
-                    ><Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      v-if="group.selectionStrategy === 'priority'"
-                      :disabled="n === group.members.length - 1"
-                      @click="move(n, 1)"
-                      >{{ t("ui.moveDown") }}</Button
-                    ><Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      @click="group.members.splice(n, 1)"
-                      >{{ t("ui.remove") }}</Button
-                    >
-                  </div>
-                </div>
-                <div class="flex gap-2">
-                  <select
-                    v-model="member"
-                    class="native-select min-w-0 flex-1"
-                    :aria-label="t('ui.storageMember')"
-                  >
-                    <option value="">{{ t("ui.selectAStorageSource") }}</option>
-                    <option
-                      v-for="i in instances.data.value?.filter(
-                        (i) =>
-                          i.kind === 'storage' &&
-                          i.ready &&
-                          !group!.members.some((m) => m.instanceId === i.id),
-                      )"
-                      :key="i.id"
-                      :value="i.id"
-                    >
-                      {{ i.name }}
-                    </option></select
-                  ><Button
-                    type="button"
-                    variant="outline"
-                    :disabled="!member"
-                    @click="
-                      group.members.push({ instanceId: member, weight: 1 });
-                      member = '';
-                    "
-                    ><Plus />{{ t("ui.addMember") }}</Button
-                  >
-                </div>
-              </div>
-            </template>
-
-            <div v-if="error" role="alert" class="error-box">
-              {{ error }}
+    <ConfigurationSheet
+      :editor="editor"
+      kind="groups"
+      :name="rows?.find((item) => item.id === editor.target)?.name"
+      :ready="!!group"
+    >
+      <p class="subtle">{{ t("groups.selectionHint") }}</p>
+      <template v-if="group"
+        ><label class="field"
+          >{{ t("ui.groupName")
+          }}<Input v-model="group.name" required maxlength="100" /></label
+        ><label class="field"
+          >{{ t("ui.selectionStrategy")
+          }}<select
+            :aria-label="t('ui.selectionStrategy')"
+            v-model="group.selectionStrategy"
+            class="native-select"
+          >
+            <option value="priority">{{ t("ui.priority") }}</option>
+            <option value="weighted_random">
+              {{ t("ui.weightedRandom") }}
+            </option>
+          </select></label
+        ><label class="field"
+          >{{ t("ui.replicaCount")
+          }}<Input
+            v-model="group.replicaCount"
+            type="number"
+            min="1"
+            :max="Math.max(1, group.members.length)"
+            required
+        /></label>
+        <div class="space-y-3">
+          <h3 class="text-sm font-medium">
+            {{
+              t(
+                group.selectionStrategy === "priority"
+                  ? "ui.memberOrder"
+                  : "groups.members",
+              )
+            }}
+          </h3>
+          <div
+            v-for="(entry, n) in group.members"
+            :key="entry.instanceId"
+            class="border-t py-4"
+          >
+            <p class="break-words text-sm">
+              {{
+                instances.data.value?.find((i) => i.id === entry.instanceId)
+                  ?.name ?? entry.instanceId
+              }}
+              {{
+                instances.data.value?.find((i) => i.id === entry.instanceId)
+                  ?.ready
+                  ? ""
+                  : t("ui.unavailable2")
+              }}
+            </p>
+            <label
+              v-if="group.selectionStrategy === 'weighted_random'"
+              class="field mt-2"
+              >{{ t("ui.readAndUploadWeight")
+              }}<Input
+                v-model.number="entry.weight"
+                :aria-label="t('groups.memberWeight', { number: n + 1 })"
+                type="number"
+                min="0"
+                step="any"
+                required
+            /></label>
+            <div class="mt-2 flex gap-2">
               <Button
-                v-if="conflict"
                 type="button"
-                variant="outline"
                 size="sm"
-                class="mt-3 block"
-                :disabled="busy"
-                @click="edit(group?.id)"
-                >{{ t("ui.reload") }}</Button
+                variant="outline"
+                v-if="group.selectionStrategy === 'priority'"
+                :disabled="n === 0"
+                @click="move(n, -1)"
+                >{{ t("ui.moveUp") }}</Button
+              ><Button
+                type="button"
+                size="sm"
+                variant="outline"
+                v-if="group.selectionStrategy === 'priority'"
+                :disabled="n === group.members.length - 1"
+                @click="move(n, 1)"
+                >{{ t("ui.moveDown") }}</Button
+              ><Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                @click="group.members.splice(n, 1)"
+                >{{ t("ui.remove") }}</Button
               >
             </div>
           </div>
-          <div class="editor-footer">
-            <Button
+          <div class="flex flex-col gap-2 sm:flex-row">
+            <select
+              v-model="member"
+              class="native-select min-w-0 sm:flex-1"
+              :aria-label="t('ui.storageMember')"
+            >
+              <option value="">{{ t("ui.selectAStorageSource") }}</option>
+              <option
+                v-for="i in instances.data.value?.filter(
+                  (i) =>
+                    i.kind === 'storage' &&
+                    i.ready &&
+                    !group!.members.some((m) => m.instanceId === i.id),
+                )"
+                :key="i.id"
+                :value="i.id"
+              >
+                {{ i.name }}
+              </option></select
+            ><Button
               type="button"
               variant="outline"
-              :disabled="busy"
+              :disabled="!member"
               @click="
-                open = false;
-                error = '';
+                group.members.push({ instanceId: member, weight: 1 });
+                member = '';
               "
-              >{{ t("ui.cancel") }}</Button
+              ><Plus />{{ t("ui.addMember") }}</Button
             >
-            <Button type="submit" :loading="busy" :disabled="busy">{{
-              busy ? t("ui.saving") : t("ui.save")
-            }}</Button>
           </div>
-        </form>
-      </SheetContent></Sheet
-    >
+          <p
+            v-if="selectedMember && selectedMember.name.length > 22"
+            class="subtle break-words"
+          >
+            {{ selectedMember.name }}
+          </p>
+        </div>
+      </template>
+    </ConfigurationSheet>
     <Dialog
       :open="!!deleting"
       @update:open="
@@ -391,7 +318,11 @@ async function remove() {
         }
       "
       ><DialogContent :busy="busy"
-        ><DialogTitle>{{ t("ui.deleteConfiguration") }}</DialogTitle
+        ><DialogTitle>{{
+          t("ui.deleteConfiguration", {
+            name: rows?.find((item) => item.id === deleting)?.name ?? deleting,
+          })
+        }}</DialogTitle
         ><DialogDescription>{{
           t("ui.existingImagesAreKeptPendingActionsMay")
         }}</DialogDescription>

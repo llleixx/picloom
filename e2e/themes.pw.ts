@@ -5,6 +5,7 @@ const code = `export function mount(el, ctx) {
  const draw = s => { el.replaceChildren(); const h = document.createElement('h1'); h.textContent = ctx.config.heading + ' ' + s.page; el.append(h);
  const input = document.createElement('input'); input.type='file'; input.setAttribute('aria-label','Theme upload'); input.onchange=()=>ctx.uploads.add(Array.from(input.files)); el.append(input);
  const p = document.createElement('p'); p.textContent=s.uploads.map(u=>u.status).join(','); el.append(p);
+ const copy = document.createElement('button'); copy.textContent='Theme copy all'; copy.onclick=ctx.links.copyAll; el.append(copy);
  const button = document.createElement('button'); button.textContent='Theme login'; button.onclick=()=>ctx.navigate('login'); el.append(button);
  const language = document.createElement('button'); language.textContent='Chinese'; language.onclick=()=>ctx.setLocale('zh-CN'); el.append(language);
  const translated=document.createElement('p'); translated.textContent=ctx.localized(ctx.config.welcome); el.append(translated);
@@ -16,9 +17,32 @@ test("theme installation, drafts, preview, full replacement, upload, isolation a
   service,
   context,
 }) => {
+  await page.addInitScript(() => {
+    let contents = "";
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          contents = text;
+        },
+        readText: async () => contents,
+      },
+    });
+  });
   await login(page, service.url);
   await page.getByRole("link", { name: "Themes", exact: true }).click();
   await expect(page.getByLabel("Upload ZIP (up to 20 MB)")).toBeEnabled();
+  await expect(page.locator('main a[href="/?theme=default"]')).toHaveCount(1);
+  await expect(
+    page.getByRole("button", { name: "Configure", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator('main a[href="/login?theme=default"]')).toHaveCount(
+    1,
+  );
+  await page.getByRole("button", { name: /^More actions for / }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Preview login", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByLabel("Upload ZIP (up to 20 MB)").setInputFiles({
     name: "theme.zip",
     mimeType: "application/zip",
@@ -42,6 +66,14 @@ test("theme installation, drafts, preview, full replacement, upload, isolation a
     .last()
     .click();
   await page.getByLabel("heading", { exact: true }).fill("Candidate");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page.getByLabel("heading", { exact: true })).toHaveValue(
+    "Candidate",
+  );
+  await expect(
+    page.getByText("Preview uses the last saved configuration."),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Save configuration", exact: true })
     .click();
@@ -64,6 +96,9 @@ test("theme installation, drafts, preview, full replacement, upload, isolation a
       .getByRole("dialog")
       .getByRole("link", { name: "/?theme=example.theme@1.0.0", exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("dialog").locator('a[href="/?theme=example.theme@1.0.0"]'),
+  ).toHaveCount(1);
   // Default site `/` still uses built-in default while enabled theme works via ?theme=
   await page.goto(service.url + "/");
   await expect(
@@ -85,7 +120,7 @@ test("theme installation, drafts, preview, full replacement, upload, isolation a
     .click();
   await page.getByLabel("heading", { exact: true }).fill("Published");
   await page
-    .getByRole("button", { name: "Set as default", exact: true })
+    .getByRole("button", { name: "Save and set as default", exact: true })
     .click();
   await expect(
     page.getByText("Default theme updated", { exact: true }),
@@ -102,6 +137,11 @@ test("theme installation, drafts, preview, full replacement, upload, isolation a
     ),
   });
   await expect(page.getByText("success", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Theme copy all" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+    "/i/",
+  );
+
   await page.getByRole("button", { name: "Theme login" }).click();
   await expect(
     page.getByRole("heading", { name: "Published login" }),
@@ -436,6 +476,23 @@ test("theme entry, styles, preview and context assets preserve literal percent p
         ),
     )
     .toBeTruthy();
+  const cards = page.locator("main article");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.locator("img")).toHaveCount(2);
+  const [first, second] = await cards.evaluateAll((elements) =>
+    elements.map((element) => {
+      const { top, bottom } = element.getBoundingClientRect();
+      const title = element.querySelector("h2")!.getBoundingClientRect().top;
+      return { top, bottom, title };
+    }),
+  );
+  expect(second).toEqual(first);
+  await page.setViewportSize({ width: 375, height: 800 });
+  const narrow = await cards.evaluateAll((elements) =>
+    elements.map((element) => element.getBoundingClientRect().top),
+  );
+  expect(narrow[1]).toBeGreaterThan(narrow[0]!);
+  await page.setViewportSize({ width: 1440, height: 1000 });
   expect(
     (
       await page.request.put(service.url + "/api/theme", {

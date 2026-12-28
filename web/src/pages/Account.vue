@@ -59,12 +59,10 @@ async function change() {
 <template>
   <div class="max-w-xl">
     <header class="page-header">
-      <div class="min-w-0">
-        <h1 class="page-heading">{{ t("ui.account") }}</h1>
-        <p class="mt-2 subtle">
-          {{ t("account.signedInAs", { name: session?.user.username ?? "" }) }}
-        </p>
-      </div>
+      <h1 class="page-heading">{{ t("ui.account") }}</h1>
+      <span class="truncate text-sm text-muted-foreground">{{
+        session?.user.username
+      }}</span>
     </header>
     <form class="form-section border-b pb-6" @submit.prevent="change">
       <h2 class="section-heading flex items-center gap-2">

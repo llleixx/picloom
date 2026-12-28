@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { useDraftGuard } from "@/lib/draft-guard";
+import DiscardChangesDialog from "@/components/DiscardChangesDialog.vue";
 import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { useRoute, useRouter } from "vue-router";
-import { ArrowUpDown, Check, Folder, Plus, Search, Tag } from "lucide-vue-next";
+import { ArrowUpDown, Check, Folder, Plus, Tag } from "lucide-vue-next";
 import {
   DropdownMenuRoot,
   DropdownMenuTrigger,
@@ -12,6 +14,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuItemIndicator,
 } from "reka-ui";
+import SearchField from "@/components/SearchField.vue";
 import { Button } from "@/components/ui/button";
 import ActionMenu from "@/components/ActionMenu.vue";
 import ActionMenuItem from "@/components/ActionMenuItem.vue";
@@ -63,6 +66,19 @@ const sorting = computed({
 const sortLabel = computed(
   () => sortOptions.value.find((item) => item.value === sorting.value)?.label,
 );
+const emptyMessage = computed(() => {
+  const tags = kind.value === "tags";
+  return search.value
+    ? t(
+        tags
+          ? "organization.noMatchingTags"
+          : "organization.noMatchingCollections",
+        {
+          query: search.value,
+        },
+      )
+    : t(tags ? "organization.noTags" : "organization.noCollections");
+});
 watch([kind, owner, search, sort, order], () => (offset.value = 0));
 const list = useQuery({
   queryKey: computed(() => [
@@ -120,11 +136,20 @@ const deleteLabel = computed(() =>
       : "organization.deleteCollection",
   ),
 );
+const guard = useDraftGuard(
+  editing,
+  busy,
+  () => [name.value, description.value],
+  () => {
+    error.value = "";
+  },
+);
 function edit(item?: TagView | CollectionView) {
   target.value = item;
   name.value = item?.name ?? "";
   description.value = item && "description" in item ? item.description : "";
   error.value = "";
+  guard.markClean();
   editing.value = true;
 }
 function confirmRemoval(item: TagView | CollectionView) {
@@ -212,44 +237,28 @@ function browse(item: TagView | CollectionView) {
       </div>
       <Button class="shrink-0" :aria-label="createLabel" @click="edit()">
         <Plus />
-        <span class="hidden sm:inline">{{ createLabel }}</span>
-        <span class="sm:hidden">{{ t("organization.new") }}</span>
+        {{ t("ui.create") }}
       </Button>
     </header>
     <div class="space-y-4">
       <div class="flex min-w-0 flex-wrap items-center gap-2">
-        <div class="relative min-w-44 flex-1">
-          <Search
-            :size="16"
-            class="pointer-events-none absolute left-3 top-2.5 text-muted-foreground"
-          />
-          <Input
-            v-model="search"
-            class="pl-9"
-            :placeholder="
-              t(
-                kind === 'tags'
-                  ? 'organization.searchTags'
-                  : 'organization.searchCollections',
-              )
-            "
-            :aria-label="
-              t(
-                kind === 'tags'
-                  ? 'organization.searchTags'
-                  : 'organization.searchCollections',
-              )
-            "
-          />
-        </div>
+        <SearchField
+          v-model="search"
+          :label="
+            t(
+              kind === 'tags'
+                ? 'organization.searchTags'
+                : 'organization.searchCollections',
+            )
+          "
+        />
         <DropdownMenuRoot v-if="kind === 'collections'">
           <DropdownMenuTrigger as-child>
-            <Button
-              variant="outline"
-              class="shrink-0 px-3"
-              :aria-label="t('organization.sort')"
-            >
-              <ArrowUpDown />{{ sortLabel }}
+            <Button variant="outline" class="shrink-0 px-3">
+              <ArrowUpDown /><span class="sr-only">{{
+                t("organization.sort")
+              }}</span
+              >{{ sortLabel }}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuPortal>
@@ -291,12 +300,14 @@ function browse(item: TagView | CollectionView) {
           t("ui.retry")
         }}</Button>
       </div>
-      <p
+      <div
         v-else-if="!list.data.value?.items.length"
-        class="py-16 text-center subtle"
+        class="space-y-4 py-16 text-center"
       >
-        {{ t("organization.empty") }}
-      </p>
+        <p role="status" class="subtle line-clamp-2 [overflow-wrap:anywhere]">
+          {{ emptyMessage }}
+        </p>
+      </div>
       <div
         v-else
         :class="
@@ -323,14 +334,18 @@ function browse(item: TagView | CollectionView) {
           >
             <template v-if="'preview' in item">
               <div
-                class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted sm:size-20 [&>div]:min-h-0"
+                class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted sm:size-20"
               >
                 <ImagePreview
                   v-if="item.preview"
                   thumbnail
                   :src="item.preview.thumbnailUrl"
-                  :alt="item.name"
-                />
+                  alt=""
+                  ><template #fallback
+                    ><Folder
+                      class="text-muted-foreground"
+                      :size="24" /></template
+                ></ImagePreview>
                 <Folder v-else class="text-muted-foreground" :size="24" />
               </div>
               <div class="min-w-0 flex-1 space-y-1">
@@ -399,10 +414,7 @@ function browse(item: TagView | CollectionView) {
         :open="editing"
         @update:open="
           (value) => {
-            if (!value && !busy) {
-              editing = false;
-              error = '';
-            }
+            if (!value) guard.close();
           }
         "
       >
@@ -433,10 +445,7 @@ function browse(item: TagView | CollectionView) {
                 type="button"
                 variant="outline"
                 :disabled="busy"
-                @click="
-                  editing = false;
-                  error = '';
-                "
+                @click="guard.close"
                 >{{ t("ui.cancel") }}</Button
               >
               <Button type="submit" :loading="busy">{{
@@ -446,6 +455,7 @@ function browse(item: TagView | CollectionView) {
           </form>
         </DialogContent>
       </Dialog>
+      <DiscardChangesDialog :leave="guard.leave" />
       <Dialog
         :open="removing"
         @update:open="

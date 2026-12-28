@@ -16,7 +16,7 @@ test("upload homepage, batch auto-copy and workspace navigation", async ({
     .getByRole("link", { name: "Picloom", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Picloom", exact: true }),
+    page.getByRole("heading", { name: "Upload images", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Choose files", exact: true }),
@@ -53,4 +53,50 @@ test("upload homepage, batch auto-copy and workspace navigation", async ({
     .click();
   // Entering the workspace loads a separate document; completed queues are not persisted.
   await expect(page.getByText("Uploaded", { exact: true })).toHaveCount(0);
+});
+
+test("guest upload login preserves the default theme override through the return trip", async ({
+  page,
+  service,
+}) => {
+  await page.goto(service.url + "/?theme=default");
+  await page.getByRole("link", { name: "Sign in to upload" }).click();
+  await page.getByLabel("Username", { exact: true }).fill("admin");
+  expect(new URL(page.url()).searchParams.get("theme")).toBe("default");
+  await page.getByLabel("Password", { exact: true }).fill("test-password-123");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(
+    page.getByRole("button", { name: "Choose files" }),
+  ).toBeEnabled();
+  await expect(page).toHaveURL(service.url + "/?theme=default");
+});
+
+test("a temporarily unavailable guest profile does not imply a private site", async ({
+  page,
+  service,
+}) => {
+  await page.route("**/api/upload-profiles", (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: "guest",
+          name: "Public",
+          enabled: true,
+          available: false,
+          reasonCode: "UNAVAILABLE",
+          reason: "Upload profile unavailable",
+          allowedMimeTypes: [],
+          maxUploadBytes: 1000,
+        },
+      ],
+    }),
+  );
+  await page.goto(service.url + "/");
+  await expect(
+    page.getByRole("link", { name: "Sign in to upload" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Only signed-in users can upload images here."),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
 });

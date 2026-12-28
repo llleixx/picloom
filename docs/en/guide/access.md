@@ -13,7 +13,7 @@ Signed-in users can change their password on the **Account** page at the bottom 
 
 ## API Tokens {#api-tokens}
 
-1. Open **Library → API Tokens**, enter a **Token name**, and choose **Valid for**.
+1. Open **Library → API Tokens**, click **Create**, enter a **Token name**, and choose **Valid for**.
 2. Under **Scopes**, select the actions your tool needs. Only **Upload** is selected by default. To limit uploads, choose **Selected profiles** under **Upload profiles** and check the profiles to allow. The default includes all profiles available to your account, including future ones.
 3. Click **Create token** and copy the full token. It appears only once.
 

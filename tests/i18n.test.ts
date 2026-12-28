@@ -3,9 +3,7 @@ import { t, formatDate, formatNumber, setLocale } from "../web/src/lib/i18n";
 import { errorMessage } from "../web/src/lib/api";
 
 test("UI messages interpolate values without translating user content", () => {
-  expect(t("images.previewLabel", { name: "相册/a.png" })).toBe(
-    "Preview 相册/a.png",
-  );
+  expect(t("images.openLabel", { name: "相册/a.png" })).toBe("Open 相册/a.png");
   expect(t("processing.integerRange", { field: "w", max: 8192 })).toBe(
     "w must be an integer from 1 to 8192.",
   );
@@ -29,8 +27,8 @@ test("Chinese catalog covers every message and preserves interpolation placehold
   }
   setLocale("zh-CN");
   expect(t("ui.signIn")).toBe("登录");
-  expect(t("images.previewLabel", { name: "相册/Hello.png" })).toBe(
-    "预览 相册/Hello.png",
+  expect(t("images.openLabel", { name: "相册/Hello.png" })).toBe(
+    "打开 相册/Hello.png",
   );
   expect(t("processing.integerRange", { field: "w", max: 8192 })).toBe(
     "w 必须是 1 到 8192 之间的整数。",

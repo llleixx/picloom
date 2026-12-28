@@ -7,41 +7,45 @@ import {
   session,
   setUnauthorizedHandler,
 } from "./lib/api";
-import Users from "./pages/Users.vue";
-import Themes from "./pages/Themes.vue";
-
-import Collections from "./pages/Collections.vue";
-import Tags from "./pages/Tags.vue";
 import Files from "./pages/Files.vue";
-import Tokens from "./pages/Tokens.vue";
-import Account from "./pages/Account.vue";
-import StorageSources from "./pages/StorageSources.vue";
-import StorageGroups from "./pages/StorageGroups.vue";
-import UploadProfiles from "./pages/UploadProfiles.vue";
-import Pipelines from "./pages/Pipelines.vue";
-import System from "./pages/System.vue";
-import Settings from "./pages/Settings.vue";
-import Plugins from "./pages/Plugins.vue";
 import { navigation } from "./lib/navigation";
 export const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior(to, from, savedPosition) {
+    if (to.path !== from.path) return savedPosition ?? { top: 0 };
+  },
   routes: [
-    { path: "/app/themes", component: Themes },
+    { path: "/app/themes", component: () => import("./pages/Themes.vue") },
     { path: "/app", redirect: "/app/images" },
 
     { path: "/app/images", component: Files },
-    { path: "/app/collections", component: Collections },
-    { path: "/app/tags", component: Tags },
-    { path: "/app/tokens", component: Tokens },
-    { path: "/app/account", component: Account },
-    { path: "/app/users", component: Users },
-    { path: "/app/system", component: System },
-    { path: "/app/settings", component: Settings },
-    { path: "/app/plugins", component: Plugins },
-    { path: "/app/config/pipelines", component: Pipelines },
-    { path: "/app/config/sources", component: StorageSources },
-    { path: "/app/config/groups", component: StorageGroups },
-    { path: "/app/config/profiles", component: UploadProfiles },
+    {
+      path: "/app/collections",
+      component: () => import("./pages/Collections.vue"),
+    },
+    { path: "/app/tags", component: () => import("./pages/Tags.vue") },
+    { path: "/app/tokens", component: () => import("./pages/Tokens.vue") },
+    { path: "/app/account", component: () => import("./pages/Account.vue") },
+    { path: "/app/users", component: () => import("./pages/Users.vue") },
+    { path: "/app/system", component: () => import("./pages/System.vue") },
+    { path: "/app/settings", component: () => import("./pages/Settings.vue") },
+    { path: "/app/plugins", component: () => import("./pages/Plugins.vue") },
+    {
+      path: "/app/config/pipelines",
+      component: () => import("./pages/Pipelines.vue"),
+    },
+    {
+      path: "/app/config/sources",
+      component: () => import("./pages/StorageSources.vue"),
+    },
+    {
+      path: "/app/config/groups",
+      component: () => import("./pages/StorageGroups.vue"),
+    },
+    {
+      path: "/app/config/profiles",
+      component: () => import("./pages/UploadProfiles.vue"),
+    },
   ].map((route) => ({
     ...route,
     meta: navigation.find((page) => page.path === route.path) ?? {},

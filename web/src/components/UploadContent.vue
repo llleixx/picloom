@@ -1,39 +1,29 @@
 <script setup lang="ts">
+import { mimeLabels } from "../../../shared/upload-messages";
 import { isSiteAdmin } from "../../../shared/roles";
 
 import { t } from "@/lib/i18n";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
-import { CloudUpload, Check, LoaderCircle, Copy } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
 import type { UploadProfileView, UploadDefaults } from "../../../shared/api";
-import {
-  session,
-  api,
-  copy,
-  errorMessage,
-  errorText,
-  notify,
-  messageText,
-} from "@/lib/api";
+import { session, api, errorMessage, errorText, notify } from "@/lib/api";
 import { size } from "@/lib/utils";
 import {
-  uploads,
+  getUploadQueue,
+  uploadLinks,
+  uploadActions,
   enqueue,
   enqueueUrls,
-  resumeUpload,
-  cancelUpload,
-  dismissUpload,
 } from "@/lib/uploads";
 import OrganizationPicker from "./OrganizationPicker.vue";
 import CopySettings from "../../../themes/default/src/CopySettings.vue";
 import UploadOptions from "../../../themes/default/src/UploadOptions.vue";
-import CopyResult from "./CopyResult.vue";
-import ImagePreview from "./ImagePreview.vue";
+import UploadTarget from "../../../themes/default/src/UploadTarget.vue";
+import UploadQueue from "../../../themes/default/src/UploadQueue.vue";
 import {
   copyFormats,
   copyPreferences,
-  formatLink,
   type CopyFormat,
 } from "@/lib/link-formats";
 const props = withDefaults(
@@ -42,6 +32,9 @@ const props = withDefaults(
     active: true,
   },
 );
+const queueView = computed(() => getUploadQueue());
+const target = ref<InstanceType<typeof UploadTarget>>();
+const queue = ref<InstanceType<typeof UploadQueue>>();
 const open = computed(() => props.active);
 const tagPicker = ref<InstanceType<typeof OrganizationPicker>>(),
   collectionPicker = ref<InstanceType<typeof OrganizationPicker>>();
@@ -76,9 +69,7 @@ const preferenceKey = computed(
   () => "uploadProfile:" + (session.value?.user.id ?? "guest"),
 );
 const remembered = ref(""),
-  selected = ref(""),
-  input = ref<HTMLInputElement>(),
-  dragging = ref(false);
+  selected = ref("");
 watch(
   preferenceKey,
   (key) => {
@@ -98,7 +89,7 @@ watch(
       values &&
       !profiles.isError.value &&
       remembered.value &&
-      !values.some((p) => p.id === remembered.value && p.enabled)
+      !values.some((p) => p.id === remembered.value && p.available)
     ) {
       try {
         localStorage.removeItem(preferenceKey.value);
@@ -132,14 +123,18 @@ function add(files: File[]) {
       : undefined,
   );
 }
-function copyAll() {
-  return copy(
-    uploads
-      .filter((item) => item.result)
-      .map((item) => formatLink(item.result!.url, copyPreferences.format))
-      .join("\n"),
+const hint = computed(() => {
+  const p = profile.value;
+  if (!p) return;
+  return (
+    t("uploads.limit", { size: size(p.maxUploadBytes) }) +
+    " · " +
+    p.allowedMimeTypes
+      .map((type) => mimeLabels[type] ?? type.replace("image/", ""))
+      .join(" · ")
   );
-}
+});
+const available = computed(() => profiles.data.value?.some((p) => p.available));
 function setCopyPreferences(format: string, auto: boolean) {
   copyPreferences.format = format as CopyFormat;
   copyPreferences.auto = auto;
@@ -200,16 +195,27 @@ onUnmounted(() => window.removeEventListener("paste", paste));
       }}</Button>
     </div>
     <div
-      class="upload-dropzone"
-      :class="dragging ? 'border-primary bg-primary/5' : 'border-border'"
-      @dragover.prevent="dragging = true"
-      @dragleave.prevent="dragging = false"
-      @drop.prevent="
-        dragging = false;
-        add(Array.from($event.dataTransfer?.files ?? []));
-      "
+      v-else-if="defaults.error.value"
+      class="error-box flex flex-wrap items-center justify-between gap-2"
+      role="alert"
     >
-      <div class="absolute top-2 right-2 z-10">
+      <span>{{
+        available ? t("uploads.defaultsError") : errorText(defaults.error.value)
+      }}</span>
+      <Button variant="outline" size="sm" @click="defaults.refetch()">{{
+        t("ui.retry")
+      }}</Button>
+    </div>
+    <template v-if="available">
+      <UploadTarget
+        ref="target"
+        :items="queueView"
+        :disabled="!profile"
+        :t="t"
+        :hint="hint"
+        @add="add"
+        @show="queue?.show()"
+      >
         <CopySettings
           :format="copyPreferences.format"
           :formats="copyFormats"
@@ -217,100 +223,64 @@ onUnmounted(() => window.removeEventListener("paste", paste));
           :t="t"
           @change="setCopyPreferences"
         />
-      </div>
-      <div
-        class="cursor-pointer rounded-2xl px-4 pt-16 pb-8 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-6 sm:pb-12"
-        role="button"
-        tabindex="0"
-        :aria-label="t('ui.dropImagesHere')"
-        :aria-disabled="!profile"
-        @click="profile && input?.click()"
-        @keydown.enter.self.prevent="profile && input?.click()"
-        @keydown.space.self.prevent="profile && input?.click()"
+      </UploadTarget>
+      <UploadOptions
+        :tags="tagPicker?.selectedItems ?? []"
+        :collections="collectionPicker?.selectedItems ?? []"
+        :signed-in="!!session"
+        :t="t"
+        @remove="
+          (kind, id) => {
+            if (kind === 'tags')
+              tagIds = tagIds.filter((value) => value !== id);
+            else collectionIds = collectionIds.filter((value) => value !== id);
+          }
+        "
       >
-        <CloudUpload class="mx-auto mb-4 text-primary" :size="32" />
-        <p class="mb-2 text-sm font-medium">{{ t("ui.dropImagesHere") }}</p>
-        <p class="mb-5 text-xs text-muted-foreground">
-          {{ t("ui.orPasteFromYourClipboard") }}
-        </p>
-        <Button :disabled="!profile" @click.stop="input?.click()">{{
-          t("ui.chooseFiles")
-        }}</Button>
-        <input
-          @click.stop
-          ref="input"
-          data-testid="upload-input"
-          type="file"
-          accept="image/*"
-          multiple
-          class="hidden"
-          @change="
-            add(Array.from(input?.files ?? []));
-            if (input) input.value = '';
-          "
-        />
-        <p v-if="profile" class="mt-4 text-xs text-muted-foreground">
-          {{ t("uploads.limit", { size: size(profile.maxUploadBytes) }) }} ·
-          {{
-            profile.allowedMimeTypes
-              .map((t) => t.replace("image/", ""))
-              .join(" / ")
-          }}
-        </p>
-      </div>
-    </div>
-    <UploadOptions
-      :tags="tagPicker?.selectedItems ?? []"
-      :collections="collectionPicker?.selectedItems ?? []"
-      :signed-in="!!session"
-      :t="t"
-      @remove="
-        (kind, id) => {
-          if (kind === 'tags') tagIds = tagIds.filter((value) => value !== id);
-          else collectionIds = collectionIds.filter((value) => value !== id);
-        }
-      "
-    >
-      <template #profile>
-        <label class="upload-profile">
-          <select
-            v-model="selected"
-            @change="rememberSelection"
-            :aria-label="t('ui.uploadProfile')"
-          >
-            <option value="" disabled>{{ t("ui.selectAProfile") }}</option>
-            <option
-              v-for="p in profiles.data.value"
-              :key="p.id"
-              :value="p.id"
-              :disabled="!p.available"
+        <template #profile>
+          <label class="upload-profile">
+            <select
+              v-model="selected"
+              @change="rememberSelection"
+              :aria-label="t('ui.uploadProfile')"
             >
-              {{ p.name
-              }}{{ p.available ? "" : ` · ${errorMessage(p.reasonCode)}` }}
-            </option>
-          </select>
-        </label>
-      </template>
-      <template #tags
-        ><OrganizationPicker
-          ref="tagPicker"
-          v-model="tagIds"
-          kind="tags"
-          compact
-      /></template>
-      <template #collections
-        ><OrganizationPicker
-          ref="collectionPicker"
-          v-model="collectionIds"
-          kind="collections"
-          compact
-      /></template>
-    </UploadOptions>
-    <p v-if="defaults.error.value" class="error-box">
-      {{ errorText(defaults.error.value) }}
-    </p>
+              <option value="" disabled>{{ t("ui.selectAProfile") }}</option>
+              <option
+                v-for="p in profiles.data.value"
+                :key="p.id"
+                :value="p.id"
+                :disabled="!p.available"
+              >
+                {{ p.name
+                }}{{ p.available ? "" : ` · ${errorMessage(p.reasonCode)}` }}
+              </option>
+            </select>
+          </label>
+        </template>
+        <template #tags
+          ><OrganizationPicker
+            ref="tagPicker"
+            v-model="tagIds"
+            kind="tags"
+            compact
+        /></template>
+        <template #collections
+          ><OrganizationPicker
+            ref="collectionPicker"
+            v-model="collectionIds"
+            kind="collections"
+            compact
+        /></template>
+      </UploadOptions>
+    </template>
     <p
-      v-if="!profiles.isPending.value && !defaults.isPending.value && !profile"
+      v-if="
+        !profiles.isPending.value &&
+        !defaults.isPending.value &&
+        !profiles.error.value &&
+        !defaults.error.value &&
+        !profile
+      "
       class="error-box"
     >
       {{
@@ -323,104 +293,14 @@ onUnmounted(() => window.removeEventListener("paste", paste));
               : t("users.noProfiles")
       }}
     </p>
-    <div v-if="uploads.length" class="space-y-3 border-t pt-4">
-      <h3 class="text-sm font-medium">
-        {{ t("ui.uploadQueue") }}
-        <span class="text-muted-foreground"
-          >{{ uploads.filter((u) => u.status === "success").length }} /
-          {{ uploads.length }}</span
-        >
-      </h3>
-      <Button
-        v-if="uploads.some((item) => item.result)"
-        variant="outline"
-        size="sm"
-        @click="copyAll"
-      >
-        <Copy />{{ t("uploads.copyAll") }}
-      </Button>
-      <div
-        v-for="item in uploads"
-        :key="item.id"
-        class="rounded-lg border p-3"
-        data-testid="upload-row"
-      >
-        <div class="flex gap-3">
-          <div
-            v-if="item.result"
-            class="size-12 shrink-0 overflow-hidden rounded"
-          >
-            <ImagePreview :src="item.result.url" />
-          </div>
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-sm" :title="item.file.name">
-              {{ item.file.name }}
-            </p>
-            <p class="mt-1 text-xs text-muted-foreground">
-              {{ item.sourceUrl ? t("uploads.fromUrl") : size(item.file.size) }}
-              · {{ item.profileName }}
-            </p>
-          </div>
-          <Check
-            v-if="item.status === 'success'"
-            class="shrink-0 text-emerald-600"
-            :size="18"
-          /><LoaderCircle
-            v-else-if="['uploading', 'processing'].includes(item.status)"
-            :size="18"
-            class="shrink-0 animate-spin text-primary"
-          />
-        </div>
-        <p class="mt-2 text-xs" aria-live="polite">
-          {{
-            {
-              cancelled: messageText(item.error) || t("uploads.cancelled"),
-              queued: t("ui.queued"),
-              uploading: t("uploads.progress", { progress: item.progress }),
-              processing: t("ui.processingOnServer"),
-              success: t("ui.uploaded"),
-              failed: messageText(item.error),
-            }[item.status]
-          }}
-        </p>
-        <progress
-          v-if="item.status === 'uploading'"
-          :value="item.progress"
-          max="100"
-          class="mt-2 h-1 w-full accent-primary"
-          :aria-label="t('ui.uploadProgress')"
-        />
-        <div class="mt-2 flex gap-2">
-          <Button
-            v-if="item.status === 'failed' && item.resumable"
-            variant="outline"
-            size="sm"
-            @click="resumeUpload(item)"
-            >{{ t("uploads.continue") }}</Button
-          >
-          <Button
-            v-if="['queued', 'uploading'].includes(item.status)"
-            variant="ghost"
-            size="sm"
-            @click="cancelUpload(item)"
-            >{{ t("ui.cancel") }}</Button
-          >
-          <Button
-            v-if="['failed', 'cancelled'].includes(item.status)"
-            variant="ghost"
-            size="sm"
-            @click="dismissUpload(item)"
-            >{{ t("uploads.dismiss") }}</Button
-          >
-        </div>
-        <CopyResult
-          v-if="item.result"
-          compact
-          class="mt-3"
-          :url="item.result.url"
-          :label="t('uploads.result')"
-        />
-      </div>
-    </div>
+    <UploadQueue
+      @empty="target?.focus()"
+      ref="queue"
+      :items="queueView"
+      :actions="uploadActions"
+      :links="uploadLinks"
+      :size="size"
+      :t="t"
+    />
   </div>
 </template>

@@ -329,9 +329,7 @@ function close(value: boolean) {
                 </dt>
                 <dd
                   class="mt-0.5 text-base font-semibold tabular-nums"
-                  :class="
-                    unimportedTotal > 0 && 'text-amber-600 dark:text-amber-400'
-                  "
+                  :class="unimportedTotal > 0 && 'text-warning'"
                 >
                   {{ unimportedTotal }}
                 </dd>

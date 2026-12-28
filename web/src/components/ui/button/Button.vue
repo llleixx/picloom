@@ -28,7 +28,11 @@ const props = withDefaults(defineProps<Props>(), {
     :aria-busy="loading || undefined"
     :class="cn(buttonVariants({ variant, size }), props.class)"
   >
-    <LoaderCircle v-if="loading" class="animate-spin" aria-hidden="true" />
+    <LoaderCircle
+      v-if="loading"
+      class="motion-safe:animate-spin"
+      aria-hidden="true"
+    />
     <slot />
   </Primitive>
 </template>

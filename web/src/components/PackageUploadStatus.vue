@@ -10,7 +10,10 @@ defineProps<{ state: PackageUploadState }>();
   <div class="rounded-lg border p-3 text-sm">
     <p class="truncate font-medium" :title="state.name">{{ state.name }}</p>
     <p role="status" class="mt-1 flex items-center gap-2 text-muted-foreground">
-      <LoaderCircle class="size-4 shrink-0 animate-spin" aria-hidden="true" />
+      <LoaderCircle
+        class="size-4 shrink-0 motion-safe:animate-spin"
+        aria-hidden="true"
+      />
       {{
         state.inspecting
           ? t("ui.inspectingPackage")

@@ -145,13 +145,17 @@ async function toggle() {
           :aria-label="
             t(visible ? 'fields.hideSecret' : 'fields.showSecret', { label })
           "
+          :aria-busy="loading || undefined"
           :aria-pressed="visible"
           @click="toggle"
         >
-          <LoaderCircle v-if="loading" class="size-4 animate-spin" /><EyeOff
-            v-else-if="visible"
+          <LoaderCircle
+            v-if="loading"
+            class="size-4 motion-safe:animate-spin"
+          /><EyeOff v-else-if="visible" class="size-4" /><Eye
+            v-else
             class="size-4"
-          /><Eye v-else class="size-4" />
+          />
         </button>
       </div>
     </div>

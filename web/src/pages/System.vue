@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { TabsRoot, TabsContent } from "reka-ui";
+import AdminTabList from "@/components/AdminTabList.vue";
 import StatisticsPanel from "@/components/StatisticsPanel.vue";
 import BackupPanel from "@/components/BackupPanel.vue";
 import { useQuery } from "@tanstack/vue-query";
@@ -80,68 +82,26 @@ const kinds = computed(() => ({
 }));
 </script>
 <template>
-  <div class="max-w-6xl">
+  <TabsRoot
+    :model-value="tab"
+    class="max-w-6xl"
+    @update:model-value="selectTab"
+  >
     <header class="page-header">
-      <div class="min-w-0">
-        <h1 class="page-heading">{{ t("system.title") }}</h1>
-        <p class="mt-2 subtle">{{ t("system.description") }}</p>
-      </div>
+      <h1 class="page-heading">{{ t("system.title") }}</h1>
     </header>
-    <div class="mb-6 border-b pb-3">
-      <div
-        role="tablist"
-        :aria-label="t('system.title')"
-        class="inline-flex rounded-lg bg-muted p-1 text-sm"
-      >
-        <button
-          id="statistics-tab"
-          type="button"
-          role="tab"
-          aria-controls="statistics-panel"
-          :aria-selected="tab === 'statistics'"
-          class="rounded-md px-3 py-1.5 font-medium"
-          :class="
-            tab === 'statistics'
-              ? 'bg-background text-foreground shadow-sm'
-              : 'bg-transparent text-muted-foreground hover:text-foreground'
-          "
-          @click="selectTab('statistics')"
-        >
-          {{ t("statistics.title") }}
-        </button>
-        <button
-          id="maintenance-tab"
-          type="button"
-          role="tab"
-          aria-controls="maintenance-panel"
-          :aria-selected="tab === 'system'"
-          class="rounded-md px-3 py-1.5 font-medium"
-          :class="
-            tab === 'system'
-              ? 'bg-background text-foreground shadow-sm'
-              : 'bg-transparent text-muted-foreground hover:text-foreground'
-          "
-          @click="selectTab('system')"
-        >
-          {{ t("system.maintenance") }}
-        </button>
-      </div>
-    </div>
-    <div
-      v-if="tab === 'statistics'"
-      id="statistics-panel"
-      role="tabpanel"
-      aria-labelledby="statistics-tab"
-    >
+    <AdminTabList
+      :label="t('system.title')"
+      :tabs="[
+        ['statistics', t('statistics.title')],
+        ['system', t('system.maintenance')],
+      ]"
+      class="mb-6 border-b"
+    />
+    <TabsContent value="statistics">
       <StatisticsPanel />
-    </div>
-    <div
-      v-if="tab === 'system'"
-      id="maintenance-panel"
-      role="tabpanel"
-      aria-labelledby="maintenance-tab"
-      class="max-w-4xl"
-    >
+    </TabsContent>
+    <TabsContent value="system" class="max-w-4xl">
       <p v-if="query.isPending.value" role="status" class="subtle mt-6">
         {{ t("ui.loading") }}
       </p>
@@ -283,7 +243,7 @@ const kinds = computed(() => ({
           {{ t("system.checked", { time: date(status.checkedAt) }) }}
         </p>
       </div>
-    </div>
+    </TabsContent>
     <Dialog
       :open="confirmClear"
       @update:open="
@@ -309,5 +269,5 @@ const kinds = computed(() => ({
         </div>
       </DialogContent>
     </Dialog>
-  </div>
+  </TabsRoot>
 </template>

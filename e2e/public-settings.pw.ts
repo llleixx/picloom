@@ -4,6 +4,10 @@ import sharp from "sharp";
 test("API tokens can be created and revoked", async ({ page, service }) => {
   await login(page, service.url);
   await page.getByRole("link", { name: "API Tokens", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Create token" }).click();
   await page.getByLabel("Token name").fill("Blog");
   const upload = page.getByRole("checkbox", { name: /^Upload/ });
   await expect(upload).toBeChecked();
@@ -29,7 +33,21 @@ test("API tokens can be created and revoked", async ({ page, service }) => {
   await expect(row.getByText("Read", { exact: true })).toBeVisible();
   await expect(row.getByText("Organize", { exact: true })).toBeVisible();
   await expect(row.getByText(/upload profiles/i)).toHaveCount(0);
+  const main = page.getByRole("main");
+  const contentWidth = await main.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return (
+      element.clientWidth -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight)
+    );
+  });
+  for (const selector of ["header", "form", ".record-list"]) {
+    const bounds = await main.locator(selector).boundingBox();
+    expect(bounds?.width).toBeCloseTo(contentWidth);
+  }
   await page.getByRole("button", { name: "Revoke", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Blog · ••••");
   await page.getByRole("button", { name: "Revoke token", exact: true }).click();
   await expect(page.getByText("Revoked", { exact: true })).toBeVisible();
 });

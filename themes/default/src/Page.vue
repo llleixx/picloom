@@ -1,5 +1,18 @@
 <script setup lang="ts">
+import { formatFileSize } from "../../../shared/file-size";
+import { mimeLabels } from "../../../shared/upload-messages";
 import OrganizationPicker from "./OrganizationPicker.vue";
+import {
+  ArrowRight,
+  ChevronDown,
+  Globe2,
+  Monitor,
+  Moon,
+  Sun,
+} from "lucide-vue-next";
+import UploadIllustration from "./UploadIllustration.vue";
+import UploadTarget from "./UploadTarget.vue";
+import UploadQueue from "./UploadQueue.vue";
 import CopySettings from "./CopySettings.vue";
 import UploadOptions from "./UploadOptions.vue";
 import { ref, onUnmounted, computed } from "vue";
@@ -13,32 +26,41 @@ const props = defineProps<{ context: ThemeContext }>();
 const ctx = props.context;
 const { state: s, t } = useTheme(ctx);
 function size(value: number) {
-  const unit = value < 1024 ? 1 : value < 1024 ** 2 ? 1024 : 1024 ** 2;
-  const digits = unit === 1 ? 0 : 1;
-  return (
-    new Intl.NumberFormat(s.value.locale, {
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    }).format(value / unit) +
-    (unit === 1 ? " B" : unit === 1024 ? " KB" : " MB")
-  );
+  return formatFileSize(value, s.value.locale);
 }
 const tagPicker = ref<InstanceType<typeof OrganizationPicker>>(),
   collectionPicker = ref<InstanceType<typeof OrganizationPicker>>();
-const input = ref<HTMLInputElement>(),
+const target = ref<InstanceType<typeof UploadTarget>>();
+const queue = ref<InstanceType<typeof UploadQueue>>(),
   username = ref(""),
-  password = ref(""),
-  dragging = ref(false);
+  password = ref("");
 const profile = computed(() =>
   s.value.profiles.find(
     (p) => p.id === s.value.selectedProfileId && p.available,
   ),
 );
-function files(list: FileList | null) {
-  if (list) ctx.uploads.add(Array.from(list));
+// Carry theme selection through the guest sign-in, including the built-in fallback.
+const loginUrl = new URL("/login?return=/", location.origin);
+const pageQuery = new URLSearchParams(location.search);
+for (const key of ["theme", "previewId", "previewVersion"]) {
+  const value = pageQuery.get(key);
+  if (value) loginUrl.searchParams.set(key, value);
 }
+const hasProfile = computed(() => s.value.profiles.some((p) => p.available));
+const hint = computed(() => {
+  const p = profile.value;
+  if (!p) return;
+  return (
+    t("uploads.limit", { size: size(p.maxUploadBytes) }) +
+    " · " +
+    p.allowedMimeTypes
+      .map((type) => mimeLabels[type] ?? type.replace("image/", ""))
+      .join(" · ")
+  );
+});
 function paste(e: ClipboardEvent) {
-  if (s.value.page !== "home" || isEditableElement(e.target)) return;
+  if (s.value.page !== "home" || !profile.value || isEditableElement(e.target))
+    return;
   const extracted = extractClipboardUploads(e.clipboardData);
   if (extracted.files.length) {
     e.preventDefault();
@@ -55,99 +77,210 @@ async function login() {
   password.value = "";
   await ctx.login(username.value, value);
 }
+const main = ref<HTMLElement>();
+function skipNavigation() {
+  main.value?.focus({ preventScroll: true });
+  main.value?.scrollIntoView({ block: "start" });
+}
 </script>
 <template>
   <div
     class="min-h-screen bg-background text-foreground"
     :class="{ dark: s.dark }"
   >
-    <header
-      class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-4 sm:py-6"
+    <a
+      class="skip-content"
+      href="#main-content"
+      @click.prevent="skipNavigation"
+      >{{ t("ui.skipContent") }}</a
     >
-      <a
-        href="/"
-        class="flex items-center gap-2 text-lg font-semibold"
-        @click.prevent="ctx.navigate('home')"
-        ><img
-          v-if="s.site.logoUrl"
-          :src="s.site.logoUrl"
-          alt=""
-          class="size-8"
-        />{{ s.site.name }}</a
+    <header class="border-b border-border/75">
+      <div
+        class="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-7 sm:py-4"
       >
-      <div class="flex max-w-full flex-wrap items-center gap-2 sm:gap-4">
-        <select
-          v-if="s.locales.length > 1"
-          :value="s.locale"
-          :aria-label="t('themes.language')"
-          @change="ctx.setLocale(($event.target as HTMLSelectElement).value)"
-          class="native-select px-2 text-xs sm:px-3 sm:text-sm"
-        >
-          <option
-            v-for="language in s.languages"
-            :key="language.tag"
-            :value="language.tag"
-          >
-            {{ language.name }}
-          </option>
-        </select>
-        <select
-          :value="s.mode"
-          :aria-label="t('themes.mode')"
-          @change="
-            ctx.setMode(
-              ($event.target as HTMLSelectElement).value as
-                'light' | 'dark' | 'auto',
-            )
-          "
-          class="native-select px-2 text-xs sm:px-3 sm:text-sm"
-        >
-          <option value="auto">{{ t("themes.auto") }}</option>
-          <option value="light">{{ t("ui.lightMode") }}</option>
-          <option value="dark">{{ t("ui.darkMode") }}</option>
-        </select>
         <a
-          v-if="s.page === 'home'"
-          class="whitespace-nowrap text-sm sm:text-base"
-          :href="s.user ? '/app/images' : '/login?return=/app/images'"
-          @click.prevent="ctx.navigate(s.user ? 'app' : 'login')"
-          >{{ s.user ? t("ui.app") : t("ui.signIn") }}
-          <span aria-hidden="true">→</span></a
+          href="/"
+          class="flex min-w-0 items-center gap-2 text-base font-semibold tracking-tight sm:text-lg"
+          @click.prevent="ctx.navigate('home')"
         >
+          <img
+            v-if="s.site.logoUrl"
+            :src="s.site.logoUrl"
+            alt=""
+            class="size-7 shrink-0 object-contain sm:size-8"
+          />
+          <span
+            class="line-clamp-2 min-w-0 [overflow-wrap:anywhere]"
+            :title="s.site.name"
+            >{{ s.site.name || t("home.brand") }}</span
+          >
+        </a>
+        <div class="flex shrink-0 items-center gap-0.5 sm:gap-2">
+          <label v-if="s.locales.length > 1" class="theme-option">
+            <Globe2 :size="16" aria-hidden="true" />
+            <span class="hidden sm:inline">{{
+              s.languages.find((lang) => lang.tag === s.locale)?.name
+            }}</span>
+            <ChevronDown
+              class="hidden sm:block"
+              :size="13"
+              aria-hidden="true"
+            />
+            <select
+              :value="s.locale"
+              :aria-label="t('themes.language')"
+              @change="
+                ctx.setLocale(($event.target as HTMLSelectElement).value)
+              "
+            >
+              <option
+                v-for="language in s.languages"
+                :key="language.tag"
+                :value="language.tag"
+              >
+                {{ language.name }}
+              </option>
+            </select>
+          </label>
+          <label class="theme-option" :title="t('themes.mode')">
+            <component
+              :is="s.mode === 'auto' ? Monitor : s.dark ? Moon : Sun"
+              :size="17"
+              aria-hidden="true"
+            />
+            <span class="hidden sm:inline">{{
+              t(
+                s.mode === "auto"
+                  ? "themes.auto"
+                  : s.dark
+                    ? "ui.darkMode"
+                    : "ui.lightMode",
+              )
+            }}</span>
+            <ChevronDown
+              class="hidden sm:block"
+              :size="13"
+              aria-hidden="true"
+            />
+            <select
+              :value="s.mode"
+              :aria-label="t('themes.mode')"
+              @change="
+                ctx.setMode(
+                  ($event.target as HTMLSelectElement).value as
+                    'light' | 'dark' | 'auto',
+                )
+              "
+            >
+              <option value="auto">{{ t("themes.auto") }}</option>
+              <option value="light">{{ t("ui.lightMode") }}</option>
+              <option value="dark">{{ t("ui.darkMode") }}</option>
+            </select>
+          </label>
+          <a
+            v-if="s.page === 'home'"
+            class="ml-1 inline-flex min-h-10 items-center gap-1.5 pl-1.5 text-sm font-medium hover:text-primary sm:ml-2"
+            :href="s.user ? '/app/images' : '/login?return=/app/images'"
+            @click.prevent="ctx.navigate(s.user ? 'app' : 'login')"
+          >
+            {{ s.user ? t("ui.app") : t("ui.signIn")
+            }}<ArrowRight
+              class="hidden sm:block"
+              :size="16"
+              aria-hidden="true"
+            />
+          </a>
+        </div>
       </div>
     </header>
-    <main v-if="s.page === 'home'" class="mx-auto max-w-3xl px-5 py-8 sm:py-20">
+    <main
+      ref="main"
+      id="main-content"
+      tabindex="-1"
+      v-if="s.page === 'home'"
+      class="mx-auto max-w-[46rem] px-4 pb-12 sm:px-6"
+      :class="
+        s.uploads.length ? 'pt-5 sm:pt-8' : 'pt-7 sm:pt-[clamp(3rem,10vh,7rem)]'
+      "
+    >
       <div
-        v-if="s.site.name || s.site.description"
-        class="mb-8 text-center sm:mb-10"
+        class="text-center"
+        :class="s.uploads.length ? 'mb-4 sm:mb-6' : 'mb-5 sm:mb-8'"
       >
         <h1
-          v-if="s.site.name"
-          class="text-3xl font-semibold tracking-tight sm:text-4xl"
+          class="font-semibold tracking-tight"
+          :class="
+            s.uploads.length ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
+          "
         >
-          {{ s.site.name }}
+          {{ t("home.title") }}
         </h1>
-        <p v-if="s.site.description" class="mt-4 text-muted-foreground">
+        <p
+          v-if="s.site.description && !s.uploads.length"
+          class="mt-2.5 text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere] sm:text-base"
+        >
           {{ s.site.description }}
         </p>
       </div>
-      <p v-if="s.loading" class="subtle">{{ t("ui.loading") }}</p>
-      <p v-if="s.error" class="error-box">
-        {{ s.error }}
-        <button @click="ctx.refresh()">{{ t("ui.retry") }}</button>
-      </p>
       <div class="space-y-4">
+        <p v-if="s.loading" role="status" class="subtle py-6 text-center">
+          {{ t("ui.loading") }}
+        </p>
         <div
-          class="upload-dropzone"
-          :class="dragging ? 'border-primary bg-primary/5' : 'border-border'"
-          @dragover.prevent="dragging = true"
-          @dragleave.prevent="dragging = false"
-          @drop.prevent="
-            dragging = false;
-            files($event.dataTransfer?.files ?? null);
-          "
+          v-else-if="s.error"
+          role="alert"
+          class="error-box flex flex-wrap items-center justify-between gap-2"
         >
-          <div class="absolute top-2 right-2 z-10">
+          <p class="min-w-0 break-words">
+            {{ hasProfile ? t("uploads.defaultsError") : s.error }}
+          </p>
+          <button
+            class="min-h-8 font-medium underline underline-offset-4"
+            @click="ctx.refresh()"
+          >
+            {{ t("ui.retry") }}
+          </button>
+        </div>
+        <div
+          v-else-if="!hasProfile"
+          class="flex flex-col items-center rounded-2xl border bg-card/60 px-6 py-10 text-center sm:py-14"
+        >
+          <UploadIllustration />
+          <p class="text-sm leading-6 text-muted-foreground">
+            {{
+              t(
+                s.profiles.length
+                  ? "home.unavailable"
+                  : s.user
+                    ? "users.noProfiles"
+                    : "home.private",
+              )
+            }}
+          </p>
+          <button
+            v-if="s.profiles.length"
+            type="button"
+            class="mt-3 min-h-9 text-sm font-medium text-primary hover:underline"
+            @click="ctx.refresh()"
+          >
+            {{ t("ui.retry") }}
+          </button>
+          <a v-if="!s.user" :href="loginUrl.href" class="upload-primary mt-6"
+            >{{ t("home.signInToUpload")
+            }}<ArrowRight :size="16" aria-hidden="true"
+          /></a>
+        </div>
+        <template v-if="hasProfile && !s.loading">
+          <UploadTarget
+            ref="target"
+            :items="s.uploads"
+            :disabled="!profile"
+            :hint="hint"
+            :t="t"
+            @add="ctx.uploads.add"
+            @show="queue?.show()"
+          >
+            <template #illustration><UploadIllustration /></template>
             <CopySettings
               :format="s.copy.format"
               :formats="s.copy.formats"
@@ -155,186 +288,86 @@ async function login() {
               :t="t"
               @change="(format, auto) => ctx.links.setPreferences(format, auto)"
             />
-          </div>
-          <div
-            class="cursor-pointer rounded-2xl px-4 pt-16 pb-8 text-center sm:px-6 sm:pb-12"
-            role="button"
-            tabindex="0"
-            :aria-label="t('ui.dropImagesHere')"
-            :aria-disabled="!profile"
-            @click="profile && input?.click()"
-            @keydown.enter.self.prevent="profile && input?.click()"
-            @keydown.space.self.prevent="profile && input?.click()"
+          </UploadTarget>
+          <UploadOptions
+            :tags="tagPicker?.selectedItems ?? []"
+            :collections="collectionPicker?.selectedItems ?? []"
+            :signed-in="!!s.user"
+            :t="t"
+            @remove="
+              (kind, id) =>
+                (kind === 'tags' ? tagPicker : collectionPicker)?.toggle(id)
+            "
           >
-            <p class="mb-2 font-medium">{{ t("ui.dropImagesHere") }}</p>
-            <p class="mb-5 text-sm text-muted-foreground">
-              {{ t("ui.orPasteFromYourClipboard") }}
-            </p>
-            <button
-              class="rounded-lg bg-primary px-5 py-2 text-primary-foreground disabled:opacity-50"
-              :disabled="!profile"
-              @click.stop="input?.click()"
-            >
-              {{ t("ui.chooseFiles") }}
-            </button>
-            <input
-              ref="input"
-              type="file"
-              data-testid="upload-input"
-              accept="image/*"
-              multiple
-              hidden
-              @click.stop
-              @change="
-                files(input?.files ?? null);
-                if (input) input.value = '';
-              "
-            />
-            <p v-if="profile" class="mt-4 text-xs text-muted-foreground">
-              {{ t("uploads.limit", { size: size(profile.maxUploadBytes) }) }} ·
-              {{
-                profile.allowedMimeTypes
-                  .map((type) => type.replace("image/", ""))
-                  .join(" / ")
-              }}
-            </p>
-          </div>
-        </div>
-        <UploadOptions
-          :tags="tagPicker?.selectedItems ?? []"
-          :collections="collectionPicker?.selectedItems ?? []"
-          :signed-in="!!s.user"
-          :t="t"
-          @remove="
-            (kind, id) =>
-              (kind === 'tags' ? tagPicker : collectionPicker)?.toggle(id)
-          "
-        >
-          <template #profile>
-            <label class="upload-profile">
-              <select
-                :aria-label="t('ui.uploadProfile')"
-                :value="s.selectedProfileId"
-                @change="
-                  ctx.selectProfile(($event.target as HTMLSelectElement).value)
-                "
-              >
-                <option value="" disabled>{{ t("ui.selectAProfile") }}</option>
-                <option
-                  v-for="p in s.profiles"
-                  :key="p.id"
-                  :value="p.id"
-                  :disabled="!p.available"
+            <template #profile>
+              <label class="upload-profile">
+                <select
+                  :aria-label="t('ui.uploadProfile')"
+                  :value="s.selectedProfileId"
+                  @change="
+                    ctx.selectProfile(
+                      ($event.target as HTMLSelectElement).value,
+                    )
+                  "
                 >
-                  {{ p.name }}{{ p.reason ? " · " + p.reason : "" }}
-                </option>
-              </select>
-            </label>
-          </template>
-          <template #tags
-            ><OrganizationPicker ref="tagPicker" :context="ctx" kind="tags"
-          /></template>
-          <template #collections
-            ><OrganizationPicker
-              ref="collectionPicker"
-              :context="ctx"
-              kind="collections"
-          /></template>
-        </UploadOptions>
-        <p v-if="!s.loading && !profile" class="error-box">
-          {{
-            s.profiles.some((p) => p.available)
-              ? t("profiles.required")
-              : !s.user
-                ? t("users.guestUnavailable")
-                : t("users.noProfiles")
-          }}
-        </p>
-        <div v-if="s.uploads.length" class="space-y-3 border-t pt-4">
-          <h2>
-            {{ t("ui.uploadQueue") }} ·
-            {{ s.uploads.filter((u) => u.status === "success").length }} /
-            {{ s.uploads.length }}
-          </h2>
-          <button @click="ctx.links.copyAll()">
-            {{ t("uploads.copyAll") }}
-          </button>
-          <div
-            v-for="u in s.uploads"
-            :key="u.id"
-            class="rounded-lg border p-3"
-            data-testid="upload-row"
-          >
-            <p class="truncate">{{ u.name }}</p>
-            <p class="text-xs text-muted-foreground">
-              {{ u.sourceUrl ? t("uploads.fromUrl") : size(u.size) }} ·
-              {{ u.profileName }}
-            </p>
-            <p class="mt-2 text-xs" aria-live="polite">
-              {{
-                u.error ||
-                {
-                  queued: t("ui.queued"),
-                  uploading: t("uploads.progress", { progress: u.progress }),
-                  processing: t("ui.processingOnServer"),
-                  success: t("ui.uploaded"),
-                  cancelled: t("uploads.cancelled"),
-                  failed: "",
-                }[u.status]
-              }}
-            </p>
-            <progress
-              v-if="u.status === 'uploading'"
-              :value="u.progress"
-              max="100"
-              :aria-label="t('ui.uploadProgress')"
-              class="w-full"
-            />
-            <div class="mt-2 flex gap-3">
-              <button
-                v-if="u.status === 'failed' && u.resumable"
-                @click="ctx.uploads.resume(u.id)"
-              >
-                {{ t("uploads.continue") }}</button
-              ><button
-                v-if="['queued', 'uploading'].includes(u.status)"
-                @click="ctx.uploads.cancel(u.id)"
-              >
-                {{ t("ui.cancel") }}</button
-              ><button
-                v-if="['failed', 'cancelled'].includes(u.status)"
-                @click="ctx.uploads.dismiss(u.id)"
-              >
-                {{ t("uploads.dismiss") }}
-              </button>
-            </div>
-            <div
-              v-if="u.result"
-              role="group"
-              :aria-label="t('ui.copy')"
-              class="mt-3 flex flex-wrap gap-2"
-            >
-              <input
-                class="native-select min-w-0 flex-1 text-xs"
-                readonly
-                :value="ctx.links.format(u.result.url)"
-                :aria-label="t('uploads.result')"
-              /><button @click="ctx.links.copy(u.result!.url)">
-                {{ t("ui.copy") }}
-              </button>
-            </div>
-          </div>
-        </div>
+                  <option value="" disabled>
+                    {{ t("ui.selectAProfile") }}
+                  </option>
+                  <option
+                    v-for="p in s.profiles"
+                    :key="p.id"
+                    :value="p.id"
+                    :disabled="!p.available"
+                  >
+                    {{ p.name }}{{ p.reason ? " · " + p.reason : "" }}
+                  </option>
+                </select>
+              </label>
+            </template>
+            <template #tags
+              ><OrganizationPicker
+                ref="tagPicker"
+                :context="ctx"
+                :organization="s.organization"
+                kind="tags"
+            /></template>
+            <template #collections
+              ><OrganizationPicker
+                ref="collectionPicker"
+                :context="ctx"
+                :organization="s.organization"
+                kind="collections"
+            /></template>
+          </UploadOptions>
+          <p v-if="!s.error && !profile" class="subtle" role="status">
+            {{ t("profiles.required") }}
+          </p>
+        </template>
+        <UploadQueue
+          @empty="target?.focus()"
+          ref="queue"
+          :items="s.uploads"
+          :actions="ctx.uploads"
+          :links="ctx.links"
+          :size="size"
+          :t="t"
+        />
       </div>
     </main>
-    <main v-else class="mx-auto max-w-sm px-5 py-12">
+    <main
+      v-else
+      ref="main"
+      id="main-content"
+      tabindex="-1"
+      class="mx-auto max-w-[26rem] px-4 py-9 sm:py-20"
+    >
       <p
         v-if="s.site.description"
-        class="mb-5 text-center text-muted-foreground"
+        class="mb-6 text-center text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]"
       >
         {{ s.site.description }}
       </p>
-      <form class="panel space-y-6 p-7" @submit.prevent="login">
+      <form class="panel space-y-5 p-5 sm:p-8" @submit.prevent="login">
         <h1 class="text-xl font-semibold">{{ t("ui.signIn") }}</h1>
         <p v-if="s.login.expired" class="subtle">
           {{ t("ui.sessionExpiredSignInAgain") }}
@@ -363,7 +396,7 @@ async function login() {
           {{ s.login.error }}
         </p>
         <button
-          class="w-full rounded-lg bg-primary px-5 py-2 text-primary-foreground"
+          class="upload-primary w-full"
           type="submit"
           :disabled="s.login.busy"
         >
@@ -372,9 +405,12 @@ async function login() {
       </form>
     </main>
     <div
-      v-if="s.notice"
       role="status"
-      class="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-xl border bg-card px-5 py-3"
+      aria-atomic="true"
+      class="pointer-events-none fixed bottom-5 left-1/2 z-50 w-max max-w-[90vw] -translate-x-1/2"
+      :class="
+        s.notice && 'rounded-lg border bg-card px-4 py-2.5 text-sm shadow-sm'
+      "
     >
       {{ s.notice }}
     </div>

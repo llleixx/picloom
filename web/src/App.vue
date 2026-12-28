@@ -3,9 +3,9 @@ import { darkMode, setAppearance } from "./lib/appearance";
 import { supportedLocales } from "../../shared/locales";
 import { navigation, navigationGroups } from "./lib/navigation";
 import { t, configureLanguages } from "@/lib/i18n";
-import { ref, watch, watchEffect, computed } from "vue";
-import { useRoute } from "vue-router";
-import { Moon, Sun, Menu } from "lucide-vue-next";
+import { ref, watch, watchEffect, computed, onUnmounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { CloudUpload, Moon, Sun, Menu, ChevronRight } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -14,8 +14,11 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { notice, session, isAdmin } from "./lib/api";
+import AdminNavigation from "@/components/AdminNavigation.vue";
 import SiteBrand from "@/components/SiteBrand.vue";
 import LanguageSwitcher from "@/components/LanguageSwitcher.vue";
+import UploadPanel from "@/components/UploadPanel.vue";
+import { useUploadPanel } from "@/lib/upload-panel";
 import { useSite } from "@/lib/site";
 const { name: siteName, faviconUrl, settings, pending } = useSite();
 watch(
@@ -34,6 +37,22 @@ watch(
   { immediate: true },
 );
 const route = useRoute();
+const router = useRouter();
+const failedPage = ref("");
+// Failed imports can stay cached until the document is reloaded. Offer a
+// fresh navigation without automatically discarding the current page.
+onUnmounted(
+  router.onError((error, to) => {
+    console.error(error);
+    if (navigation.some((page) => page.path === to.path))
+      failedPage.value = to.fullPath;
+  }),
+);
+onUnmounted(
+  router.afterEach((_to, _from, failure) => {
+    if (!failure) failedPage.value = "";
+  }),
+);
 watchEffect(() => {
   configureLanguages(
     route.path === "/"
@@ -43,6 +62,7 @@ watchEffect(() => {
   );
 });
 const menu = ref(false);
+const { open: uploadOpen, collectionId, remaining } = useUploadPanel();
 const dark = computed({
   get: () => darkMode.value,
   set: (value) => setAppearance(value ? "dark" : "light"),
@@ -50,19 +70,6 @@ const dark = computed({
 watch(
   () => route.path,
   () => (menu.value = false),
-);
-const groups = computed(() =>
-  navigationGroups
-    .map((group) => ({
-      ...group,
-      links: navigation.filter(
-        (page) =>
-          page.group === group.id &&
-          (!page.adminOnly || isAdmin.value) &&
-          (!page.ownerOnly || session.value?.user.role === "owner"),
-      ),
-    }))
-    .filter((group) => group.links.length),
 );
 const currentPage = computed(() =>
   navigation.find((page) => page.path === route.path),
@@ -79,52 +86,44 @@ watchEffect(() => {
         : "";
   document.title = title ? title + " · " + siteName.value : siteName.value;
 });
+const main = ref<HTMLElement>();
+function skipNavigation() {
+  main.value?.focus({ preventScroll: true });
+  main.value?.scrollIntoView({ block: "start" });
+}
 </script>
 <template>
   <div v-if="pending" class="min-h-screen" aria-busy="true"></div>
   <div v-else class="min-h-screen md:pl-56">
+    <a
+      class="skip-content"
+      href="#main-content"
+      @click.prevent="skipNavigation"
+      >{{ t("ui.skipContent") }}</a
+    >
     <aside
-      class="fixed inset-y-0 left-0 hidden w-56 flex-col overflow-y-auto border-r bg-background p-5 md:flex"
+      class="fixed inset-y-0 left-0 hidden w-56 flex-col overflow-y-auto border-r bg-[var(--sidebar)] px-4 pb-4 md:flex"
     >
       <a
         href="/"
-        class="mb-7 mt-3 flex items-center gap-3 text-lg font-semibold tracking-tight"
+        class="flex min-h-16 shrink-0 items-center px-3 text-lg font-semibold tracking-tight"
         ><SiteBrand
       /></a>
-      <nav :aria-label="t('ui.mainNavigation')" class="space-y-6 pb-6">
-        <section
-          v-for="group in groups"
-          :key="group.id"
-          :aria-label="t(group.label)"
-        >
-          <h2
-            class="mb-2 px-3 text-[10px] font-semibold tracking-[.2em] text-muted-foreground"
-          >
-            {{ t(group.label) }}
-          </h2>
-          <RouterLink
-            v-for="link in group.links"
-            :key="link.path"
-            :to="link.path"
-            class="flex items-center gap-3 border-l-2 border-transparent rounded-r-md px-3 py-2.5 text-sm text-muted-foreground hover:text-foreground hover:bg-muted/40"
-            active-class="!border-primary !bg-primary/5 !text-primary font-medium"
-          >
-            <component :is="link.icon" :size="18" />{{ t(link.title) }}
-          </RouterLink>
-        </section>
-      </nav>
-      <div class="mt-auto border-t pt-5">
+      <AdminNavigation />
+      <div class="mt-auto border-t pt-3">
         <RouterLink
           to="/app/account"
-          :aria-label="t('ui.account')"
-          class="flex items-center gap-3 rounded-md hover:text-primary"
+          class="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted hover:text-primary"
         >
           <span
-            class="flex size-9 items-center justify-center rounded-full bg-muted text-sm font-semibold"
+            aria-hidden="true"
+            class="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary text-sm font-semibold"
             >{{ session?.user.username.slice(0, 1).toUpperCase() }}</span
           >
-          <div>
-            <p class="text-sm font-medium">{{ session?.user.username }}</p>
+          <div class="min-w-0">
+            <p class="truncate text-sm font-medium">
+              {{ session?.user.username }}
+            </p>
             <p class="text-xs text-muted-foreground">
               {{
                 session?.user.role === "owner"
@@ -135,29 +134,53 @@ watchEffect(() => {
               }}
             </p>
           </div>
+          <span class="sr-only">{{ t("ui.account") }}</span>
         </RouterLink>
       </div>
     </aside>
     <header
-      class="flex h-17 items-center justify-between border-b bg-background px-5 md:px-9"
+      class="flex min-h-16 items-center justify-between gap-2 border-b px-4 sm:px-6 lg:px-9"
     >
-      <div class="flex items-center gap-3">
+      <div class="flex min-w-0 items-center gap-2 text-sm">
         <Button
           variant="ghost"
           size="icon"
-          class="md:hidden"
+          class="-ml-2 md:hidden"
           :aria-label="t('ui.openNavigation')"
           @click="menu = true"
-          ><Menu :size="19" /></Button
-        ><span class="text-xs text-muted-foreground"
-          ><template v-if="currentGroup"
-            >{{ t(currentGroup.label)
-            }}<span class="mx-3 text-border">/</span></template
-          >
-          {{ currentPage ? t(currentPage.title) : "" }}</span
+          ><Menu
+        /></Button>
+        <template v-if="currentGroup">
+          <span class="truncate text-muted-foreground">{{
+            t(currentGroup.label)
+          }}</span>
+          <ChevronRight
+            class="hidden text-muted-foreground sm:block"
+            :size="14"
+            aria-hidden="true"
+          />
+        </template>
+        <span
+          class="truncate font-medium"
+          :class="currentGroup && 'hidden sm:inline'"
+          >{{ currentPage ? t(currentPage.title) : "" }}</span
         >
       </div>
-      <div class="flex items-center gap-3">
+      <div class="flex shrink-0 items-center gap-1 sm:gap-3">
+        <Button
+          v-if="remaining"
+          variant="ghost"
+          class="gap-1.5 px-2 text-primary tabular-nums"
+          aria-haspopup="dialog"
+          :title="t('uploads.pending', { count: remaining })"
+          @click="uploadOpen = true"
+        >
+          <CloudUpload aria-hidden="true" />
+          <span class="max-sm:sr-only">{{
+            t("uploads.pending", { count: remaining })
+          }}</span>
+          <span aria-hidden="true" class="sm:hidden">{{ remaining }}</span>
+        </Button>
         <LanguageSwitcher />
         <Button
           variant="ghost"
@@ -168,46 +191,56 @@ watchEffect(() => {
         /></Button>
       </div>
     </header>
-    <main class="mx-auto max-w-[1600px] p-5 md:p-9"><RouterView /></main>
+    <main
+      ref="main"
+      id="main-content"
+      tabindex="-1"
+      class="mx-auto max-w-[1600px] p-4 sm:p-6 lg:p-9 lg:pt-8"
+    >
+      <div
+        v-if="failedPage"
+        role="alert"
+        class="error-box mb-5 flex flex-wrap items-center justify-between gap-3"
+      >
+        {{ t("ui.pageLoadFailed") }}
+        <a
+          class="font-medium underline underline-offset-4"
+          :href="failedPage"
+          >{{ t("ui.retryLoading") }}</a
+        >
+      </div>
+      <RouterView />
+    </main>
+    <UploadPanel v-model:open="uploadOpen" :collection-id="collectionId" />
     <Sheet v-model:open="menu"
-      ><SheetContent side="left" class="w-64 overflow-y-auto p-6"
-        ><SheetTitle
+      ><SheetContent
+        side="left"
+        class="w-64 overflow-y-auto bg-[var(--sidebar)] p-4"
+        ><SheetTitle class="pr-8"
           ><a href="/" @click="menu = false"><SiteBrand /></a></SheetTitle
-        ><SheetDescription>{{ t("ui.navigation") }}</SheetDescription>
-        <nav class="mt-5 space-y-5">
-          <section
-            v-for="group in groups"
-            :key="group.id"
-            :aria-label="t(group.label)"
-          >
-            <h2 class="px-3 text-xs text-muted-foreground">
-              {{ t(group.label) }}
-            </h2>
-            <RouterLink
-              @click="menu = false"
-              v-for="link in group.links"
-              :key="link.path"
-              :to="link.path"
-              class="block rounded-lg px-3 py-2 hover:bg-muted"
-              active-class="bg-muted text-primary"
-              >{{ t(link.title) }}</RouterLink
-            >
-          </section>
-          <RouterLink
-            @click="menu = false"
-            to="/app/account"
-            class="block border-t px-3 py-3"
-            >{{ t("ui.account") }}</RouterLink
-          >
-        </nav></SheetContent
-      ></Sheet
+        ><SheetDescription class="sr-only">{{
+          t("ui.navigation")
+        }}</SheetDescription>
+        <AdminNavigation @navigate="menu = false" />
+        <RouterLink
+          @click="menu = false"
+          to="/app/account"
+          class="block border-t px-3 py-3"
+          >{{ t("ui.account") }}</RouterLink
+        >
+      </SheetContent></Sheet
     >
   </div>
-  <div
-    v-if="notice"
-    role="status"
-    class="fixed bottom-6 left-1/2 z-[100] max-w-[90vw] -translate-x-1/2 rounded-xl border bg-card px-5 py-3 text-sm shadow-lg"
-  >
-    {{ notice }}
-  </div>
+  <!-- Keep the live region mounted outside the content hidden by modal dialogs. -->
+  <Teleport to="body">
+    <div
+      role="status"
+      aria-atomic="true"
+      aria-live="polite"
+      class="pointer-events-none fixed bottom-6 left-1/2 z-[100] max-w-[90vw] -translate-x-1/2"
+      :class="notice && 'rounded-xl border bg-card px-5 py-3 text-sm shadow-lg'"
+    >
+      {{ notice }}
+    </div>
+  </Teleport>
 </template>

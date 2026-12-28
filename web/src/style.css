@@ -1,7 +1,55 @@
 @import "../../themes/default/src/style.css";
 @import "tw-animate-css";
 @source "./";
+@theme inline {
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--danger-foreground);
+  --color-warning: var(--warning);
+}
+/* Keep admin surfaces independent of the public upload theme. */
+:root {
+  --foreground: #1b2225;
+  --muted-foreground: #5d686e;
+  --sidebar: #f7f9f9;
+  --muted: #eff2f3;
+  --card: #fafbfb;
+  --border: #e2e7e8;
+  --primary: #19734f;
+  --danger: #bf3541;
+  --danger-foreground: #fff;
+  --warning: #925307;
+  font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+.dark {
+  --background: #191c1e;
+  --foreground: #f1f4f4;
+  --muted-foreground: #abb5bb;
+  --sidebar: #141719;
+  --muted: #292e31;
+  --card: #202427;
+  --border: #363d41;
+  --primary: #66d5a6;
+  --danger: #ff878e;
+  --danger-foreground: #381214;
+  --warning: #f3b95e;
+}
 @layer components {
+  .record-list {
+    @apply divide-y rounded-lg border bg-background shadow-xs;
+  }
+  .record-list > * {
+    @apply px-3 sm:px-5;
+  }
+  .record-list > :first-child {
+    @apply rounded-t-lg;
+  }
+  .record-list > :last-child {
+    @apply rounded-b-lg;
+  }
+  .record-list > :hover {
+    @apply bg-muted/40;
+  }
+
   .editor-body {
     @apply min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5;
   }
@@ -9,13 +57,16 @@
     @apply flex shrink-0 flex-wrap items-center justify-end gap-2 border-t bg-background px-6 py-4;
   }
   .page-header {
-    @apply mb-7 flex items-start justify-between gap-4;
+    @apply mb-6 flex items-center justify-between gap-3;
+  }
+  .section-count {
+    @apply rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground;
   }
   .page-heading {
-    @apply break-words text-2xl font-semibold tracking-tight;
+    @apply break-words text-2xl font-semibold tracking-tight sm:text-[1.625rem];
   }
   .section-heading {
-    @apply text-base font-medium;
+    @apply text-base font-semibold;
   }
   .form-section {
     @apply space-y-5 border-t pt-6;

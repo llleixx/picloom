@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { ref, watch, computed, useId } from "vue";
+import { ref, watch, computed, useId, nextTick } from "vue";
+import { onBeforeRouteLeave } from "vue-router";
+import { useConfirmDialog, useEventListener } from "@vueuse/core";
+import {
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { useQuery } from "@tanstack/vue-query";
 import type { DeliverySettings } from "../../../shared/api";
 import { api, ApiError, errorText, notify, queryClient } from "@/lib/api";
@@ -178,6 +187,36 @@ const limitGroups: Array<{
     ],
   },
 ];
+const sections = [
+  { id: "website", title: "settings.website" },
+  ...limitGroups,
+  { id: "guest", title: "limits.guest" },
+  { id: "access", title: "settings.publicImageAccess" },
+  { id: "hotlink", title: "settings.hotlink" },
+  { id: "cache", title: "settings.cache" },
+] as const;
+const bottomUp = [...sections].reverse();
+const activeSection = ref("website");
+const form = ref<HTMLFormElement>();
+function jumpTo(id: string) {
+  const section = document.getElementById("settings-" + id);
+  section?.focus({ preventScroll: true });
+  section?.scrollIntoView({ block: "start" });
+}
+function trackSection() {
+  if (!form.value) return;
+  const atEnd =
+    window.scrollY + window.innerHeight >=
+    document.documentElement.scrollHeight - 2;
+  activeSection.value = atEnd
+    ? "cache"
+    : (bottomUp.find(
+        ({ id }) =>
+          (document.getElementById("settings-" + id)?.getBoundingClientRect()
+            .top ?? Infinity) <= 96,
+      )?.id ?? "website");
+}
+useEventListener(window, "scroll", trackSection, { passive: true });
 const expanded = ref<Record<string, boolean>>({});
 const loaded = ref(false);
 const siteLink = ref("");
@@ -186,21 +225,41 @@ const proxies = ref("");
 const busy = ref(false),
   error = ref("");
 const fields = ref<Record<string, string>>({});
+const snapshot = computed(() =>
+  JSON.stringify([draft.value, domains.value, proxies.value]),
+);
+const saved = ref("");
+const dirty = computed(() => loaded.value && snapshot.value !== saved.value);
+const leave = useConfirmDialog();
+onBeforeRouteLeave(async () => {
+  if (dirty.value) return !(await leave.reveal()).isCanceled;
+});
+watch(dirty, (changed, _, onCleanup) => {
+  if (!changed) return;
+  function warn(event: BeforeUnloadEvent) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+  window.addEventListener("beforeunload", warn);
+  onCleanup(() => window.removeEventListener("beforeunload", warn));
+});
+function loadDraft(value: DeliverySettings) {
+  // Query results are readonly; the editor owns its nested arrays and content.
+  draft.value = JSON.parse(JSON.stringify(value));
+  domains.value = value.hotlinkAllowedHosts.join("\n");
+  proxies.value = value.trustedProxies.join("\n");
+  saved.value = snapshot.value;
+  loaded.value = true;
+}
 watch(
   query.data,
   (value) => {
-    if (value && !loaded.value) {
-      loaded.value = true;
-      // Query results are readonly; the editor owns its nested arrays and content.
-      draft.value = JSON.parse(JSON.stringify(value));
-      domains.value = value.hotlinkAllowedHosts.join("\n");
-      proxies.value = value.trustedProxies.join("\n");
-    }
+    if (value && !loaded.value) loadDraft(value);
   },
   { immediate: true },
 );
 async function save() {
-  if (!draft.value || busy.value) return;
+  if (!draft.value || busy.value || !dirty.value) return;
   busy.value = true;
   error.value = "";
   fields.value = {};
@@ -220,13 +279,11 @@ async function save() {
           .filter(Boolean),
       }),
     });
-    draft.value = JSON.parse(JSON.stringify(value));
+    loadDraft(value);
     siteLink.value =
       value.publicOrigin && value.publicOrigin !== window.location.origin
         ? value.publicOrigin + "/app/settings"
         : "";
-    domains.value = value.hotlinkAllowedHosts.join("\n");
-    proxies.value = value.trustedProxies.join("\n");
     queryClient.setQueryData(["delivery-settings"], value);
     await Promise.all(
       ["files", "profiles", "client-settings"].map((key) =>
@@ -246,15 +303,18 @@ async function save() {
   } finally {
     busy.value = false;
   }
+  if (error.value) {
+    await nextTick();
+    form.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }
 }
 </script>
 <template>
-  <div class="max-w-2xl">
-    <header class="page-header">
-      <div class="min-w-0">
-        <h1 class="page-heading">{{ t("settings.title") }}</h1>
-        <p class="mt-2 subtle">{{ t("settings.description") }}</p>
-      </div>
+  <div
+    class="grid max-w-5xl items-start gap-x-10 xl:grid-cols-[minmax(0,44rem)_1fr]"
+  >
+    <header class="page-header col-span-full">
+      <h1 class="page-heading">{{ t("settings.title") }}</h1>
     </header>
     <p v-if="query.isPending.value" role="status" class="subtle mt-6">
       {{ t("ui.loading") }}
@@ -302,9 +362,65 @@ async function save() {
         </p>
       </div>
     </TranslationDialog>
-    <form v-if="loaded" @submit.prevent="save">
-      <fieldset :disabled="busy" class="space-y-7">
-        <section class="form-section">
+    <Dialog
+      :open="leave.isRevealed.value"
+      @update:open="
+        (open) => {
+          if (!open) leave.cancel();
+        }
+      "
+    >
+      <DialogContent>
+        <DialogTitle>{{ t("settings.leave") }}</DialogTitle>
+        <DialogDescription>{{ t("settings.leaveHint") }}</DialogDescription>
+        <DialogFooter>
+          <Button variant="outline" @click="leave.cancel()">{{
+            t("settings.stay")
+          }}</Button>
+          <Button variant="destructive" @click="leave.confirm()">{{
+            t("settings.discard")
+          }}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <nav
+      v-if="loaded"
+      class="sticky top-0 z-10 mb-4 bg-background py-2 xl:col-start-2 xl:row-start-2 xl:top-6 xl:space-y-1"
+      :aria-label="t('settings.sections')"
+    >
+      <select
+        class="native-select w-full bg-background xl:hidden"
+        :aria-label="t('settings.sections')"
+        :value="activeSection"
+        @change="jumpTo(($event.target as HTMLSelectElement).value)"
+      >
+        <option
+          v-for="section in sections"
+          :key="section.id"
+          :value="section.id"
+        >
+          {{ t(section.title) }}
+        </option>
+      </select>
+      <button
+        v-for="section in sections"
+        :key="section.id"
+        type="button"
+        class="hidden w-full rounded-md px-3 py-2 text-left text-sm text-muted-foreground hover:bg-muted aria-[current=location]:bg-primary/10 aria-[current=location]:font-medium aria-[current=location]:text-primary xl:block"
+        :aria-current="activeSection === section.id ? 'location' : undefined"
+        @click="jumpTo(section.id)"
+      >
+        {{ t(section.title) }}
+      </button>
+    </nav>
+    <form
+      v-if="loaded"
+      ref="form"
+      class="min-w-0 xl:col-start-1 xl:row-start-2"
+      @submit.prevent="save"
+    >
+      <fieldset :disabled="busy" class="min-w-0 space-y-6">
+        <section class="settings-section" id="settings-website" tabindex="-1">
           <h2 class="section-heading">{{ t("settings.website") }}</h2>
           <div class="space-y-3">
             <p class="text-sm font-medium">
@@ -476,7 +592,9 @@ async function save() {
         <section
           v-for="group in limitGroups"
           :key="group.id"
-          class="form-section"
+          class="settings-section"
+          :id="'settings-' + group.id"
+          tabindex="-1"
         >
           <h2 class="section-heading">{{ t(group.title) }}</h2>
           <p class="subtle">{{ t(group.hint) }}</p>
@@ -540,7 +658,7 @@ async function save() {
             </div>
           </template>
         </section>
-        <section class="form-section">
+        <section class="settings-section" id="settings-guest" tabindex="-1">
           <h2 class="section-heading">{{ t("limits.guest") }}</h2>
           <p class="subtle">{{ t("limits.guestHint") }}</p>
           <div class="grid gap-4 sm:grid-cols-2">
@@ -606,7 +724,7 @@ async function save() {
             {{ t("settings.trustedProxiesHint") }}
           </p>
         </section>
-        <section class="form-section">
+        <section class="settings-section" id="settings-access" tabindex="-1">
           <h2 class="section-heading">{{ t("settings.publicImageAccess") }}</h2>
           <label class="field"
             >{{ t("settings.domain") }}
@@ -649,7 +767,7 @@ async function save() {
             {{ t("settings.blockedImageHint") }}
           </p>
         </section>
-        <section class="form-section">
+        <section class="settings-section" id="settings-hotlink" tabindex="-1">
           <h2 class="section-heading">{{ t("settings.hotlink") }}</h2>
           <label class="flex items-center gap-2 text-sm"
             ><input
@@ -689,7 +807,7 @@ async function save() {
             <p class="subtle">{{ t("settings.limitations") }}</p>
           </div>
         </section>
-        <section class="form-section">
+        <section class="settings-section" id="settings-cache" tabindex="-1">
           <h2 class="section-heading">{{ t("settings.cache") }}</h2>
           <label class="field"
             >{{ t("settings.uploadTemp") }}
@@ -784,11 +902,30 @@ async function save() {
           t("settings.openSite")
         }}</a>
       </p>
-      <p v-if="error" role="alert" class="error-box mt-5">{{ error }}</p>
-      <div class="form-actions mt-7 justify-start">
-        <Button type="submit" :loading="busy">{{ t("ui.save") }}</Button>
-        <p class="subtle">{{ t("settings.live") }}</p>
+      <div
+        class="mt-5 space-y-2 bg-background py-3"
+        :class="(dirty || busy || error) && 'sticky bottom-0 z-10 border-t'"
+      >
+        <p v-if="error" role="alert" class="error-box">{{ error }}</p>
+        <div class="flex items-center justify-between gap-3">
+          <p role="status" class="subtle">
+            {{ t(dirty ? "settings.unsaved" : "settings.live") }}
+          </p>
+          <Button type="submit" :loading="busy" :disabled="!dirty">{{
+            t("ui.save")
+          }}</Button>
+        </div>
       </div>
     </form>
   </div>
 </template>
+
+<style scoped>
+@reference "../style.css";
+.settings-section {
+  @apply scroll-mt-16 space-y-5 rounded-lg border p-4 shadow-xs sm:p-6 xl:scroll-mt-6;
+}
+.settings-section :is(input, textarea, select, button) {
+  scroll-margin-block: 5rem 7rem;
+}
+</style>

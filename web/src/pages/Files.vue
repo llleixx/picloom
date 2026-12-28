@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { mimeLabels } from "../../../shared/upload-messages";
 import { t } from "@/lib/i18n";
-import { computed, ref, watch } from "vue";
+import { computed, inject, ref, watch } from "vue";
+import { useMediaQuery, useTimeoutFn } from "@vueuse/core";
 import { useRoute, useRouter } from "vue-router";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import {
@@ -13,12 +15,15 @@ import {
   ChevronRight,
   ChevronDown,
   Check,
+  Copy,
   X,
   Tag,
   Folder,
 } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import ActionMenu from "@/components/ActionMenu.vue";
+import ActionMenuItem from "@/components/ActionMenuItem.vue";
 import type { FileView, BatchDeleteResult } from "../../../shared/api";
 import {
   api,
@@ -42,7 +47,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuItemIndicator,
 } from "reka-ui";
-import UploadPanel from "@/components/UploadPanel.vue";
+import { openUploadPanelKey } from "@/lib/upload-panel";
 import {
   Dialog,
   DialogContent,
@@ -73,8 +78,8 @@ function readPageSize(): PageSize {
 }
 const pageSize = ref<PageSize>(readPageSize());
 const route = useRoute(),
-  router = useRouter(),
-  uploading = ref(false);
+  router = useRouter();
+const openUploadPanel = inject(openUploadPanelKey)!;
 const collectionId = computed(() =>
   typeof route.query.collection === "string" ? route.query.collection : "",
 );
@@ -214,11 +219,17 @@ const status = computed(() =>
 const mime = computed(() =>
   typeof route.query.mimeType === "string" ? route.query.mimeType : "",
 );
-const search = ref(typeof route.query.q === "string" ? route.query.q : "");
-watch(
-  () => route.query.q,
-  (q) => (search.value = typeof q === "string" ? q : ""),
+const appliedSearch = computed(() =>
+  typeof route.query.q === "string" ? route.query.q : "",
 );
+const search = ref(appliedSearch.value);
+const searchForm = ref<HTMLFormElement>();
+watch(appliedSearch, (q) => (search.value = q));
+function clearSearch() {
+  search.value = "";
+  if (appliedSearch.value) update({ q: undefined });
+  searchForm.value?.querySelector("input")?.focus();
+}
 const params = computed(() => {
   const p = new URLSearchParams({
     limit: String(pageSize.value),
@@ -240,7 +251,7 @@ const params = computed(() => {
   } catch {
     p.set("createdFrom", "invalid");
   }
-  if (route.query.q) p.set("q", String(route.query.q));
+  if (appliedSearch.value) p.set("q", appliedSearch.value);
   for (const id of tagFilters.value) p.append("tag", id);
   if (route.query.tagMode === "any") p.set("tagMode", "any");
   if (route.query.untagged === "true") p.set("untagged", "true");
@@ -265,6 +276,12 @@ const files = useQuery<{ items: FileView[]; total: number }>({
     };
   },
 });
+const emptySearch = computed(
+  () =>
+    !!appliedSearch.value &&
+    !files.isPlaceholderData.value &&
+    files.data.value?.total === 0,
+);
 function update(values: Record<string, string | string[] | undefined>) {
   return router.push({
     query: {
@@ -423,6 +440,18 @@ function resetFilters() {
 const checked = ref(new Map<string, FileView>()),
   bulkBusy = ref(false),
   confirmDelete = ref(false);
+const compactSelection = useMediaQuery(
+  "(max-width: 639px), (max-height: 36rem)",
+);
+const removeLabel = computed(() =>
+  t(sourceId.value ? "images.deleteSelectedReplicas" : "images.deleteSelected"),
+);
+function openRemoval() {
+  deleteWhole.value = false;
+  includeLast.value = true;
+  removalMode.value = "delete";
+  confirmDelete.value = true;
+}
 const failures = ref<Array<{ id: string; name: string; error: string }>>([]),
   acceptedCount = ref<number | null>(null),
   keptCount = ref(0);
@@ -620,6 +649,17 @@ const copyable = computed(() =>
 function setCopyFormat(format: unknown) {
   copyPreferences.format = format as CopyFormat;
 }
+const copiedId = ref("");
+const { start: clearCopied } = useTimeoutFn(() => (copiedId.value = ""), 1800, {
+  immediate: false,
+});
+function quickCopy(file: FileView) {
+  copiedId.value = "";
+  void copy(formatLink(file.url, copyPreferences.format), () => {
+    copiedId.value = file.id;
+    clearCopied();
+  });
+}
 function copySelected() {
   void copy(
     copyable.value
@@ -748,13 +788,18 @@ async function navigate(direction: -1 | 1) {
 }
 </script>
 <template>
-  <section>
+  <section :class="{ 'has-selection-dock': compactSelection && checked.size }">
     <header class="page-header">
       <div class="min-w-0">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <h1 class="page-heading break-all">
             {{ collection.data.value?.name ?? t("ui.images") }}
           </h1>
+          <span
+            v-if="files.data.value && !collectionId"
+            class="hidden section-count sm:inline"
+            >{{ files.data.value.total }}</span
+          >
           <OrganizationOwner
             v-model="imageOwner"
             :mine-label="t('users.myImages')"
@@ -766,6 +811,7 @@ async function navigate(direction: -1 | 1) {
         </div>
         <template v-if="collection.data.value"
           ><p
+            v-if="collection.data.value.description"
             class="mt-2 max-w-xl whitespace-pre-line text-sm text-muted-foreground"
           >
             {{ collection.data.value.description }}
@@ -787,7 +833,10 @@ async function navigate(direction: -1 | 1) {
           ></template
         >
       </div>
-      <Button v-if="canUpload" @click="uploading = true"
+      <Button
+        v-if="canUpload"
+        class="max-sm:px-2.5"
+        @click="openUploadPanel(collectionId)"
         ><Plus />{{
           t(collectionId ? "organization.uploadHere" : "ui.uploadImages")
         }}</Button
@@ -795,21 +844,47 @@ async function navigate(direction: -1 | 1) {
     </header>
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <form
+        ref="searchForm"
         class="relative min-w-32 flex-1"
         @submit.prevent="update({ q: search || undefined })"
       >
-        <Search
-          :size="16"
-          class="pointer-events-none absolute left-3 top-2.5 text-muted-foreground"
-        /><Input
+        <Input
           v-model="search"
           :aria-label="t('ui.searchImages')"
-          class="pl-9"
+          enterkeyhint="search"
+          class="pr-10 max-sm:placeholder:text-xs"
+          :class="(search || appliedSearch) && !emptySearch && 'pr-[4.5rem]'"
           :placeholder="t('ui.searchPathOrFileId')"
           maxlength="2048"
         />
+        <Button
+          v-if="(search || appliedSearch) && !emptySearch"
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          class="absolute right-9 top-0.5 text-muted-foreground"
+          :aria-label="t('images.clearSearch')"
+          @click="clearSearch"
+          ><X
+        /></Button>
+        <Button
+          type="submit"
+          variant="ghost"
+          size="icon-sm"
+          class="absolute right-0.5 top-0.5"
+          :class="
+            search !== appliedSearch
+              ? 'bg-primary/10 text-primary'
+              : 'text-muted-foreground'
+          "
+          :aria-label="t('ui.searchImages')"
+          :title="t('ui.searchImages')"
+          ><Search
+        /></Button>
       </form>
-      <div class="order-2 flex shrink-0 items-center gap-2 sm:contents">
+      <div
+        class="order-2 flex w-full shrink-0 items-center justify-between gap-2 sm:contents"
+      >
         <select
           :value="status"
           :aria-label="t('ui.fileStatus')"
@@ -836,13 +911,13 @@ async function navigate(direction: -1 | 1) {
           <option disabled>────────</option>
           <option value="attention">{{ t("statistics.attention") }}</option>
         </select>
-        <div class="order-3 flex shrink-0 gap-0.5 rounded-md border p-0.5">
+        <div class="order-3 flex shrink-0 gap-0.5 rounded-md bg-muted p-0.5">
           <Button
             variant="ghost"
             size="icon-sm"
             :aria-label="t('ui.gridView')"
             :aria-pressed="mode === 'grid'"
-            :class="mode === 'grid' && 'bg-muted text-primary'"
+            :class="mode === 'grid' && 'bg-background text-primary shadow-xs'"
             @click="mode = 'grid'"
             ><LayoutGrid /></Button
           ><Button
@@ -850,7 +925,7 @@ async function navigate(direction: -1 | 1) {
             size="icon-sm"
             :aria-label="t('ui.listView')"
             :aria-pressed="mode === 'list'"
-            :class="mode === 'list' && 'bg-muted text-primary'"
+            :class="mode === 'list' && 'bg-background text-primary shadow-xs'"
             @click="mode = 'list'"
             ><List
           /></Button>
@@ -1086,7 +1161,12 @@ async function navigate(direction: -1 | 1) {
     </div>
     <div
       v-if="selectable.length || checked.size"
-      class="mb-4 flex flex-wrap items-center gap-2 border-b pb-3 text-xs"
+      class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs"
+      :class="
+        checked.size && !compactSelection
+          ? 'selection-bar z-20 rounded-lg border border-primary/25 bg-background p-2.5 shadow-sm'
+          : 'border-b pb-3'
+      "
     >
       <label class="flex items-center gap-2"
         ><input
@@ -1100,10 +1180,20 @@ async function navigate(direction: -1 | 1) {
           @change="togglePage"
         />{{ t("images.selectPage") }}</label
       >
-      <template v-if="checked.size">
-        <span class="text-muted-foreground">{{
-          t("images.selectedCount", { count: checked.size })
-        }}</span>
+      <div
+        v-if="checked.size"
+        :class="
+          compactSelection
+            ? 'selection-dock fixed z-20 flex items-center gap-2 rounded-lg border border-primary/25 bg-background p-2 shadow-sm'
+            : 'contents'
+        "
+      >
+        <span
+          role="status"
+          class="min-w-0 font-semibold tabular-nums text-primary"
+          :class="compactSelection && 'mr-auto pl-1'"
+          >{{ t("images.selectedCount", { count: checked.size }) }}</span
+        >
         <div class="inline-flex rounded-md border">
           <Button
             variant="ghost"
@@ -1150,50 +1240,61 @@ async function navigate(direction: -1 | 1) {
             >
           </DropdownMenuRoot>
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          :disabled="bulkBusy || !sameOwner"
-          @click="organizing = true"
-          >{{ t("organization.edit") }}</Button
-        >
-        <Button
-          variant="ghost"
-          size="sm"
-          class="text-destructive hover:bg-destructive/10 hover:text-destructive"
-          :disabled="bulkBusy"
-          @click="
-            deleteWhole = false;
-            includeLast = true;
-            removalMode = 'delete';
-            confirmDelete = true;
-          "
-        >
-          {{
-            t(
-              sourceId
-                ? "images.deleteSelectedReplicas"
-                : "images.deleteSelected",
-            )
-          }}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          :disabled="bulkBusy"
-          @click="clearSelection"
-          >{{ t("images.clearSelection") }}</Button
-        >
-        <span v-if="!sameOwner" class="w-full text-xs text-muted-foreground">{{
-          t("organization.sameOwner")
-        }}</span>
-        <p
-          v-if="copyable.length !== checked.size"
-          class="w-full text-xs text-muted-foreground"
-        >
-          {{ t("images.copyReadyOnly") }}
-        </p>
-      </template>
+        <ActionMenu v-if="compactSelection" :label="t('images.moreActions')">
+          <ActionMenuItem :disabled="bulkBusy" @select="clearSelection">{{
+            t("images.clearSelection")
+          }}</ActionMenuItem>
+          <ActionMenuItem
+            :disabled="bulkBusy || !sameOwner"
+            :description="!sameOwner ? t('organization.sameOwner') : undefined"
+            @select="organizing = true"
+            >{{ t("organization.edit") }}</ActionMenuItem
+          >
+          <ActionMenuItem
+            destructive
+            separator
+            :disabled="bulkBusy"
+            @select="openRemoval"
+            >{{ removeLabel }}</ActionMenuItem
+          >
+        </ActionMenu>
+        <template v-else>
+          <Button
+            variant="ghost"
+            size="sm"
+            :disabled="bulkBusy || !sameOwner"
+            @click="organizing = true"
+            >{{ t("organization.edit") }}</Button
+          >
+          <Button
+            variant="ghost"
+            size="sm"
+            class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            :disabled="bulkBusy"
+            @click="openRemoval"
+          >
+            {{ removeLabel }}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            :disabled="bulkBusy"
+            @click="clearSelection"
+            >{{ t("images.clearSelection") }}</Button
+          >
+          <span
+            v-if="!sameOwner"
+            class="w-full text-xs text-muted-foreground"
+            >{{ t("organization.sameOwner") }}</span
+          >
+        </template>
+      </div>
+      <p
+        v-if="checked.size && copyable.length !== checked.size"
+        class="w-full text-xs text-muted-foreground"
+      >
+        {{ t("images.copyReadyOnly") }}
+      </p>
     </div>
     <div v-if="acceptedCount !== null" class="mb-4 space-y-2" role="status">
       <p class="subtle">
@@ -1205,11 +1306,18 @@ async function navigate(direction: -1 | 1) {
         </li>
       </ul>
     </div>
-    <div v-if="files.isPending.value" role="status" class="image-grid">
+    <div
+      v-if="
+        files.isPending.value ||
+        (files.isPlaceholderData.value && !files.data.value?.items.length)
+      "
+      role="status"
+      class="image-grid"
+    >
       <div
         v-for="n in 8"
         :key="n"
-        class="h-56 animate-pulse rounded-xl bg-muted"
+        class="h-56 motion-safe:animate-pulse rounded-xl bg-muted"
       />
       <span class="sr-only">{{ t("ui.loadingImages") }}</span>
     </div>
@@ -1225,33 +1333,58 @@ async function navigate(direction: -1 | 1) {
     </div>
     <div
       v-else-if="!files.data.value?.items.length"
-      class="flex min-h-80 flex-col items-center justify-center gap-4 px-8 py-16 text-center"
+      class="flex min-h-60 flex-col items-center justify-center gap-4 px-4 py-8 text-center sm:min-h-80 sm:px-8 sm:py-16"
     >
       <span class="rounded-2xl bg-muted p-4"
-        ><Image :size="30" class="text-muted-foreground"
+        ><component
+          :is="emptySearch ? Search : Image"
+          :size="30"
+          class="text-muted-foreground"
       /></span>
-      <h2 class="text-lg font-medium">{{ t("ui.noImagesFound") }}</h2>
-      <p class="subtle">{{ t("ui.uploadAnImageOrAdjustYourFilters") }}</p>
-      <Button v-if="canUpload" variant="outline" @click="uploading = true"
-        ><Plus />{{ t("ui.uploadImages") }}</Button
+      <div role="status" class="max-w-full">
+        <h2 class="line-clamp-2 text-lg font-medium [overflow-wrap:anywhere]">
+          {{
+            emptySearch
+              ? t("images.noMatches", { query: appliedSearch })
+              : t("ui.noImagesFound")
+          }}
+        </h2>
+      </div>
+      <Button v-if="emptySearch" variant="outline" @click="clearSearch">
+        {{ t("images.clearSearch") }}
+      </Button>
+      <p v-else-if="filterChips.length" class="subtle">
+        {{ t("images.filteredEmpty") }}
+      </p>
+      <Button
+        v-else-if="status !== 'ready' && status !== 'all'"
+        variant="outline"
+        @click="update({ status: undefined })"
       >
+        {{ t("images.resetStatus") }}
+      </Button>
+      <p v-else-if="imageOwner === 'me'" class="subtle">
+        {{ t("images.startUploading") }}
+      </p>
     </div>
     <div
       v-else
       :class="[
-        mode === 'grid' ? 'image-grid' : 'divide-y border-y',
+        mode === 'grid' ? 'image-grid' : 'record-list',
         files.isPlaceholderData.value && 'opacity-60 transition-opacity',
       ]"
     >
       <article
         v-for="file in files.data.value.items"
         :key="file.id"
-        class="group relative overflow-hidden"
-        :class="
+        class="file-item relative overflow-hidden motion-safe:transition-colors"
+        :class="[
           mode === 'grid'
-            ? 'panel transition-shadow hover:shadow-md'
-            : 'flex items-center gap-4 p-3'
-        "
+            ? 'rounded-lg border shadow-xs hover:border-primary/50'
+            : 'flex items-center gap-3 py-3 sm:gap-4',
+          checked.has(file.id) &&
+            'border-primary bg-primary/5 ring-1 ring-primary',
+        ]"
         data-testid="file-card"
       >
         <label
@@ -1259,7 +1392,7 @@ async function navigate(direction: -1 | 1) {
           :class="[
             mode === 'grid'
               ? 'absolute left-0 top-0 z-10 flex items-center justify-center p-2'
-              : '-m-2 flex shrink-0 items-center justify-center p-2',
+              : 'relative z-10 -m-2 flex shrink-0 items-center justify-center p-2',
             checkboxDisabled(file) ? 'cursor-not-allowed' : 'cursor-pointer',
           ]"
           @click.capture="onCheckboxClick(file, $event)"
@@ -1267,8 +1400,7 @@ async function navigate(direction: -1 | 1) {
           <span
             class="flex items-center justify-center"
             :class="
-              mode === 'grid' &&
-              'size-6 rounded-md bg-background/80 shadow-xs backdrop-blur-xs'
+              mode === 'grid' && 'size-6 rounded-md bg-background/95 shadow-xs'
             "
           >
             <input
@@ -1290,21 +1422,14 @@ async function navigate(direction: -1 | 1) {
               ? 'aspect-[4/3]'
               : 'size-16 shrink-0 overflow-hidden rounded-md'
           "
-          class="relative cursor-pointer"
-          role="button"
-          tabindex="0"
-          :aria-label="t('images.previewLabel', { name: file.logicalKey })"
-          @click="update({ file: file.id, page: String(page) })"
-          @keydown.enter.self="update({ file: file.id, page: String(page) })"
-          @keydown.space.prevent.self="
-            update({ file: file.id, page: String(page) })
-          "
+          class="relative"
         >
           <ImagePreview
             v-if="file.status === 'ready'"
             thumbnail
+            :compact="mode === 'list'"
             :src="`/api/files/${encodeURIComponent(file.id)}/thumbnail`"
-            :alt="file.logicalKey"
+            alt=""
           />
           <div
             v-else
@@ -1313,118 +1438,151 @@ async function navigate(direction: -1 | 1) {
             {{ fileStatus(file) }}
           </div>
         </div>
-        <button
-          class="min-w-0 text-left focus-visible:bg-muted"
-          :class="mode === 'grid' ? 'block w-full p-3' : 'flex-1 p-1'"
-          @click="update({ file: file.id, page: String(page) })"
-          :aria-label="t('images.openLabel', { name: file.logicalKey })"
-        >
-          <p class="truncate text-sm font-medium" :title="file.logicalKey">
-            {{ file.logicalKey.split("/").pop() }}
-          </p>
-          <p
-            v-if="
-              file.status !== 'ready' || file.replicaIssue || file.postSaveIssue
+        <div :class="mode === 'grid' ? 'relative' : 'contents'">
+          <button
+            type="button"
+            class="file-open min-w-0 text-left before:absolute focus-visible:-outline-offset-2"
+            :class="
+              mode === 'grid'
+                ? 'block w-full p-3 before:inset-x-0 before:bottom-full before:aspect-[4/3]'
+                : 'flex-1 py-1 before:inset-0'
             "
-            class="mt-1 flex flex-wrap items-center gap-x-1 text-[11px] text-muted-foreground"
+            @click="update({ file: file.id, page: String(page) })"
           >
+            <span class="sr-only">{{
+              t("images.openLabel", { name: file.logicalKey })
+            }}</span>
             <span
-              v-if="file.status !== 'ready'"
-              :class="{
-                'text-amber-600 dark:text-amber-400':
-                  file.status === 'blocked' || file.status === 'delete_failed',
-              }"
-              >{{ fileStatus(file) }}</span
+              aria-hidden="true"
+              class="block truncate text-sm font-medium"
+              :class="mode === 'grid' && file.status === 'ready' && 'pr-9'"
+              :title="file.logicalKey"
             >
-            <span
-              v-if="file.replicaIssue"
-              class="text-amber-600 dark:text-amber-400"
-              >{{ t("images.replicaError") }}</span
-            >
-            <span
-              v-if="file.postSaveIssue"
-              class="text-amber-600 dark:text-amber-400"
-            >
-              {{ t("images.postSaveFailed") }}
+              {{ file.logicalKey.split("/").pop() }}
             </span>
-          </p>
-          <div
-            class="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground"
+            <span
+              v-if="
+                file.status !== 'ready' ||
+                file.replicaIssue ||
+                file.postSaveIssue
+              "
+              class="mt-1 flex flex-wrap items-center gap-x-1 text-[11px] text-muted-foreground"
+            >
+              <span
+                v-if="file.status !== 'ready'"
+                :class="{
+                  'text-warning':
+                    file.status === 'blocked' ||
+                    file.status === 'delete_failed',
+                }"
+                >{{ fileStatus(file) }}</span
+              >
+              <span v-if="file.replicaIssue" class="text-warning">{{
+                t("images.replicaError")
+              }}</span>
+              <span v-if="file.postSaveIssue" class="text-warning">
+                {{ t("images.postSaveFailed") }}
+              </span>
+            </span>
+            <span
+              class="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs tabular-nums text-muted-foreground"
+            >
+              <span
+                v-if="allImages"
+                class="max-w-28 truncate"
+                :title="
+                  file.ownerName ??
+                  file.ownerId ??
+                  file.guestIp ??
+                  t('users.guest')
+                "
+                >{{
+                  file.ownerName ??
+                  file.ownerId ??
+                  file.guestIp ??
+                  t("users.guest")
+                }}</span
+              >
+              <span v-if="allImages">·</span>
+              <span
+                >{{
+                  file.mimeType
+                    ? (mimeLabels[file.mimeType] ??
+                      file.mimeType.replace("image/", "").toUpperCase())
+                    : t("ui.unknown")
+                }}
+                <span class="mx-1">·</span> {{ size(file.byteSize) }}</span
+              ><span>· {{ file.width ?? "—" }} × {{ file.height ?? "—" }}</span>
+            </span>
+            <span
+              v-if="file.tags?.length || file.collections?.length"
+              class="mt-2 flex min-w-0 items-center gap-1 overflow-hidden"
+            >
+              <span
+                v-for="tag in file.tags.slice(0, 2)"
+                :key="tag.id"
+                class="upload-chip upload-chip-compact min-w-0 max-w-[45%]"
+                :title="t('organization.tags') + ': ' + tag.name"
+                ><Tag /><span class="truncate">{{ tag.name }}</span></span
+              >
+              <span
+                v-if="file.tags.length > 2"
+                class="shrink-0 text-[11px] text-muted-foreground"
+                :title="
+                  t('organization.tags') +
+                  ': ' +
+                  file.tags
+                    .slice(2)
+                    .map((tag) => tag.name)
+                    .join(' · ')
+                "
+                >+{{ file.tags.length - 2 }}</span
+              >
+              <span
+                v-for="collection in file.collections?.slice(0, 2)"
+                :key="collection.id"
+                class="upload-chip upload-chip-compact upload-chip-collection min-w-0 max-w-[45%]"
+                :title="t('organization.collections') + ': ' + collection.name"
+                ><Folder /><span class="truncate">{{
+                  collection.name
+                }}</span></span
+              >
+              <span
+                v-if="file.collections && file.collections.length > 2"
+                class="shrink-0 text-[11px] text-muted-foreground"
+                :title="
+                  t('organization.collections') +
+                  ': ' +
+                  file.collections
+                    .slice(2)
+                    .map((collection) => collection.name)
+                    .join(' · ')
+                "
+                >+{{ file.collections.length - 2 }}</span
+              >
+            </span>
+          </button>
+          <Button
+            v-if="file.status === 'ready'"
+            type="button"
+            variant="ghost"
+            size="icon"
+            :class="[
+              mode === 'grid' ? 'absolute top-1 right-1 z-10' : 'relative z-10',
+              copiedId === file.id ? 'text-primary' : 'text-muted-foreground',
+            ]"
+            :aria-label="
+              t('images.quickCopy', {
+                format: copyPreferences.format,
+                name: file.logicalKey,
+              })
+            "
+            :title="t('ui.copy') + ' ' + copyPreferences.format"
+            @click="quickCopy(file)"
           >
-            <span
-              v-if="allImages"
-              class="max-w-28 truncate"
-              :title="
-                file.ownerName ??
-                file.ownerId ??
-                file.guestIp ??
-                t('users.guest')
-              "
-              >{{
-                file.ownerName ??
-                file.ownerId ??
-                file.guestIp ??
-                t("users.guest")
-              }}</span
-            >
-            <span v-if="allImages">·</span>
-            <span
-              >{{
-                (
-                  file.mimeType?.replace("image/", "") ?? t("ui.unknown")
-                ).toUpperCase()
-              }}
-              <span class="mx-1">·</span> {{ size(file.byteSize) }}</span
-            ><span>· {{ file.width ?? "—" }} × {{ file.height ?? "—" }}</span>
-          </div>
-          <div
-            v-if="file.tags?.length || file.collections?.length"
-            class="mt-2 flex min-w-0 items-center gap-1 overflow-hidden"
-          >
-            <span
-              v-for="tag in file.tags.slice(0, 2)"
-              :key="tag.id"
-              class="upload-chip upload-chip-compact min-w-0 max-w-[45%]"
-              :title="t('organization.tags') + ': ' + tag.name"
-              ><Tag /><span class="truncate">{{ tag.name }}</span></span
-            >
-            <span
-              v-if="file.tags.length > 2"
-              class="shrink-0 text-[11px] text-muted-foreground"
-              :title="
-                t('organization.tags') +
-                ': ' +
-                file.tags
-                  .slice(2)
-                  .map((tag) => tag.name)
-                  .join(' · ')
-              "
-              >+{{ file.tags.length - 2 }}</span
-            >
-            <span
-              v-for="collection in file.collections?.slice(0, 2)"
-              :key="collection.id"
-              class="upload-chip upload-chip-compact upload-chip-collection min-w-0 max-w-[45%]"
-              :title="t('organization.collections') + ': ' + collection.name"
-              ><Folder /><span class="truncate">{{
-                collection.name
-              }}</span></span
-            >
-            <span
-              v-if="file.collections && file.collections.length > 2"
-              class="shrink-0 text-[11px] text-muted-foreground"
-              :title="
-                t('organization.collections') +
-                ': ' +
-                file.collections
-                  .slice(2)
-                  .map((collection) => collection.name)
-                  .join(' · ')
-              "
-              >+{{ file.collections.length - 2 }}</span
-            >
-          </div>
-        </button>
+            <Check v-if="copiedId === file.id" /><Copy v-else />
+          </Button>
+        </div>
         <span
           v-if="mode === 'list'"
           class="hidden pr-3 text-xs text-muted-foreground lg:block"
@@ -1433,7 +1591,7 @@ async function navigate(direction: -1 | 1) {
       </article>
     </div>
     <footer
-      v-if="files.data.value"
+      v-if="files.data.value?.total"
       class="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-muted-foreground"
     >
       <span>{{ t("images.total", { count: files.data.value.total }) }}</span>
@@ -1450,7 +1608,11 @@ async function navigate(direction: -1 | 1) {
             {{ t("ui.perPage", { count: n }) }}
           </option>
         </select>
-        <nav :aria-label="t('ui.pagination')" class="flex items-center gap-1">
+        <nav
+          v-if="totalPages > 1"
+          :aria-label="t('ui.pagination')"
+          class="flex items-center gap-1"
+        >
           <Button
             variant="outline"
             size="icon-sm"
@@ -1511,10 +1673,7 @@ async function navigate(direction: -1 | 1) {
         </form>
       </div>
     </footer>
-    <UploadPanel
-      v-model:open="uploading"
-      :collection-id="canUpload ? collectionId : undefined"
-    /><FileDetail
+    <FileDetail
       v-if="selected"
       :key="selected"
       :id="selected"
@@ -1594,6 +1753,32 @@ async function navigate(direction: -1 | 1) {
 </template>
 
 <style scoped>
+.selection-bar {
+  position: sticky;
+  top: 0.5rem;
+}
+.file-open > span:not(.sr-only) {
+  position: relative;
+}
+.selection-bar ~ div .file-item :focus-visible {
+  scroll-margin-top: 12rem;
+}
+.selection-dock {
+  inset-inline: 0.75rem;
+  bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  margin-inline: auto;
+  max-width: 26rem;
+}
+.selection-dock :deep(button) {
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+}
+.has-selection-dock {
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+}
+.has-selection-dock :focus-visible {
+  scroll-margin-bottom: calc(5rem + env(safe-area-inset-bottom));
+}
 .image-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));

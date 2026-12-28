@@ -18,7 +18,10 @@ const forwardedProps = useForwardProps(delegatedProps);
   <DialogTitle
     v-bind="forwardedProps"
     :class="
-      cn('pr-6 text-lg font-semibold leading-7 tracking-tight', props.class)
+      cn(
+        'min-w-0 pr-6 [overflow-wrap:anywhere] text-lg font-semibold leading-7 tracking-tight',
+        props.class,
+      )
     "
   >
     <slot />

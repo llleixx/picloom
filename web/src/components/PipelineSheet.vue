@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { useDraftGuard } from "@/lib/draft-guard";
+import DiscardChangesDialog from "@/components/DiscardChangesDialog.vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { t, locale } from "@/lib/i18n";
 import { api, ApiError, errorText, queryClient, notify } from "@/lib/api";
@@ -26,6 +28,7 @@ const conflict = ref(false);
 const fieldErrors = ref<Array<{ path: string; message: string }>>([]);
 const busy = ref(false),
   error = ref("");
+const guard = useDraftGuard(open, busy, () => form.value);
 const plugins = useQuery({
   queryKey: ["plugins"],
   queryFn: ({ signal }) => api<PackageView[]>("/api/plugins", { signal }),
@@ -43,6 +46,7 @@ async function load() {
   busy.value = true;
   error.value = "";
   form.value = undefined;
+  guard.markClean();
   try {
     form.value = props.id
       ? await api<PipelineView>("/api/pipelines/" + props.id)
@@ -54,6 +58,8 @@ async function load() {
           steps: [],
           references: [],
         };
+    await nextTick();
+    guard.markClean();
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -79,6 +85,8 @@ async function save() {
       },
     );
     form.value = saved;
+    await nextTick();
+    guard.markClean();
     await Promise.all(
       ["pipelines", "profiles"].map((key) =>
         queryClient.invalidateQueries({ queryKey: [key] }),
@@ -104,7 +112,13 @@ async function save() {
 }
 </script>
 <template>
-  <Sheet v-model:open="open"
+  <Sheet
+    :open="open"
+    @update:open="
+      (value) => {
+        if (!value) guard.close();
+      }
+    "
     ><SheetContent
       side="right"
       :busy="busy"
@@ -139,7 +153,7 @@ async function save() {
         @submit.prevent="save"
         class="flex min-h-0 flex-1 flex-col"
       >
-        <div class="editor-body">
+        <fieldset class="editor-body" :disabled="busy">
           <div class="grid gap-4 sm:grid-cols-2">
             <label class="field"
               >{{ t("pipelines.name")
@@ -190,13 +204,13 @@ async function save() {
               >{{ t("ui.reload") }}</Button
             >
           </div>
-        </div>
+        </fieldset>
         <div class="editor-footer">
           <Button
             type="button"
             variant="outline"
             :disabled="busy"
-            @click="open = false"
+            @click="guard.close"
             >{{ t("ui.cancel") }}</Button
           >
           <Button type="submit" :loading="busy" :disabled="busy">{{
@@ -222,4 +236,5 @@ async function save() {
       <p v-else role="status" class="subtle px-6 py-5">{{ t("ui.loading") }}</p>
     </SheetContent></Sheet
   >
+  <DiscardChangesDialog :leave="guard.leave" />
 </template>

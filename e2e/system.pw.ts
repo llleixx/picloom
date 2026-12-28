@@ -27,7 +27,7 @@ test("PostgreSQL hides backup actions without requesting the backup list", async
     page.getByRole("button", { name: "Create Backup", exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Restore Backup", exact: true }),
+    page.getByRole("button", { name: "Import backup", exact: true }),
   ).toHaveCount(0);
   expect(requests).toEqual([]);
 });

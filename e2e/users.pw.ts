@@ -43,8 +43,9 @@ test("administrator creates a member; member and guest upload with isolated work
       g.getByRole("link", { name: "Sign in", exact: true }),
     ).toBeVisible();
     await expect(
-      g.getByRole("button", { name: "Choose files", exact: true }),
-    ).toBeDisabled();
+      g.getByRole("link", { name: "Sign in to upload", exact: true }),
+    ).toBeVisible();
+    await expect(g.getByTestId("upload-input")).toHaveCount(0);
     await m.goto(service.url + "/app/images");
     await m.getByLabel("Username", { exact: true }).fill("alice");
     await m.getByLabel("Password", { exact: true }).fill("member-password-123");

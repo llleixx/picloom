@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { useDraftGuard } from "@/lib/draft-guard";
+import DiscardChangesDialog from "@/components/DiscardChangesDialog.vue";
 import { canManageUser } from "../../../shared/roles";
 import { ref, reactive, computed } from "vue";
 import { useQuery } from "@tanstack/vue-query";
-import { Plus, Search } from "lucide-vue-next";
+import { Plus } from "lucide-vue-next";
 import { api, errorText, queryClient, session, notify } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import type { UserView, UploadProfileView } from "../../../shared/api";
@@ -12,6 +14,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import SearchField from "@/components/SearchField.vue";
 import { Button } from "@/components/ui/button";
 import ActionMenu from "@/components/ActionMenu.vue";
 import ActionMenuItem from "@/components/ActionMenuItem.vue";
@@ -60,6 +63,17 @@ const draft = reactive({
   status: "active" as "active" | "disabled",
   profileIds: [] as string[],
 });
+function snapshot() {
+  return {
+    ...draft,
+    password: !!draft.password,
+    profileIds: [...draft.profileIds].sort(),
+  };
+}
+const guard = useDraftGuard(open, busy, snapshot, () => {
+  error.value = "";
+  draft.password = "";
+});
 function edit(user?: UserView) {
   Object.assign(draft, {
     maxSizeMiB:
@@ -73,6 +87,7 @@ function edit(user?: UserView) {
     profileIds: [...(user?.profileIds ?? [])],
   });
   error.value = "";
+  guard.markClean();
   open.value = true;
 }
 async function refresh() {
@@ -99,7 +114,14 @@ async function save() {
         profileIds: draft.profileIds,
       }),
     });
-    open.value = false;
+    // Password reset and account details are separate operations.
+    if (draft.id && draft.password) {
+      guard.markClean({ ...snapshot(), password: false });
+      notify({ key: "ui.saved" });
+    } else {
+      draft.password = "";
+      open.value = false;
+    }
     await refresh();
   } catch (e) {
     error.value = errorText(e);
@@ -138,7 +160,8 @@ async function resetPassword() {
       body: JSON.stringify({ password: draft.password }),
     });
     draft.password = "";
-    open.value = false;
+    if (guard.dirty.value) notify({ key: "ui.saved" });
+    else open.value = false;
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -150,26 +173,15 @@ async function resetPassword() {
 <template>
   <section>
     <header class="page-header">
-      <div class="min-w-0">
-        <h1 class="page-heading">{{ t("users.title") }}</h1>
-        <p class="mt-2 subtle">{{ t("users.subtitle") }}</p>
-      </div>
+      <h1 class="page-heading">{{ t("users.title") }}</h1>
       <Button @click="edit()"><Plus />{{ t("ui.create") }}</Button>
     </header>
     <div class="mb-5 flex flex-wrap items-center gap-2">
-      <div class="relative min-w-48 flex-1">
-        <Search
-          :size="16"
-          class="pointer-events-none absolute left-3 top-2.5 text-muted-foreground"
-        />
-        <Input
-          v-model="search"
-          :aria-label="t('users.search')"
-          :placeholder="t('users.search')"
-          class="pl-9"
-          @update:model-value="page = 1"
-        />
-      </div>
+      <SearchField
+        v-model="search"
+        :label="t('users.search')"
+        @update:model-value="page = 1"
+      />
       <select
         v-model="status"
         :aria-label="t('users.status')"
@@ -194,20 +206,30 @@ async function resetPassword() {
         t("ui.retry")
       }}</Button>
     </div>
-    <p
+    <div
       v-else-if="!users.data.value?.items.length"
-      class="py-16 text-center subtle"
+      class="space-y-4 py-16 text-center"
     >
-      {{ t("users.empty") }}
-    </p>
-    <div v-else class="divide-y border-y">
+      <p class="subtle" role="status">{{ t("users.empty") }}</p>
+      <Button
+        v-if="status"
+        variant="outline"
+        @click="
+          search = '';
+          status = '';
+          page = 1;
+        "
+        >{{ t("users.clearFilters") }}</Button
+      >
+    </div>
+    <div v-else class="record-list">
       <article
         v-for="user in users.data.value.items"
         :key="user.id"
         class="flex items-start justify-between gap-4 py-3"
       >
         <div class="min-w-0">
-          <h2 class="break-words font-medium">{{ user.username }}</h2>
+          <h2 class="break-words font-semibold">{{ user.username }}</h2>
           <p class="mt-1 subtle">
             {{
               user.role === "owner"
@@ -267,10 +289,7 @@ async function resetPassword() {
       :open="open"
       @update:open="
         (value) => {
-          if (!value && !busy) {
-            open = false;
-            error = '';
-          }
+          if (!value) guard.close();
         }
       "
       ><SheetContent
@@ -385,10 +404,7 @@ async function resetPassword() {
               type="button"
               variant="outline"
               :disabled="busy"
-              @click="
-                open = false;
-                error = '';
-              "
+              @click="guard.close"
               >{{ t("ui.cancel") }}</Button
             ><Button
               :loading="busy && !resetting"
@@ -400,6 +416,7 @@ async function resetPassword() {
         </form>
       </SheetContent></Sheet
     >
+    <DiscardChangesDialog :leave="guard.leave" />
     <Dialog
       :open="!!deleting"
       @update:open="

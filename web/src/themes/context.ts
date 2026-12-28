@@ -33,7 +33,6 @@ import {
   ApiError,
   clearPrivateQueries,
   clearSession,
-  copy,
   errorText,
   errorValue,
   messageText,
@@ -55,14 +54,14 @@ import {
   uploads,
   enqueue,
   enqueueUrls,
-  cancelUpload,
-  resumeUpload,
-  dismissUpload,
+  getUploadQueue,
+  uploadActions,
+  uploadLinks,
+  isPendingUpload,
 } from "../lib/uploads";
 import {
   copyFormats,
   copyPreferences,
-  formatLink,
   type CopyFormat,
 } from "../lib/link-formats";
 import { safeReturn } from "../lib/safe-return";
@@ -154,16 +153,23 @@ export function createThemeRuntime(
         if (e instanceof ApiError && e.status === 401) clearSession();
         else throw e;
       }
-      const [profiles, defaults] = await Promise.all([
+      const [profiles, defaults] = await Promise.allSettled([
         api<UploadProfileView[]>("/api/upload-profiles", {}, false),
         api<UploadDefaults>("/api/upload-defaults", {}, false),
       ]);
       if (generation !== refreshGeneration) return;
-      state.profiles = profiles;
+      if (profiles.status === "rejected") throw profiles.reason;
+      state.profiles = profiles.value;
+      if (defaults.status === "rejected")
+        state.error = errorValue(defaults.reason);
       const remembered = localStorage.getItem(preferenceKey());
-      state.selected = profiles.some((p) => p.id === remembered && p.enabled)
+      state.selected = profiles.value.some(
+        (p) => p.id === remembered && p.available,
+      )
         ? remembered!
-        : defaults.defaultProfileId || "";
+        : defaults.status === "fulfilled"
+          ? defaults.value.defaultProfileId || ""
+          : "";
     } catch (e) {
       if (generation === refreshGeneration) {
         state.profiles = [];
@@ -204,17 +210,13 @@ export function createThemeRuntime(
         encodeURIComponent(location.pathname + location.search),
     );
   });
-  const pending = () =>
-    uploads.some((u) =>
-      ["queued", "uploading", "processing"].includes(u.status),
-    );
   window.addEventListener("beforeunload", (e) => {
-    if (pending()) {
+    if (uploads.some(isPendingUpload)) {
       e.preventDefault();
       e.returnValue = "";
     }
   });
-  function snapshot(): Snapshot {
+  function createSnapshot(builtin: boolean): Snapshot {
     return {
       organization: organization() ?? { tagIds: [], collectionIds: [] },
       page: state.page,
@@ -244,20 +246,7 @@ export function createThemeRuntime(
           : p.reason,
       })),
       selectedProfileId: state.selected,
-      uploads: uploads
-        .filter((u) => !u.replaceId)
-        .map((u) => ({
-          id: u.id,
-          name: u.file.name,
-          size: u.file.size,
-          profileName: u.profileName,
-          sourceUrl: u.sourceUrl,
-          status: u.status,
-          progress: u.progress,
-          resumable: u.resumable,
-          error: u.error === undefined ? undefined : messageText(u.error),
-          result: u.result ? { ...u.result } : undefined,
-        })),
+      uploads: getUploadQueue(builtin),
       loading: state.loading,
       error: messageText(state.error),
       login: { ...state.login, error: messageText(state.login.error) },
@@ -276,12 +265,14 @@ export function createThemeRuntime(
     syncLanguages();
     const stops = new Set<WatchStopHandle>();
     const config: Config = structuredClone(view.config ?? {});
+    const builtin = view.source === "builtin";
+    const snapshot = () => createSnapshot(builtin);
     const ctx: ThemeContext = {
       apiVersion: 1,
       config,
       getSnapshot: snapshot,
       subscribe(listener) {
-        const stop = watch(snapshot, (s) => listener(s), { deep: true });
+        const stop = watch(snapshot, (value) => listener(value));
         stops.add(stop);
         listener(snapshot());
         return () => {
@@ -375,34 +366,13 @@ export function createThemeRuntime(
             notify({ key: "ui.invalidParametersOrProcessingLimitExceeded" });
           }
         },
-        async cancel(id) {
-          const u = uploads.find((u) => u.id === id && !u.replaceId);
-          if (u) await cancelUpload(u);
-        },
-        resume(id) {
-          const u = uploads.find((u) => u.id === id && !u.replaceId);
-          if (u) resumeUpload(u);
-        },
-        async dismiss(id) {
-          const u = uploads.find((u) => u.id === id && !u.replaceId);
-          if (u) await dismissUpload(u);
-        },
+        ...uploadActions,
       },
       links: {
-        format(url) {
-          return formatLink(url, copyPreferences.format);
-        },
-        copy(url) {
-          return copy(formatLink(url, copyPreferences.format));
-        },
-        copyAll() {
-          return copy(
-            uploads
-              .filter((u) => !u.replaceId && u.result)
-              .map((u) => formatLink(u.result!.url, copyPreferences.format))
-              .join("\n"),
-          );
-        },
+        ...uploadLinks,
+        // Third-party themes may bind the SDK's zero-argument method directly
+        // as a click listener. Only the built-in queue passes a batch ID.
+        copyAll: builtin ? uploadLinks.copyAll : () => uploadLinks.copyAll(),
         setPreferences(format, auto) {
           if (copyFormats.includes(format as CopyFormat)) {
             copyPreferences.format = format as CopyFormat;

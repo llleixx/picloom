@@ -133,6 +133,9 @@ test("manage instances, groups, profiles and chains, then upload multiple copies
     })
     .click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveAccessibleName(
+    /Independent copy/,
+  );
   await page
     .getByRole("button", { name: "Confirm delete", exact: true })
     .click();

@@ -1,5 +1,5 @@
 import { copyPreferences, formatLink } from "./link-formats";
-import { reactive } from "vue";
+import { computed, reactive } from "vue";
 import type {
   ClientSettings,
   FileView,
@@ -13,6 +13,7 @@ import {
   copy,
   decodeError,
   errorValue,
+  messageText,
   type DisplayMessage,
   onUnauthorized,
   queryClient,
@@ -42,6 +43,76 @@ interface Transfer {
   controller?: AbortController;
 }
 export const uploads = reactive<UploadItem[]>([]);
+// Replacements have their own progress and completion UI.
+export const libraryUploads = computed(() =>
+  uploads.filter((item) => !item.replaceId),
+);
+export function isPendingUpload(item: UploadItem) {
+  return (
+    item.status === "queued" ||
+    item.status === "uploading" ||
+    item.status === "processing"
+  );
+}
+
+export function getUploadQueue(compactErrors = true) {
+  return libraryUploads.value.map((u) => ({
+    id: u.id,
+    batchId: u.batchId,
+    name: u.file.name,
+    size: u.file.size,
+    profileName: u.profileName,
+    sourceUrl: u.sourceUrl,
+    status: u.status,
+    progress: u.progress,
+    resumable: u.resumable,
+    error:
+      u.error === undefined
+        ? undefined
+        : compactErrors && u.error instanceof ApiError
+          ? u.error.message
+          : messageText(u.error),
+    requestId: u.error instanceof ApiError ? u.error.requestId : undefined,
+    result: u.result ? { ...u.result } : undefined,
+  }));
+}
+
+export const uploadLinks = {
+  format(url: string) {
+    return formatLink(url, copyPreferences.format);
+  },
+  copy(url: string) {
+    return copy(formatLink(url, copyPreferences.format));
+  },
+  async copyAll(batchId?: string) {
+    const links = libraryUploads.value
+      .filter(
+        (u) => u.result && (batchId === undefined || u.batchId === batchId),
+      )
+      .map((u) => formatLink(u.result!.url, copyPreferences.format));
+    if (links.length) await copy(links.join("\n"));
+  },
+};
+
+export const uploadActions = {
+  clearCompleted() {
+    const retained = uploads.filter((item) => item.replaceId || !item.result);
+    uploads.splice(0, uploads.length, ...retained);
+  },
+  async cancel(id: string) {
+    const item = libraryUploads.value.find((u) => u.id === id);
+    if (item) await cancelUpload(item);
+  },
+  resume(id: string) {
+    const item = libraryUploads.value.find((u) => u.id === id);
+    if (item) resumeUpload(item);
+  },
+  async dismiss(id: string) {
+    const item = libraryUploads.value.find((u) => u.id === id);
+    if (item) await dismissUpload(item);
+  },
+};
+
 const transfers = new Map<string, Transfer>();
 let active = 0;
 // Queue and batch IDs are local to this page; no secure-context API is needed.
@@ -147,8 +218,8 @@ export async function cancelUpload(item: UploadItem) {
   transfers.delete(item.id);
 }
 export async function dismissUpload(item: UploadItem) {
-  if (!["failed", "cancelled"].includes(item.status)) return;
-  await cancelUpload(item);
+  if (isPendingUpload(item)) return;
+  if (item.status !== "success") await cancelUpload(item);
   const index = uploads.findIndex((upload) => upload.id === item.id);
   if (index >= 0) uploads.splice(index, 1);
 }
@@ -329,6 +400,14 @@ async function run(
     throw error;
   }
 }
+// Coalesce bursts of completions, but keep the library fresh on long uploads.
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+function refreshLibrary() {
+  clearTimeout(refreshTimer);
+  refreshTimer = undefined;
+  void queryClient.invalidateQueries({ queryKey: ["files"] });
+  void queryClient.invalidateQueries({ queryKey: ["organization"] });
+}
 let pumping = false;
 async function pump() {
   if (pumping || !uploads.some((item) => item.status === "queued")) return;
@@ -384,8 +463,6 @@ async function pump() {
           item.status = "success";
           item.result = result;
           transfers.delete(item.id);
-          void queryClient.invalidateQueries({ queryKey: ["files"] });
-          void queryClient.invalidateQueries({ queryKey: ["organization"] });
         })
         .catch((error) => {
           if (item.status === "cancelled") return;
@@ -394,28 +471,17 @@ async function pump() {
         })
         .finally(() => {
           active--;
-          if (item.replaceId)
-            void queryClient.invalidateQueries({ queryKey: ["files"] });
-          void queryClient.invalidateQueries({ queryKey: ["organization"] });
+          if (item.replaceId || (!active && !uploads.some(isPendingUpload))) {
+            if (refreshTimer || item.result || item.replaceId) refreshLibrary();
+          } else if (item.result) {
+            refreshTimer ??= setTimeout(refreshLibrary, 250);
+          }
           if (copyPreferences.auto && !item.replaceId) {
-            const batch = uploads.filter(
+            const batch = libraryUploads.value.filter(
               (upload) => upload.batchId === item.batchId,
             );
-            if (
-              batch.every((upload) =>
-                ["success", "failed", "cancelled"].includes(upload.status),
-              )
-            ) {
-              const results = batch.filter((upload) => upload.result);
-              if (results.length)
-                void copy(
-                  results
-                    .map((upload) =>
-                      formatLink(upload.result!.url, copyPreferences.format),
-                    )
-                    .join("\n"),
-                );
-            }
+            if (!batch.some(isPendingUpload))
+              void uploadLinks.copyAll(item.batchId);
           }
           pump();
         });

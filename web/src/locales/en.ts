@@ -1,5 +1,7 @@
+import { uploadMessages } from "../../../shared/upload-messages";
 // UI copy lives here. Keep keys stable when editing English wording.
 export const en = {
+  ...uploadMessages["en-US"],
   "organization.title": "Tags & collections",
   "organization.tags": "Tags",
   "organization.collections": "Collections",
@@ -9,6 +11,11 @@ export const en = {
   "organization.searchTags": "Search tags",
   "organization.searchCollections": "Search collections",
   "organization.empty": "No items found",
+  "organization.noTags": "No tags yet",
+  "organization.noMatches": "No matching results",
+  "organization.noCollections": "No collections yet",
+  "organization.noMatchingTags": "No tags found for “{query}”",
+  "organization.noMatchingCollections": "No collections found for “{query}”",
   "organization.removeItem": "Remove {name}",
   "organization.sameOwner":
     "Select images belonging to the same registered user to organize them.",
@@ -17,9 +24,8 @@ export const en = {
   "organization.addSelected": "Add selected",
   "organization.removeSelected": "Remove selected",
   "organization.saved": "Changes saved.",
-  "organization.newTag": "New tag",
-  "organization.newCollection": "New collection",
-  "organization.new": "New",
+  "organization.newTag": "Create tag",
+  "organization.newCollection": "Create collection",
   "organization.myTags": "My tags",
   "organization.myCollections": "My collections",
   "organization.renameTag": "Rename tag",
@@ -76,7 +82,7 @@ export const en = {
   "images.deleteReplicasTitle": "Delete {count} replicas?",
   "images.deleteImagesTitle": "Delete {count} images?",
   "images.deleteSelectedReplicas": "Delete selected replicas",
-  "storage.deleteSourceTitle": "Delete storage source?",
+  "storage.deleteSourceTitle": "Delete storage source “{name}”?",
   "cleanup.result": "Cleanup result",
   "cleanup.scopeNote":
     "Clean up current images in the background. Later uploads and imports are excluded.",
@@ -115,6 +121,8 @@ export const en = {
   "ui.disabled": "Disabled",
   "linkBuilder.defaultConflict":
     "Default values differ; enter a value explicitly.",
+  "themes.previewSaved": "Preview uses the last saved configuration.",
+  "themes.saveAndApply": "Save and set as default",
   "themes.removeObject": "Remove entire group (all languages and settings)",
   "themes.chooseLanguage": "Choose a default language",
   "themes.siteLanguageHelp":
@@ -142,7 +150,7 @@ export const en = {
   "themes.fallback": "Using the default theme.",
   "themes.trust":
     "Themes run trusted browser code and login themes can read entered credentials. Install only themes you trust.",
-  "themes.uploadPackage": "Upload theme package",
+  "themes.uploadPackage": "Upload package",
   "themes.packageHint": "ZIP only. Up to 20 MB.",
   "themes.upload": "Upload ZIP (up to 20 MB)",
   "themes.restore": "Restore default theme",
@@ -167,7 +175,6 @@ export const en = {
   "themes.uninstallConfirm": "Uninstall theme",
   "themes.uninstalled": "Theme uninstalled",
   "themes.disableBeforeUninstall": "Disable this theme before uninstalling.",
-  "themes.noConfig": "This theme has no configuration options.",
   "themes.saveConfig": "Save configuration",
   "themes.previewHome": "Preview home",
   "themes.previewLogin": "Preview login",
@@ -270,6 +277,7 @@ export const en = {
     "Limits apply per IP. Blank: no additional limit; daily limit 0: uploads disabled. Resets at 00:00 UTC.",
   "limits.reached": "Daily upload limit reached. Try again after 00:00 UTC.",
 
+  "backup.imported": "Backup imported. Choose Restore to apply it.",
   "backup.delete": "Delete Backup",
   "backup.deleteHint":
     "Delete this backup file? Current site data is unaffected. This cannot be undone.",
@@ -280,7 +288,7 @@ export const en = {
   "backup.sensitive":
     "Backups contain passwords and encryption keys. Keep them private.",
   "backup.create": "Create Backup",
-  "backup.upload": "Restore Backup",
+  "backup.upload": "Import backup",
   "backup.download": "Download",
   "backup.restore": "Restore",
   "backup.empty": "No backups yet",
@@ -327,9 +335,8 @@ export const en = {
   "images.blocked": "Blocked",
   "images.blockedHint": "Public access is blocked.",
   "images.restoreAccess": "Restore access",
+  "users.clearFilters": "Clear filters",
   "users.title": "Users",
-  "users.subtitle":
-    "Manage accounts, roles, upload limits, and profile permissions.",
   "users.member": "Member",
   "users.active": "Active",
   "users.deleteTitle": "Delete user {username}?",
@@ -455,6 +462,13 @@ export const en = {
   "images.selectPage": "Select page",
   "images.selectedCount": "{count} selected",
   "images.selectImage": "Select {name}",
+  "images.quickCopy": "Copy {format} link for {name}",
+  "images.clearSearch": "Clear search",
+  "images.noMatches": "No images found for “{query}”",
+  "images.filteredEmpty": "Try a different file status or remove a filter.",
+  "images.resetStatus": "Show ready images",
+  "images.startUploading": "Upload an image to get started.",
+  "images.moreActions": "More selection actions",
   "images.copySelected": "Copy links",
   "images.copyReadyOnly":
     "Links can only be copied when all selected images are ready.",
@@ -497,8 +511,6 @@ export const en = {
   "system.diskUsage": "{used} used, {available} available",
   "statistics.noFormatData": "No data for this measure.",
   "system.title": "System",
-  "system.description":
-    "View usage statistics, local storage, background tasks, and backups.",
   "system.images": "Ready images",
   "system.originalBytes": "Original size",
   "system.uptime": "Service uptime",
@@ -535,8 +547,6 @@ export const en = {
   "settings.cacheHint":
     "Controls browser and CDN caching through response headers, not server cache capacity. Default: 300 seconds; 0 revalidates before reuse. Cached images may remain visible until expiry after deletion or rule changes.",
   "settings.title": "Settings",
-  "settings.description":
-    "Configure site information, upload and processing limits, hotlink protection, and caching.",
   "settings.publicImageAccess": "Public image access",
   "settings.blockedImageUrl": "Blocked image placeholder URL",
   "settings.blockedImageHint":
@@ -555,6 +565,13 @@ export const en = {
   "settings.emptyHint": "Allows direct links and clients that omit Referer.",
   "settings.limitations":
     "Referer checks apply to requests reaching this service. Existing CDN caches and storage redirects are outside these checks.",
+  "settings.sections": "Settings sections",
+  "settings.unsaved": "Unsaved changes",
+  "settings.leave": "Leave settings?",
+  "settings.leaveHint":
+    "Your changes will be lost if you leave without saving.",
+  "settings.stay": "Keep editing",
+  "settings.discard": "Discard changes",
   "settings.saved": "Settings saved",
   "settings.live": "Changes apply immediately.",
 
@@ -619,8 +636,6 @@ export const en = {
   "plugins.enableParameter": "Enable {name}",
 
   "pipelines.title": "Pipelines",
-  "pipelines.description":
-    "Configure reusable upload, post-save, and site-wide access processing steps.",
   "pipelines.name": "Pipeline name",
   "pipelines.kind": "Pipeline type",
   "pipelines.upload": "Upload Pipeline",
@@ -636,22 +651,20 @@ export const en = {
   "pipelines.shared": "Changes apply to all linked profiles on future uploads.",
   "pipelines.global": "Applies to image processing across the site.",
   "pipelines.selectStep": "Select a step to edit.",
-  "pipelines.delete": "Delete pipeline?",
+  "pipelines.delete": "Delete pipeline “{name}”?",
   "pipelines.deleteHint":
     "Steps and their settings will be removed. Pending actions may fail.",
   "pipelines.unavailable": "Unavailable",
 
-  "images.previewLabel": "Preview {name}",
   "images.openLabel": "Open {name}",
   "images.total": "Images: {count}",
-  "account.signedInAs": "Signed in as {name}",
   "tokens.expires": "Expires {date}",
   "configuration.empty": "No configurations yet.",
   "configuration.references": "References: {count}",
   "configuration.members": "Members: {count}",
   "configuration.replicaCount": "Copies: {count}",
   "plugins.usageCount": "References: {count}",
-  "plugins.archiveSize": "Files: {count} · {size} KB unpacked",
+  "plugins.archiveSize": "Files: {count} · {size} unpacked",
   "tasks.attempts": "Attempts: {count}",
   "fields.showSecret": "Show {label}",
   "fields.hideSecret": "Hide {label}",
@@ -688,7 +701,7 @@ export const en = {
   "ui.copyThisTokenNowItIsShown": "Copy this token now. It is shown only once.",
   "ui.newToken": "New token",
   "ui.copyToken": "Copy token",
-  "ui.revokeToken": "Revoke token?",
+  "ui.revokeToken": "Revoke token “{name}”?",
   "tokens.revokeHint": "Apps using this token will lose access immediately.",
   "ui.cancel": "Cancel",
   "ui.revokeToken2": "Revoke token",
@@ -696,11 +709,6 @@ export const en = {
   "ui.storageGroups": "Storage Groups",
   "ui.uploadProfiles": "Upload Profiles",
   "ui.accessPipeline": "Access Pipeline",
-  "ui.configureStorageConnections": "Configure storage connections.",
-  "ui.chooseStorageTargetsAndCopies":
-    "Choose storage targets and number of copies.",
-  "ui.setPathsStorageProcessingAndActions":
-    "Set paths, storage, processing, and actions.",
   "ui.appliesToFutureImageProcessingRequestsSite":
     "Applies to future image processing requests site-wide.",
   "ui.invalidValue": "Invalid value",
@@ -769,7 +777,7 @@ export const en = {
   "ui.processing": "Processing…",
   "ui.save": "Save",
   "ui.reload": "Reload",
-  "ui.deleteConfiguration": "Delete configuration?",
+  "ui.deleteConfiguration": "Delete configuration “{name}”?",
   "ui.existingImagesAreKeptPendingActionsMay":
     "Existing images are kept. Pending actions may fail if their settings are removed.",
   "ui.confirmDelete": "Confirm delete",
@@ -815,7 +823,7 @@ export const en = {
   "ui.pluginLoaded": "Plugin loaded",
   "ui.pluginUninstalled": "Plugin uninstalled",
   "ui.plugins": "Plugins",
-  "ui.installPluginsForStoragePathsProcessingAnd":
+  "plugins.ownerHint":
     "Only the Owner can install, reload, or uninstall plugin packages.",
   "ui.uploadPackage": "Upload package",
   "ui.zipOnlyUpTo20Mb512":
@@ -823,6 +831,7 @@ export const en = {
   "ui.noPluginsInstalled": "No plugins installed.",
   "ui.builtIn": "Built-in",
   "ui.loaded": "Loaded",
+  "ui.pageLoadFailed": "Couldn’t load the requested page.",
   "ui.loadFailed": "Load failed",
   "ui.removeAllUsesBeforeUninstalling":
     "Remove all references before uninstalling.",
@@ -1051,10 +1060,12 @@ export const en = {
   "plugins.loadError":
     "Plugin failed to load. Check the package and API version.",
   "groups.memberWeight": "Member {number} weight",
+  "uploads.pending": "Uploading · {count} left",
   "uploads.progress": "Uploading {progress}%",
   "errors.httpStatus": "Request failed ({status}).",
   "errors.requestId": " · Request {id}",
   "processing.integerRange": "{field} must be an integer from 1 to {max}.",
+  "marketplace.uploadHelp": "Upload info",
   "marketplace.tab.installed": "Installed",
   "marketplace.tab.market": "Marketplace",
   "marketplace.official": "Official",

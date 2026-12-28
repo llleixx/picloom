@@ -78,6 +78,6 @@ test("browse, filter, and install community plugins and official themes from mar
 
   await page.getByRole("tab", { name: "Installed", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: /Example · v1\.3\.0/ }),
+    page.getByRole("heading", { name: /Example v1\.3\.0/ }),
   ).toBeVisible();
 });

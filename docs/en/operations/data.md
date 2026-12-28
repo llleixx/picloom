@@ -29,7 +29,7 @@ Backup limits: `5 GiB` maximum compressed archive size, `50 GiB` maximum expande
 
 The backup must match the running Picloom version. Restore checks the database schema and upgrades recognized older schemas automatically. Existing tokens keep their original upload access.
 
-1. Under **System → Maintenance → Backup & Restore**, click **Restore Backup** to upload a `.tar.gz` archive (this only adds it to the list without overwriting data), or pick an existing backup in the list.
+1. Under **System → Maintenance → Backup & Restore**, click **Import backup** to upload a `.tar.gz` archive (this only adds it to the list without overwriting data), or pick an existing backup in the list.
 2. Click **Restore** next to the target backup, confirm **Restore** in the dialog, and sign in again after completion.
 
 | Item                          | Behavior after restore                                                                                                                                                                                       |

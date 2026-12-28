@@ -5,7 +5,7 @@ import AccessLinkBuilder from "./AccessLinkBuilder.vue";
 import DeleteScope from "./DeleteScope.vue";
 import ProcessingResults from "./ProcessingResults.vue";
 import { t } from "@/lib/i18n";
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { ChevronLeft, ChevronRight, Copy, UserRound, X } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
@@ -236,8 +236,6 @@ function navigateKey(event: KeyboardEvent) {
     emit("next");
   }
 }
-onMounted(() => window.addEventListener("keydown", navigateKey));
-onUnmounted(() => window.removeEventListener("keydown", navigateKey));
 watch(
   () => file.value?.status,
   (status, old) => {
@@ -374,6 +372,7 @@ async function remove() {
     "
   >
     <SheetContent
+      @keydown="navigateKey"
       hide-close
       class="flex h-dvh w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
     >
@@ -420,7 +419,7 @@ async function remove() {
             >
           </div>
         </div>
-        <div class="flex shrink-0 gap-0.5">
+        <div class="flex shrink-0 gap-0.5 max-sm:[&>button]:size-10">
           <Button
             variant="ghost"
             size="icon-sm"

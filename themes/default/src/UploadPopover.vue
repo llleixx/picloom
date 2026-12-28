@@ -13,7 +13,7 @@ function close(event: PointerEvent) {
     root.value?.removeAttribute("open");
 }
 function escape(event: KeyboardEvent) {
-  if (event.key !== "Escape" || !root.value?.open) return;
+  if (event.isComposing || event.key !== "Escape" || !root.value?.open) return;
   event.preventDefault();
   event.stopPropagation();
   dismiss();

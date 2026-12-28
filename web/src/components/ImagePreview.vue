@@ -10,6 +10,7 @@ const props = defineProps<{
   alt?: string;
   contain?: boolean;
   thumbnail?: boolean;
+  compact?: boolean;
 }>();
 const failed = ref(false),
   attempt = ref(0);
@@ -61,25 +62,34 @@ watch(
 <template>
   <div
     ref="container"
-    class="checker flex h-full min-h-24 w-full items-center justify-center overflow-hidden"
+    class="checker flex h-full w-full items-center justify-center overflow-hidden"
+    :class="!thumbnail && 'min-h-24'"
   >
-    <div
-      v-if="failed"
-      class="flex flex-col items-center gap-2 p-4 text-muted-foreground"
-    >
-      <ImageOff :size="24" /><span class="text-xs">{{
-        t("ui.imageFailedToLoad")
-      }}</span
-      ><Button
-        variant="ghost"
-        size="sm"
-        @click.stop="
-          failed = false;
-          attempt++;
-        "
-        ><RotateCw :size="14" />{{ t("ui.retry") }}</Button
+    <slot v-if="failed" name="fallback">
+      <div
+        class="flex flex-col items-center gap-2 text-muted-foreground"
+        :class="!compact && 'p-4'"
       >
-    </div>
+        <template v-if="!compact">
+          <ImageOff :size="24" />
+          <span class="text-xs">{{ t("ui.imageFailedToLoad") }}</span>
+        </template>
+        <Button
+          type="button"
+          class="relative z-10"
+          variant="ghost"
+          :size="compact ? 'icon-sm' : 'sm'"
+          :title="compact ? t('ui.imageFailedToLoad') : undefined"
+          @click.stop="
+            failed = false;
+            attempt++;
+          "
+          ><RotateCw :size="14" /><span :class="compact && 'sr-only'">{{
+            t("ui.retry")
+          }}</span></Button
+        >
+      </div>
+    </slot>
     <img
       v-else-if="!thumbnail || thumbnailUrl"
       :key="`${src}:${attempt}`"
