@@ -37,6 +37,7 @@ export class TaskExecutor {
   private dispatching?: Promise<string[]>;
   private mutex = new Mutex();
   private cleanupMutex = new Mutex();
+  private taskStateMutex = new Mutex();
   private cleaning = new Set<string>();
   private running = new Map<
     string,
@@ -416,8 +417,13 @@ export class TaskExecutor {
     await r.saveFile(current, previous);
     return !unresolved;
   }
+  // PostgreSQL can reject a completion while another task's claim is committing,
+  // even for distinct rows. Only serialize the database work, never plugin I/O.
+  private taskTransaction<T>(operation: (r: Repositories) => Promise<T>) {
+    return this.taskStateMutex.run(() => this.db.transaction(operation));
+  }
   private async claim(id: string) {
-    return this.db.transaction(async (r) => {
+    return this.taskTransaction(async (r) => {
       const task = await r.task(id);
       if (!task) return null;
       if (task.status !== "pending" || task.next_run_at! > Date.now())
@@ -871,7 +877,7 @@ export class TaskExecutor {
       }
       // Cancellation cannot undo a confirmed write. Publication is checked separately.
       if (!writeCompleted) controller.signal.throwIfAborted();
-      await this.db.transaction(async (r) => {
+      await this.taskTransaction(async (r) => {
         const current = requireValue(await r.task(id));
         if (current.status !== "running") throw new Conflict();
         if (task.kind === "action") {
@@ -911,7 +917,7 @@ export class TaskExecutor {
           await r.saveFile(next, "preparing");
         });
       }
-      await this.db.transaction(async (r) => {
+      await this.taskTransaction(async (r) => {
         const t = requireValue(await r.task(id)),
           f = requireValue(await r.file(file.id));
         if (t.status !== "running") return;
@@ -1069,8 +1075,6 @@ export class TaskExecutor {
           );
           if (this.paused || this.stopping) return started;
           if (!task || this.runningCount(kind) >= this.concurrency(kind)) break;
-          // Claim under the existing admission lock. Concurrent claims can
-          // conflict under PostgreSQL serializable isolation even for distinct tasks.
           let state;
           try {
             state = await this.claim(task.id);
