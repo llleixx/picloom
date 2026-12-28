@@ -208,27 +208,6 @@ if (connectionString) {
       await scope.close();
     }
   });
-  test("PostgreSQL counts each upload once across repeated serialization conflicts", async () => {
-    const scope = await isolated(),
-      db = await openPostgres(scope.url);
-    try {
-      const subject = "u:concurrent",
-        day = "2026-01-01";
-      await db.transaction(async (r) => {
-        // Give each of three other uploads a turn to commit after this snapshot.
-        const count = await r.dailyUploadCount(subject, day);
-        if (count < 3)
-          await db.transaction((other) =>
-            other.recordSuccessfulUpload(subject, day),
-          );
-        await r.recordSuccessfulUpload(subject, day);
-      });
-      expect(await db.read((r) => r.dailyUploadCount(subject, day))).toBe(4);
-    } finally {
-      await db.close();
-      await scope.close();
-    }
-  });
   test("PostgreSQL runtime advertises database and rejects all backup routes", async () => {
     const scope = await isolated(),
       root = await mkdtemp(join(tmpdir(), "star-pg-runtime-"));

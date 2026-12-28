@@ -41,7 +41,7 @@ State transitions must re-read records and verify preconditions inside the trans
 
 ## Transactions & External Operations
 
-The persistence layer retries PostgreSQL transactions up to five times after a serialization conflict and up to twice after a deadlock. It varies the delay between serialization retries to reduce repeated conflicts. **Transaction callbacks may execute more than once and must contain only pure database operations.**
+On PostgreSQL serialization conflicts or deadlocks, the persistence layer automatically retries the transaction up to two times. **Transaction callbacks may execute more than once and must contain only pure database operations.**
 
 Storage I/O, plugin calls, network notifications, and local file deletions must stay outside transactions: register or claim work in a transaction, run external operations outside, then open a new transaction to re-verify current state and commit the outcome. See [File, Replica & Task State Machines](./states.md) for crash recovery and late-result handling.
 
