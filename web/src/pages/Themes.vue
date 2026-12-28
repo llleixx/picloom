@@ -182,13 +182,25 @@ function themePreview(theme: InstalledTheme) {
     return themeAssetUrl(theme.baseUrl, theme.manifest.preview);
 }
 
-function themePath(theme: InstalledTheme, page: "home" | "login" = "home") {
-  const base = page === "home" ? "/" : "/login";
+const themePages = [
+  { key: "home", path: "/", previewLabel: "themes.previewHome" },
+  { key: "login", path: "/login", previewLabel: "themes.previewLogin" },
+] as const;
+type ThemePage = (typeof themePages)[number];
+
+function supportedPages(theme: InstalledTheme) {
+  return themePages.filter((page) => theme.manifest.pages[page.key]);
+}
+const selectedPages = computed(() =>
+  selected.value ? supportedPages(selected.value) : [],
+);
+
+function themePath(theme: InstalledTheme, page: ThemePage) {
   const param =
     theme.source === "builtin"
       ? "default"
       : themeKey(theme).replaceAll("+", "%2B");
-  return `${base}?theme=${param}`;
+  return `${page.path}?theme=${param}`;
 }
 
 async function load() {
@@ -409,10 +421,10 @@ function makeDefault(theme: InstalledTheme, fromDrawer = false) {
   });
 }
 
-function preview(theme: InstalledTheme, page: "home" | "login") {
+function preview(theme: InstalledTheme, page: ThemePage) {
   const m = theme.manifest;
   window.open(
-    `${page === "home" ? "/" : "/login"}?previewId=${encodeURIComponent(m.id)}&previewVersion=${encodeURIComponent(m.version)}`,
+    `${page.path}?previewId=${encodeURIComponent(m.id)}&previewVersion=${encodeURIComponent(m.version)}`,
     "_blank",
     "noopener,noreferrer",
   );
@@ -495,91 +507,29 @@ onMounted(() => void reloadThemes());
                 @error="failedPreviews[themeKey(theme)] = true"
               />
               <div class="space-y-1">
-                <div class="flex items-start justify-between gap-2">
-                  <h2 class="flex min-h-8 flex-wrap items-center gap-2">
-                    <span class="text-[0.9375rem] font-semibold">{{
-                      themeMeta(theme.manifest).name
-                    }}</span>
-                    <span class="text-xs text-muted-foreground"
-                      >v{{ theme.manifest.version }}</span
-                    >
-                    <span
-                      v-if="theme.source === 'builtin'"
-                      class="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground"
-                      >{{ t("ui.builtIn") }}</span
-                    >
-                    <span
-                      v-if="theme.active"
-                      class="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
-                      >{{ t("themes.default") }}</span
-                    >
-                    <span
-                      v-else-if="theme.enabled"
-                      class="rounded-md bg-primary/5 px-2 py-0.5 text-xs font-normal text-primary"
-                      >{{ t("themes.active") }}</span
-                    >
-                  </h2>
-                  <ActionMenu
-                    :label="
-                      t('ui.moreActions', {
-                        name:
-                          themeMeta(theme.manifest).name +
-                          ' · v' +
-                          theme.manifest.version,
-                      })
-                    "
+                <h2 class="flex flex-wrap items-center gap-2">
+                  <span class="text-[0.9375rem] font-semibold">{{
+                    themeMeta(theme.manifest).name
+                  }}</span>
+                  <span class="text-xs text-muted-foreground"
+                    >v{{ theme.manifest.version }}</span
                   >
-                    <template
-                      v-if="theme.compatible && !hasConfigFields(theme)"
-                    >
-                      <ActionMenuItem
-                        :disabled="busy"
-                        @select="preview(theme, 'home')"
-                        >{{ t("themes.previewHome") }}</ActionMenuItem
-                      >
-                      <ActionMenuItem
-                        :disabled="busy"
-                        @select="preview(theme, 'login')"
-                        >{{ t("themes.previewLogin") }}</ActionMenuItem
-                      >
-                    </template>
-                    <ActionMenuItem
-                      v-if="!theme.active && theme.compatible"
-                      :disabled="busy"
-                      @select="makeDefault(theme)"
-                    >
-                      {{ t("themes.setDefault") }}
-                    </ActionMenuItem>
-                    <ActionMenuItem
-                      v-if="theme.source === 'external' && theme.enabled"
-                      :disabled="busy || theme.active"
-                      @select="toggleEnabled(theme, false)"
-                    >
-                      {{ t("themes.disable") }}
-                    </ActionMenuItem>
-                    <ActionMenuItem
-                      v-if="theme.source === 'external'"
-                      destructive
-                      :separator="
-                        theme.enabled ||
-                        (theme.compatible &&
-                          (!theme.active || !hasConfigFields(theme)))
-                      "
-                      :disabled="busy || !theme.canUninstall"
-                      :description="
-                        !theme.canUninstall
-                          ? t('themes.disableBeforeUninstall')
-                          : undefined
-                      "
-                      @select="
-                        removeTarget = theme;
-                        error = '';
-                      "
-                    >
-                      {{ t("themes.uninstall") }}
-                    </ActionMenuItem>
-                  </ActionMenu>
-                </div>
+                  <span
+                    v-if="theme.source === 'builtin'"
+                    class="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground"
+                    >{{ t("ui.builtIn") }}</span
+                  >
+                  <span
+                    v-if="theme.active"
+                    class="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
+                    >{{ t("themes.default") }}</span
+                  >
+                  <span
+                    v-else-if="theme.enabled"
+                    class="rounded-md bg-primary/5 px-2 py-0.5 text-xs font-normal text-primary"
+                    >{{ t("themes.active") }}</span
+                  >
+                </h2>
                 <p
                   v-if="themeMeta(theme.manifest).description"
                   class="text-sm text-muted-foreground"
@@ -598,33 +548,95 @@ onMounted(() => void reloadThemes());
               </p>
             </div>
             <div v-if="theme.enabled" class="min-w-0 space-y-1 pt-3">
-              <ThemeLink :path="themePath(theme)" />
-              <ThemeLink :path="themePath(theme, 'login')" login />
+              <ThemeLink
+                v-for="page in supportedPages(theme)"
+                :key="page.key"
+                :path="themePath(theme, page)"
+                :login="page.key === 'login'"
+              />
             </div>
-            <div
-              class="flex flex-wrap items-end gap-2 pt-3 empty:hidden md:row-start-3"
+            <footer
+              class="flex flex-wrap-reverse items-center gap-2 self-end pt-3 md:row-start-3"
             >
-              <Button
-                v-if="hasConfigFields(theme)"
-                size="sm"
-                variant="outline"
-                :disabled="busy || !theme.compatible"
-                @click="edit(theme)"
-              >
-                {{ t("themes.configure") }}
-              </Button>
-              <Button
-                v-if="!theme.enabled && theme.compatible"
-                size="sm"
-                variant="outline"
-                :disabled="busy"
-                @click="toggleEnabled(theme, true)"
-              >
-                {{ t("themes.enable") }}
-              </Button>
+              <div class="flex items-center gap-2">
+                <Button
+                  v-if="hasConfigFields(theme)"
+                  size="sm"
+                  variant="outline"
+                  :disabled="busy || !theme.compatible"
+                  @click="edit(theme)"
+                >
+                  {{ t("themes.configure") }}
+                </Button>
+                <Button
+                  v-if="!theme.enabled && theme.compatible"
+                  size="sm"
+                  variant="outline"
+                  :disabled="busy"
+                  @click="toggleEnabled(theme, true)"
+                >
+                  {{ t("themes.enable") }}
+                </Button>
+                <ActionMenu
+                  :label="
+                    t('ui.moreActions', {
+                      name:
+                        themeMeta(theme.manifest).name +
+                        ' · v' +
+                        theme.manifest.version,
+                    })
+                  "
+                >
+                  <template v-if="theme.compatible && !hasConfigFields(theme)">
+                    <ActionMenuItem
+                      v-for="page in supportedPages(theme)"
+                      :key="page.key"
+                      :disabled="busy"
+                      @select="preview(theme, page)"
+                      >{{ t(page.previewLabel) }}</ActionMenuItem
+                    >
+                  </template>
+                  <ActionMenuItem
+                    v-if="!theme.active && theme.compatible"
+                    :disabled="busy"
+                    @select="makeDefault(theme)"
+                  >
+                    {{ t("themes.setDefault") }}
+                  </ActionMenuItem>
+                  <ActionMenuItem
+                    v-if="theme.source === 'external' && theme.enabled"
+                    :disabled="busy || theme.active"
+                    @select="toggleEnabled(theme, false)"
+                  >
+                    {{ t("themes.disable") }}
+                  </ActionMenuItem>
+                  <ActionMenuItem
+                    v-if="theme.source === 'external'"
+                    destructive
+                    :separator="
+                      theme.enabled ||
+                      (theme.compatible &&
+                        (!theme.active || !hasConfigFields(theme)))
+                    "
+                    :disabled="busy || !theme.canUninstall"
+                    :description="
+                      !theme.canUninstall
+                        ? t('themes.disableBeforeUninstall')
+                        : undefined
+                    "
+                    @select="
+                      removeTarget = theme;
+                      error = '';
+                    "
+                  >
+                    {{ t("themes.uninstall") }}
+                  </ActionMenuItem>
+                </ActionMenu>
+              </div>
               <Button
                 v-if="availableThemeUpdate(theme)"
                 size="sm"
+                class="h-auto min-h-8 max-w-full whitespace-normal"
                 :loading="
                   stagingId ===
                   theme.manifest.id + '@' + availableThemeUpdate(theme)!.version
@@ -641,7 +653,7 @@ onMounted(() => void reloadThemes());
                       })
                 }}
               </Button>
-            </div>
+            </footer>
           </article>
         </div>
       </template>
@@ -938,8 +950,9 @@ onMounted(() => void reloadThemes());
                   {{ t("themes.enableAccess") }}
                 </label>
                 <ThemeLink
-                  v-if="selected.enabled"
-                  :path="themePath(selected)"
+                  v-if="selected.enabled && selectedPages[0]"
+                  :path="themePath(selected, selectedPages[0])"
+                  :login="selectedPages[0].key === 'login'"
                 />
               </div>
               <label v-if="hasLocalizedFields" class="field">
@@ -972,20 +985,15 @@ onMounted(() => void reloadThemes());
           </div>
           <div class="editor-footer">
             <Button
+              v-for="page in selectedPages"
+              :key="page.key"
               type="button"
               variant="outline"
               :disabled="busy"
-              @click="preview(selected, 'home')"
+              @click="preview(selected, page)"
+              >{{ t(page.previewLabel) }}</Button
             >
-              {{ t("themes.previewHome") }}</Button
-            ><Button
-              type="button"
-              variant="outline"
-              :disabled="busy"
-              @click="preview(selected, 'login')"
-            >
-              {{ t("themes.previewLogin") }}</Button
-            ><Button
+            <Button
               type="button"
               variant="outline"
               :loading="activeAction === 'save'"

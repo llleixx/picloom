@@ -6,8 +6,8 @@
 
 1. 以 Owner 登录并打开 **配置 → 主题**，切换到 **「市场」** 直接选择官方主题（如 [Horizon](https://github.com/llleixx/picloom-extensions/blob/main/themes/horizon/README.md)、[Studio](https://github.com/llleixx/picloom-extensions/blob/main/themes/studio/README.md)、[Terminal](https://github.com/llleixx/picloom-extensions/blob/main/themes/terminal/README.md)）或社区主题点击 **「安装」**，或点击右上角 **「上传主题包」** 选择本地 ZIP 包；核对包信息（社区主题请先核实源码仓库）与信任提示后确认安装。
 2. 如果主题提供配置项，在主题卡片点击 **「配置」** 打开右侧配置抽屉，填写主题字段后点击 **「保存配置」**。
-3. 点击 **「预览首页」** 或 **「预览登录页」** 检查已保存的配置。没有配置项的主题可从卡片右上角的更多菜单中预览。
-4. 勾选 **「启用主题」** 保存（或在卡片直接点击 **「启用」**）后，即可通过专属链接 `/?theme=<id>@<version>` 与 `/login?theme=<id>@<version>` 公开访问；点击 **「设为默认」** 则将其设为站点根路径 `/` 与 `/login` 的默认主题（自动启用）。
+3. 用 **「预览首页」** 或 **「预览登录页」** 检查已保存的配置。没有配置项的主题可从卡片底部的更多菜单中预览。预览入口仅显示主题提供的页面。
+4. 在卡片点击 **「启用」**，或在配置抽屉中勾选 **「启用主题」** 后保存。卡片只显示主题支持的页面链接，首页为 `/?theme=<id>@<version>`，登录页为 `/login?theme=<id>@<version>`。点击 **「设为默认」** 会同时启用该主题。
 
 每个主题版本独立保存配置，安装新版本时从默认值开始，不复制旧版配置。主题未提供的页面自动使用内置默认页面。
 

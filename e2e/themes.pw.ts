@@ -61,10 +61,28 @@ test("theme installation, drafts, preview, full replacement, upload, isolation a
     .click();
   await expect(installDialog).toHaveCount(0);
   await expect(page.getByText("example.theme", { exact: true })).toBeVisible();
-  await page
-    .getByRole("button", { name: "Configure", exact: true })
-    .last()
-    .click();
+  const actions = page
+    .getByRole("article")
+    .filter({ hasText: "example.theme" })
+    .locator("footer");
+  const configure = actions.getByRole("button", {
+    name: "Configure",
+    exact: true,
+  });
+  const enable = actions.getByRole("button", { name: "Enable", exact: true });
+  const more = actions.getByRole("button", { name: /^More actions for / });
+  for (const button of [configure, enable, more])
+    await expect(button).toBeVisible();
+  const positions = await Promise.all(
+    [configure, enable, more].map((button) => button.boundingBox()),
+  );
+  expect(new Set(positions.map((box) => box?.y)).size).toBe(1);
+  await more.click();
+  await expect(
+    page.getByRole("menuitem", { name: "Set as default" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await configure.click();
   await page.getByLabel("heading", { exact: true }).fill("Candidate");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Keep editing" }).click();
@@ -170,6 +188,74 @@ test("theme installation, drafts, preview, full replacement, upload, isolation a
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(service.url + "/app/images");
   expect(themeRequests).toEqual([]);
+});
+
+test("a login-only theme keeps its actions aligned when an update wraps", async ({
+  page,
+  service,
+}) => {
+  await login(page, service.url);
+  const manifest = {
+    id: "example.login",
+    version: "1.0.0",
+    defaultLocale: "en-US",
+    messages: { "en-US": { "package.name": "Login" } },
+    pages: { login: { entry: "login.js" } },
+    configSchema: { type: "object", properties: { title: { type: "string" } } },
+  };
+  const version = "1.1.0-beta.1234567890+build.1234567890";
+  await page.route("**/api/marketplace", (route) =>
+    route.fulfill({
+      json: {
+        packages: [{ ...manifest, type: "theme", version, pages: ["login"] }],
+      },
+    }),
+  );
+  await page.route("**/api/themes", async (route) => {
+    const [builtin] = await (await route.fetch()).json();
+    await route.fulfill({
+      json: [
+        builtin,
+        {
+          ...builtin,
+          source: "external",
+          active: false,
+          manifest,
+          config: { title: "" },
+        },
+      ],
+    });
+  });
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto(service.url + "/app/themes");
+  const cards = page.getByRole("article");
+  const card = cards.filter({ hasText: manifest.id });
+  await expect(
+    card.getByRole("button", { name: "Update v" + version }),
+  ).toBeVisible();
+  const actions = page.getByRole("button", { name: /^More actions for / });
+  const offsets = await actions.evaluateAll((buttons) =>
+    buttons.map((button) => button.getBoundingClientRect().top),
+  );
+  expect(offsets).toHaveLength(2);
+  expect(offsets[0]).toBe(offsets[1]);
+  expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  const href = "/login?theme=example.login@1.0.0";
+  await expect(card.getByRole("link")).toHaveAttribute("href", href);
+  await expect(
+    card.getByRole("button", { name: "Copy sign-in link" }),
+  ).toBeVisible();
+  await card.getByRole("button", { name: "Configure" }).click();
+  const drawer = page.getByRole("dialog");
+  await expect(drawer.getByRole("link")).toHaveAttribute("href", href);
+  await expect(
+    drawer.getByRole("button", { name: "Preview login" }),
+  ).toBeVisible();
+  await expect(
+    drawer.getByRole("button", { name: "Preview home" }),
+  ).toHaveCount(0);
 });
 
 test("default bypass works when theme API fails and broken mount falls back", async ({
@@ -335,6 +421,12 @@ test("localized arrays have one structure and persist edits without language fal
     .getByRole("button", { name: "Configure", exact: true })
     .last()
     .click();
+  await expect(
+    page.getByRole("button", { name: "Preview home", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Preview login", exact: true }),
+  ).toHaveCount(0);
   await expect(page.getByLabel("choice", { exact: true })).toHaveValue(
     JSON.stringify({ a: 1, b: 2 }),
   );
@@ -479,6 +571,26 @@ test("theme entry, styles, preview and context assets preserve literal percent p
   const cards = page.locator("main article");
   await expect(cards).toHaveCount(2);
   await expect(cards.locator("img")).toHaveCount(2);
+  const homeOnly = cards.filter({ hasText: manifest.id });
+  await homeOnly.getByRole("button", { name: /^More actions for / }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Preview home" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("menuitem", { name: "Preview login" }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await homeOnly.getByRole("button", { name: "Enable", exact: true }).click();
+  await expect(
+    homeOnly.getByRole("link", {
+      name: "/?theme=example.paths@1.0.0",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(homeOnly.getByRole("link")).toHaveCount(1);
+  await expect(
+    homeOnly.getByRole("button", { name: "Copy sign-in link" }),
+  ).toHaveCount(0);
   const [first, second] = await cards.evaluateAll((elements) =>
     elements.map((element) => {
       const { top, bottom } = element.getBoundingClientRect();
