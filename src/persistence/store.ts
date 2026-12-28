@@ -42,12 +42,15 @@ export class SqlStore implements Persistence {
         // PostgreSQL has already rolled back these transactions. Retry database work only.
         if (
           this.dialect === "postgres" &&
-          attempt < 2 &&
-          ["40001", "40P01"].includes(code)
+          ((code === "40001" && attempt < 5) ||
+            (code === "40P01" && attempt < 2))
         ) {
-          await new Promise((resolve) =>
-            setTimeout(resolve, 10 * (attempt + 1)),
-          );
+          // Stagger serialization retries so concurrent uploads don't collide in lockstep.
+          const delay =
+            code === "40001"
+              ? 5 * 2 ** attempt * (1 + Math.random())
+              : 10 * (attempt + 1);
+          await new Promise((resolve) => setTimeout(resolve, delay));
           continue;
         }
         translate(error);
