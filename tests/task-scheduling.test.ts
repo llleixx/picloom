@@ -377,6 +377,8 @@ test("write, post-save and delete queues have independent live limits and pause 
         6,
     );
     f.app.files.tasks.resume();
+    // Concurrent dispatch calls share the admission pass started by resume().
+    await f.app.files.tasks.dispatch();
     await until(() => active.write === 4);
     // The two otherwise idle queues do not lend their slots to pending writes.
     expect(await f.app.files.tasks.dispatch()).toEqual([]);

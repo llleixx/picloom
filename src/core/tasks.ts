@@ -37,7 +37,6 @@ export class TaskExecutor {
   private dispatching?: Promise<string[]>;
   private mutex = new Mutex();
   private cleanupMutex = new Mutex();
-  private taskStateMutex = new Mutex();
   private cleaning = new Set<string>();
   private running = new Map<
     string,
@@ -417,13 +416,8 @@ export class TaskExecutor {
     await r.saveFile(current, previous);
     return !unresolved;
   }
-  // PostgreSQL can reject a completion while another task's claim is committing,
-  // even for distinct rows. Only serialize the database work, never plugin I/O.
-  private taskTransaction<T>(operation: (r: Repositories) => Promise<T>) {
-    return this.taskStateMutex.run(() => this.db.transaction(operation));
-  }
   private async claim(id: string) {
-    return this.taskTransaction(async (r) => {
+    return this.db.transaction(async (r) => {
       const task = await r.task(id);
       if (!task) return null;
       if (task.status !== "pending" || task.next_run_at! > Date.now())
@@ -447,6 +441,10 @@ export class TaskExecutor {
       task.status = "running";
       task.attempts++;
       await r.saveTask(task, "pending");
+      if (replica && task.kind !== "action") {
+        replica.status = task.kind === "write" ? "writing" : "deleting";
+        await r.saveReplica(replica);
+      }
       return { task, file, replica };
     });
   }
@@ -814,17 +812,16 @@ export class TaskExecutor {
               { size: actualBytes, limit: maxFileBytes },
             );
           const path = await sourcePath();
-          replica!.status = "writing";
-          await this.db.transaction(async (r) => {
-            const current = requireValue(await r.file(file.id));
-            if (!["preparing", "ready", "blocked"].includes(current.status))
-              throw new AppError(
-                "FILE_DELETING",
-                "File no longer accepts writes",
-                409,
-              );
-            await r.saveReplica(replica!);
-          });
+          // Source preparation may have outlived a concurrent deletion.
+          const current = requireValue(
+            await this.db.read((r) => r.file(file.id)),
+          );
+          if (!["preparing", "ready", "blocked"].includes(current.status))
+            throw new AppError(
+              "FILE_DELETING",
+              "File no longer accepts writes",
+              409,
+            );
           const scope = scopedInput(
             fileInput(path, {
               mimeType: file.mime_type,
@@ -856,8 +853,6 @@ export class TaskExecutor {
             await this.writeFaults.afterWrite?.();
           replica!.status = "ready";
         } else {
-          replica!.status = "deleting";
-          await this.db.transaction((r) => r.saveReplica(replica!));
           await this.beforeDelete?.();
           try {
             await storage.delete(
@@ -877,7 +872,7 @@ export class TaskExecutor {
       }
       // Cancellation cannot undo a confirmed write. Publication is checked separately.
       if (!writeCompleted) controller.signal.throwIfAborted();
-      await this.taskTransaction(async (r) => {
+      await this.db.transaction(async (r) => {
         const current = requireValue(await r.task(id));
         if (current.status !== "running") throw new Conflict();
         if (task.kind === "action") {
@@ -917,7 +912,7 @@ export class TaskExecutor {
           await r.saveFile(next, "preparing");
         });
       }
-      await this.taskTransaction(async (r) => {
+      await this.db.transaction(async (r) => {
         const t = requireValue(await r.task(id)),
           f = requireValue(await r.file(file.id));
         if (t.status !== "running") return;

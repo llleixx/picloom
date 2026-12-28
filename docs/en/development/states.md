@@ -131,7 +131,9 @@ If no other `ready` replica exists, the operation transitions to whole-image del
 | `action` | On initial publish, if post-save steps exist  | `TaskID:StepID` per step |
 | `delete` | When replica cleanup requires remote deletion | Task ID                  |
 
-Each file has at most one `action` task; each replica has at most one storage task in `pending/running/failed` state. Plugin calls run outside database transactions, and replica and task outcomes commit in the same transaction.
+Each file has at most one `action` task; each replica has at most one storage task in `pending/running/failed` state. Claiming a storage task sets it to `running` and its replica to `writing` or `deleting` in one transaction. The task and replica outcomes also commit together.
+
+Within one instance, upload session updates, upload registration, task claims, completion, publication and cleanup share a queue for file state changes. Each transaction starts when its turn arrives so it sees the preceding commits. Storage operations and plugin calls run concurrently outside the queue and the transaction.
 
 | State       | Meaning                                                             |
 | ----------- | ------------------------------------------------------------------- |

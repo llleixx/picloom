@@ -116,6 +116,68 @@ test("writes start concurrently; first success returns while the other write con
   }
 });
 
+test.each(["direct", "chunked"] as const)(
+  "four simultaneous %s uploads publish and clean up both replicas without transaction replays",
+  async (mode) => {
+    const { f, close } = await copies();
+    const transaction = f.app.db.transaction.bind(f.app.db);
+    let replays = 0;
+    const writes = spyOn(f.app.db, "transaction").mockImplementation((fn) => {
+      let started = false;
+      return transaction((r) => {
+        if (started) replays++;
+        started = true;
+        return fn(r);
+      });
+    });
+    try {
+      const uploadOne = async () => {
+        if (mode === "direct") return f.upload();
+        const created = await f.request("/api/uploads", "POST", {
+          profileId: f.profileId,
+          size: f.png.length,
+          name: "test.png",
+        });
+        expect(created.status).toBe(201);
+        const { id, uploadKey } = await created.json();
+        await f.app.uploads.part(
+          id,
+          0,
+          new Request("http://localhost", {
+            method: "PUT",
+            body: new Uint8Array(f.png),
+          }),
+          uploadKey,
+        );
+        return f.request(`/api/uploads/${id}/complete`, "POST");
+      };
+      const responses = await Promise.all(Array.from({ length: 4 }, uploadOne));
+      await f.app.files.tasks.drain();
+      expect(responses.map((r) => r.status)).toEqual(
+        Array(4).fill(mode === "direct" ? 201 : 200),
+      );
+      const files = await f.app.db.read((r) => r.files(10, 0));
+      expect(files).toHaveLength(4);
+      for (const file of files) {
+        expect(file.status).toBe("ready");
+        const replicas = await f.app.db.read((r) => r.replicas(file.id));
+        expect(replicas.map((replica) => replica.status)).toEqual([
+          "ready",
+          "ready",
+        ]);
+      }
+      await Promise.all(files.map((file) => f.app.files.delete(file.id)));
+      await f.app.files.sweep();
+      expect(await f.app.db.read((r) => r.files(10, 0))).toEqual([]);
+      expect(writes).toHaveBeenCalled();
+      expect(replays).toBe(0);
+    } finally {
+      writes.mockRestore();
+      await close();
+    }
+  },
+);
+
 test("all first attempts fail once without background retries or quota consumption", async () => {
   const { f, leases, close } = await copies();
   const spies = leases.map((lease) =>

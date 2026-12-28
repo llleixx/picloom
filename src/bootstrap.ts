@@ -21,6 +21,7 @@ import { localStorage } from "./builtins/storage/local/index";
 import { watermark } from "./builtins/processor/watermark/index";
 import { sharpProcessor } from "./builtins/processor/sharp/index";
 import { Auth } from "./core/auth";
+import { Mutex } from "./core/concurrency";
 import { Files, type Faults } from "./core/files";
 import { entity, type Persistence } from "./persistence/port";
 import { telegramNotification } from "./builtins/processor/telegram-notification/index";
@@ -31,6 +32,19 @@ import { Configuration } from "./core/configuration";
 import { Marketplace } from "./core/marketplace";
 import type { PublicHttpsFetcher } from "./infra/remote-image";
 import { PluginPackages } from "./plugins/packages";
+
+// Upload sessions, file publication and replica tasks can conflict in PostgreSQL
+// even when they update distinct rows. Start each short transaction after the
+// preceding commit so it sees a fresh snapshot. Reads and plugin I/O stay parallel.
+function filePersistence(db: Persistence): Persistence {
+  const writes = new Mutex();
+  return {
+    read: (fn) => db.read(fn),
+    transaction: (fn) => writes.run(() => db.transaction(fn)),
+    close: () => db.close(),
+  };
+}
+
 export async function bootstrap(
   overrides: Partial<Settings> = {},
   faults: Faults = {},
@@ -117,7 +131,8 @@ export async function bootstrap(
       plugins,
     );
     const auth = new Auth(db, config);
-    const files = new Files(db, plugins, auth, config, faults);
+    const fileDb = filePersistence(db);
+    const files = new Files(fileDb, plugins, auth, config, faults);
     let runtimeReady = false;
     const delivery = new DeliveryConfiguration(config, (value) => {
       files.cache.configure(value.cacheBytes, value.cacheTtlMs);
@@ -144,7 +159,7 @@ export async function bootstrap(
       { minRefreshMs: lifecycle.marketplaceMinRefreshMs },
     );
     await files.recover();
-    const uploads = new Uploads(db, files, auth, config);
+    const uploads = new Uploads(fileDb, files, auth, config);
     await uploads.recover();
     runtimeReady = true;
     let closed = false;

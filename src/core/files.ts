@@ -762,6 +762,7 @@ export class Files {
       };
       signal.throwIfAborted();
       await this.db.transaction(async (r) => {
+        signal.throwIfAborted();
         prefix(record!.public_prefix);
         const eligible = await this.eligibleStorage(
           r,
@@ -770,18 +771,18 @@ export class Files {
           current.metadata.byteSize!,
         );
         await r.insertFile(record!);
-        await this.organization.write(
-          r,
-          base.id,
-          ownerId,
-          {
-            tagIds: current.record.organization.tags.map((x) => x.id),
-            collectionIds: current.record.organization.collections.map(
-              (x) => x.id,
-            ),
-          },
-          { ignoreMissing: true },
-        );
+        const { tags, collections } = current.record.organization;
+        if (tags.length || collections.length)
+          await this.organization.write(
+            r,
+            base.id,
+            ownerId,
+            {
+              tagIds: tags.map((x) => x.id),
+              collectionIds: collections.map((x) => x.id),
+            },
+            { ignoreMissing: true },
+          );
         for (let i = 0; i < plan.group.replica_count; i++) {
           const target = selectStorage(
             eligible,
