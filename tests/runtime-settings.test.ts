@@ -1,8 +1,80 @@
-import { test, expect } from "bun:test";
+import { test, expect, spyOn } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fixture } from "./helpers";
 import { handler } from "../src/http/app";
 import { settings } from "../src/config";
 import { Limiter } from "../src/core/concurrency";
+import { startRuntime } from "../src/runtime";
+
+test("startup warns once about conflicting environment variables and keeps the saved settings", async () => {
+  const root = await mkdtemp(join(tmpdir(), "picloom-settings-env-"));
+  async function readOnStartup() {
+    const runtime = await startRuntime(
+      { root, databaseUrl: "", encryptionKey: "ab".repeat(32) },
+      { sweep: false, initialPassword: "test-password-123" },
+    );
+    try {
+      return runtime.app.delivery.get();
+    } finally {
+      await runtime.close();
+    }
+  }
+  const env = {
+    PUBLIC_ORIGIN: "https://site.example.com",
+    TRUSTED_PROXIES: "172.30.0.0/24",
+    HOTLINK_ALLOWED_HOSTS: "a.example.com,b.example.com",
+    HOTLINK_ENABLED: "true",
+    IMAGE_CACHE_MAX_AGE: "300",
+    UPLOAD_CONCURRENCY: "4",
+  };
+  const previous = Object.keys(env).map(
+    (key) => [key, process.env[key]] as const,
+  );
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    Object.assign(process.env, env);
+    const saved = await readOnStartup();
+
+    // Compose supplies empty defaults. List order and duplicates have no effect.
+    process.env.PUBLIC_ORIGIN = "";
+    process.env.TRUSTED_PROXIES = "";
+    process.env.HOTLINK_ALLOWED_HOSTS =
+      "B.example.com, a.example.com,b.example.com";
+    expect(await readOnStartup()).toEqual(saved);
+    expect(warn).not.toHaveBeenCalled();
+
+    process.env.PUBLIC_ORIGIN = "https://other.example.com";
+    process.env.TRUSTED_PROXIES = "192.0.2.0/24";
+    process.env.HOTLINK_ENABLED = "false";
+    process.env.IMAGE_CACHE_MAX_AGE = "0";
+    process.env.UPLOAD_CONCURRENCY = "8";
+    expect(await readOnStartup()).toEqual(saved);
+    expect(warn).toHaveBeenCalledTimes(1);
+    const log = warn.mock.calls[0]![0];
+    const warning = JSON.parse(log);
+    expect(warning.event).toBe("site_settings_override_env");
+    expect(warning.variables.sort()).toEqual([
+      "HOTLINK_ENABLED",
+      "IMAGE_CACHE_MAX_AGE",
+      "PUBLIC_ORIGIN",
+      "TRUSTED_PROXIES",
+      "UPLOAD_CONCURRENCY",
+    ]);
+    expect(warning.message).toContain("site-settings.json");
+    expect(warning.message).toContain("/api/settings");
+    expect(log).not.toContain("192.0.2.0");
+    expect(log).not.toContain("172.30.0.0");
+  } finally {
+    warn.mockRestore();
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test("runtime settings apply live, preserve existing upload sessions, validate and survive restart", async () => {
   const f = await fixture();
