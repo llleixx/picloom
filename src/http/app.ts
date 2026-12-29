@@ -7,7 +7,7 @@ import { normalizeGuestIp } from "./guest-ip";
 import { isPluginError } from "@picloom/plugin-sdk";
 import { downloadImage } from "../infra/remote-image";
 import { isWebRequest } from "../../shared/web-routes";
-import { isAdminSession } from "../core/auth";
+import { InvalidSession, isAdminSession } from "../core/auth";
 import { imageHeaders } from "../core/image-response";
 import { checkHotlink } from "./hotlink";
 import { resolveRequestOrigin } from "./origin";
@@ -196,6 +196,12 @@ export function handler(app: Application) {
         );
       }
       if (path.startsWith("/api/")) {
+        if (path === "/api/auth/logout" && method === "POST") {
+          await app.auth.logout(req);
+          return json({ ok: true }, 200, {
+            "set-cookie": app.auth.cookie("", true, requestOrigin),
+          });
+        }
         if (path === "/api/files/from-url" && method === "POST") {
           const auth = await app.auth.optionalUpload(req);
           const guestIp = auth ? null : normalizeGuestIp(client);
@@ -575,14 +581,6 @@ export function handler(app: Application) {
             },
             csrfToken: app.auth.csrf(auth.hash),
           });
-        if (path === "/api/auth/logout" && method === "POST") {
-          await app.db.transaction((r) =>
-            r.revokeCredential("session", auth.credential.id, auth.user.id),
-          );
-          return json({ ok: true }, 200, {
-            "set-cookie": app.auth.cookie("", true, requestOrigin),
-          });
-        }
         if (path === "/api/auth/password" && method === "POST") {
           const b = await body(req);
           await app.auth.password(
@@ -1074,6 +1072,11 @@ export function handler(app: Application) {
         },
         status,
       );
+      if (error instanceof InvalidSession)
+        response.headers.set(
+          "set-cookie",
+          app.auth.cookie("", true, requestOrigin),
+        );
       return req.method === "HEAD"
         ? new Response(null, {
             status: response.status,

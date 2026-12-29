@@ -174,13 +174,17 @@ PICLOOM_CSRF=$(jq -r '.csrfToken' "$PICLOOM_AUTH_DIR/session.json")
 
 ### Session, Token & User Endpoints
 
-Except for `POST /api/auth/login`, all endpoints below require a login session, and write requests must include `X-CSRF-Token`:
+All endpoints below except login and logout require a valid session. Session-based writes, including logout with an active session, require `X-CSRF-Token`.
+
+If a `session` cookie is invalid or expired, requests that require or accept a session return `401 UNAUTHORIZED` with `error.details.reason` set to `SESSION_INVALID`. The response clears the cookie via `Set-Cookie`. Logout is the exception described below. A guest session check returns `401` without that reason. If the browser has already dropped the cookie, an upload that still sends `X-CSRF-Token` also returns `401` to prevent accidental guest uploads.
+
+When the web app detects an expired session, it opens the sign-in page and shows a one-time notice. Sign in to return to the previous page, or go back to the homepage to upload as a guest if the site allows it.
 
 | Request                        | Access        | Input and response                                                                                                                                                                            |
 | ------------------------------ | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /api/auth/login`         | Public        | JSON `{ username, password }`; sets `session` cookie and returns `{ user }`                                                                                                                   |
 | `GET /api/auth/session`        | Login session | Returns `{ user: { id, username, role }, csrfToken }`                                                                                                                                         |
-| `POST /api/auth/logout`        | Login session | Revokes current session, clears cookie, returns `{ "ok": true }`                                                                                                                              |
+| `POST /api/auth/logout`        | Optional      | Revokes any active session and clears the cookie. Returns `200` with `{ "ok": true }` even if the session is invalid or absent.                                                               |
 | `POST /api/auth/password`      | Login session | JSON `{ oldPassword, password }` (new password ≥ 6 chars); updates password and invalidates all sessions while keeping API tokens                                                             |
 | `GET /api/tokens`              | Login session | Lists the current user's tokens (`id`, `name`, `hint`, `expiresAt`, `revokedAt`, `scopes`, `profileIds`)                                                                                      |
 | `POST /api/tokens`             | Login session | JSON `{ name, expiresAt?, scopes?, profileIds? }`. `expiresAt` is a timestamp in ms, defaulting to 90 days from now. Use `null` for no expiry. Returns `201` with `{ id, token, expiresAt }`. |

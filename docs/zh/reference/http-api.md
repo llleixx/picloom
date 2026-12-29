@@ -174,13 +174,17 @@ PICLOOM_CSRF=$(jq -r '.csrfToken' "$PICLOOM_AUTH_DIR/session.json")
 
 ### 会话、令牌与用户接口
 
-除 `POST /api/auth/login` 外，以下接口均要求登录会话，写请求须带 `X-CSRF-Token`：
+除登录和退出外，以下接口均要求有效的登录会话。使用会话执行写操作（包括退出有效会话）须带 `X-CSRF-Token`。
+
+除退出登录外，校验 `session` Cookie 时发现会话无效或已过期，服务端会返回 `401 UNAUTHORIZED`，将 `error.details.reason` 设为 `SESSION_INVALID`，并通过 `Set-Cookie` 清除旧 Cookie。游客查询会话也会收到 `401`，但没有该标记。如果浏览器已删除 Cookie，仍带 `X-CSRF-Token` 的上传请求也会返回 `401`，避免图片意外归到游客名下。
+
+网页检测到登录过期后会跳转到登录页并提示一次。重新登录可返回原页面，也可直接回到首页，按站点设置使用游客上传。
 
 | 请求                           | 权限     | 输入与结果                                                                                                                                          |
 | ------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /api/auth/login`         | 公开     | JSON `{ username, password }`；设置 `session` Cookie 并返回 `{ user }`                                                                              |
 | `GET /api/auth/session`        | 登录会话 | 返回 `{ user: { id, username, role }, csrfToken }`                                                                                                  |
-| `POST /api/auth/logout`        | 登录会话 | 撤销当前会话并清除 Cookie，返回 `{ "ok": true }`                                                                                                    |
+| `POST /api/auth/logout`        | 会话可选 | 撤销有效会话并清除 Cookie，返回 `200` 和 `{ "ok": true }`。会话已失效或不存在时也清除 Cookie 并返回相同结果。                                       |
 | `POST /api/auth/password`      | 登录会话 | JSON `{ oldPassword, password }`（新密码 ≥ 6 字符）；修改密码并使所有会话失效，保留 API 令牌                                                        |
 | `GET /api/tokens`              | 登录会话 | 列出当前用户的令牌（`id`、`name`、`hint`、`expiresAt`、`revokedAt`、`scopes`、`profileIds`）                                                        |
 | `POST /api/tokens`             | 登录会话 | JSON `{ name, expiresAt?, scopes?, profileIds? }`，`expiresAt` 为毫秒时间戳，默认 90 天后，`null` 永不过期。`201` 返回 `{ id, token, expiresAt }`   |

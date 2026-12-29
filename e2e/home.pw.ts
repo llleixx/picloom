@@ -1,4 +1,93 @@
-import { test, expect } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { test, expect, login } from "./fixtures";
+
+async function enableGuestUploads(page: Page, url: string) {
+  await login(page, url);
+  await page
+    .getByRole("link", { name: "Upload Profiles", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Allow guest uploads", { exact: true }).check();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
+const image = {
+  name: "image.svg",
+  mimeType: "image/svg+xml",
+  buffer: Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="green"/></svg>',
+  ),
+};
+
+test("a stale session redirects once and returning home restores guest uploads", async ({
+  page,
+  context,
+  service,
+}) => {
+  await enableGuestUploads(page, service.url);
+  // Also cover cookies left by versions without the local login marker.
+  await page.evaluate(() => localStorage.removeItem("picloom:hadSession"));
+  await context.addCookies([
+    { url: service.url, name: "session", value: "expired", httpOnly: true },
+  ]);
+  await page.goto(service.url + "/");
+  await expect(page.getByText("Session expired. Sign in again.")).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/login");
+  expect(
+    (await context.cookies()).some((cookie) => cookie.name === "session"),
+  ).toBe(false);
+  await page.getByRole("link", { name: "Picloom", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Choose files" }),
+  ).toBeEnabled();
+  await page.getByTestId("upload-input").setInputFiles(image);
+  await expect(page.getByText("Uploaded", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Choose files" }),
+  ).toBeEnabled();
+  await expect(page).toHaveURL(service.url + "/");
+});
+
+test("losing the cookie before upload requires login and preserves the return page", async ({
+  page,
+  context,
+  service,
+}) => {
+  await enableGuestUploads(page, service.url);
+  const home = service.url + "/?theme=default";
+  await page.goto(home);
+  await expect(
+    page.getByRole("link", { name: "App", exact: true }),
+  ).toBeVisible();
+  await context.clearCookies({ name: "session" });
+  const upload = page.waitForResponse(service.url + "/api/files");
+  await page.getByTestId("upload-input").setInputFiles(image);
+  expect((await upload).status()).toBe(401);
+  const expired = page.getByText("Session expired. Sign in again.");
+  await expect(expired).toBeVisible();
+  await page.getByLabel("Username", { exact: true }).fill("admin");
+  await page.getByLabel("Password", { exact: true }).fill("test-password-123");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(home);
+  await expect(
+    page.getByRole("link", { name: "App", exact: true }),
+  ).toBeVisible();
+  expect(
+    await (
+      await page.request.get(service.url + "/api/files?owner=guest")
+    ).json(),
+  ).toEqual([]);
+
+  // On a fresh load the local marker is the only evidence of the previous login.
+  await context.clearCookies({ name: "session" });
+  await page.reload();
+  await expect(expired).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(expired).toHaveCount(0);
+});
 
 test("upload homepage, batch auto-copy and workspace navigation", async ({
   page,
@@ -32,12 +121,9 @@ test("upload homepage, batch auto-copy and workspace navigation", async ({
   await page.getByLabel("Auto-copy after upload").check();
   await page.keyboard.press("Escape");
   await expect(copyFormat("Markdown")).not.toBeVisible();
-  const buffer = Buffer.from(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="green"/></svg>',
-  );
   await page.getByTestId("upload-input").setInputFiles([
-    { name: "one.svg", mimeType: "image/svg+xml", buffer },
-    { name: "two.svg", mimeType: "image/svg+xml", buffer },
+    { ...image, name: "one.svg" },
+    { ...image, name: "two.svg" },
   ]);
   await expect(page.getByText("Uploaded", { exact: true })).toHaveCount(2);
   await expect

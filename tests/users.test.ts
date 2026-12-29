@@ -199,6 +199,79 @@ test("guest configuration, null ownership and invalid credentials never downgrad
   }
 });
 
+test("invalid sessions are cleared without turning signed-in uploads into guest files", async () => {
+  const f = await fixture();
+  try {
+    await guestProfile(f, true);
+    const handle = handler(f.app);
+    const check = (headers?: HeadersInit) =>
+      handle(new Request("http://localhost/api/auth/session", { headers }));
+    const guest = await check();
+    expect(guest.status).toBe(401);
+    expect(guest.headers.has("set-cookie")).toBe(false);
+    expect((await guest.json()).error.details).toBeUndefined();
+
+    await f.request("/api/auth/logout", "POST");
+    for (const response of [
+      await check({ cookie: f.cookie }),
+      await f.request("/api/upload-profiles"),
+      await f.request("/api/upload-defaults"),
+      await f.upload(),
+    ]) {
+      expect(response.status).toBe(401);
+      expect((await response.json()).error).toMatchObject({
+        code: "UNAUTHORIZED",
+        details: { reason: "SESSION_INVALID" },
+      });
+      expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+    }
+    // The browser can drop the cookie before the open page knows it expired.
+    const missing = await handle(
+      new Request("http://localhost/api/files", {
+        method: "POST",
+        headers: { "x-csrf-token": f.csrf },
+        body: form(f),
+      }),
+    );
+    expect(missing.status).toBe(401);
+    expect(await f.app.db.read((r) => r.countFiles())).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("logout revokes valid sessions and clears stale or absent cookies idempotently", async () => {
+  const f = await fixture();
+  try {
+    const logout = (headers?: HeadersInit) =>
+      handler(f.app)(
+        new Request("http://localhost/api/auth/logout", {
+          method: "POST",
+          headers,
+        }),
+      );
+    const rejected = await logout({ cookie: f.cookie });
+    expect(rejected.status).toBe(403);
+    expect(rejected.headers.has("set-cookie")).toBe(false);
+    expect((await f.request("/api/auth/session")).status).toBe(200);
+    const first = await f.request("/api/auth/logout", "POST");
+    expect((await f.request("/api/auth/session")).status).toBe(401);
+    for (const response of [
+      first,
+      await logout({ cookie: f.cookie }),
+      await logout(),
+    ]) {
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ok: true });
+      expect(response.headers.get("set-cookie")).toBe(
+        f.app.auth.cookie("", true),
+      );
+    }
+  } finally {
+    await f.close();
+  }
+});
+
 test("upload keys survive logout and restart, isolate sessions and recheck guest or user grants", async () => {
   const f = await fixture();
   try {

@@ -30,6 +30,14 @@ const normalize = (name: string) => name.trim().toLowerCase();
 export const isAdminSession = (identity: Identity | null) =>
   identity?.kind === "session" && isSiteAdmin(identity.user.role);
 
+export class InvalidSession extends AppError {
+  constructor() {
+    super("UNAUTHORIZED", "Authentication required", 401, undefined, {
+      reason: "SESSION_INVALID",
+    });
+  }
+}
+
 export async function verifyCredential(
   r: Repositories,
   kind: Identity["kind"],
@@ -45,8 +53,10 @@ export async function verifyCredential(
     (cred.expires_at !== null && cred.expires_at <= Date.now()) ||
     (kind === "session" && cred.auth_version !== user.auth_version) ||
     user.status !== "active"
-  )
+  ) {
+    if (kind === "session") throw new InvalidSession();
     throw new AppError("UNAUTHORIZED", "Authentication required", 401);
+  }
   if (kind === "token" && scopes.some((scope) => !cred.scopes?.includes(scope)))
     throw new AppError("FORBIDDEN", "Token scope required", 403);
   return { user, credential: cred, kind, hash: digest };
@@ -137,17 +147,26 @@ export class Auth {
   }
   readonly verify = verifyCredential;
   async authenticate(req: Request, access: boolean | TokenScope[] = false) {
+    const identity = await this.readIdentity(req, access);
+    if (!identity)
+      throw new AppError("UNAUTHORIZED", "Authentication required", 401);
+    return identity;
+  }
+  // Only an absent credential is anonymous. Invalid credentials always fail.
+  private async readIdentity(req: Request, access: boolean | TokenScope[]) {
     const bearer = req.headers.get("authorization");
-    const cookie = req.headers
-      .get("cookie")
-      ?.split(";")
-      .map((v) => v.trim())
-      .find((v) => v.startsWith("session="))
-      ?.slice(8);
-    const kind = bearer ? "token" : "session";
+    const kind = bearer === null ? "session" : "token";
     const secret =
-      bearer?.match(/^Bearer ([A-Za-z0-9_-]+)$/)?.[1] ??
-      (!bearer ? cookie : undefined);
+      bearer === null
+        ? req.headers
+            .get("cookie")
+            ?.match(/(?:^|;\s*)session=([^;]*)/)?.[1]
+            ?.trim()
+        : bearer.match(/^Bearer ([A-Za-z0-9_-]+)$/)?.[1];
+    if (kind === "session") {
+      if (secret === undefined) return null;
+      if (!secret) throw new InvalidSession();
+    }
     if (!secret)
       throw new AppError("UNAUTHORIZED", "Authentication required", 401);
     if (access === true && kind === "token")
@@ -171,6 +190,19 @@ export class Auth {
     }
     return identity;
   }
+  async logout(req: Request) {
+    let identity;
+    try {
+      identity = await this.readIdentity(req, true);
+    } catch (error) {
+      if (error instanceof InvalidSession) return;
+      throw error;
+    }
+    if (identity)
+      await this.db.transaction((r) =>
+        r.revokeCredential("session", identity.credential.id, identity.user.id),
+      );
+  }
   csrf(digest: string) {
     return createHmac("sha256", Buffer.from(this.config.encryptionKey, "hex"))
       .update("csrf:" + digest)
@@ -189,10 +221,10 @@ export class Auth {
       : (identity ?? { ownerId: null, sourceTokenId: null });
   }
   async optionalUpload(req: Request) {
-    const hasCredentials =
-      req.headers.has("authorization") ||
-      /(?:^|;\s*)session=/.test(req.headers.get("cookie") ?? "");
-    return hasCredentials ? this.authenticate(req, ["files:upload"]) : null;
+    // An open page can still be uploading as a user after its cookie expires.
+    if (req.method === "POST" && req.headers.has("x-csrf-token"))
+      return this.authenticate(req, ["files:upload"]);
+    return this.readIdentity(req, ["files:upload"]);
   }
   requireAdmin(identity: Identity) {
     if (!isAdminSession(identity))
