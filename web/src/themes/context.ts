@@ -40,6 +40,7 @@ import {
   getSession,
   notice,
   notify,
+  onUnauthorized,
   session,
   setUnauthorizedHandler,
 } from "../lib/api";
@@ -150,12 +151,13 @@ export function createThemeRuntime(
       try {
         await getSession();
       } catch (e) {
-        if (e instanceof ApiError && e.status === 401) clearSession();
-        else throw e;
+        if (!(e instanceof ApiError && e.status === 401)) throw e;
+        if (onUnauthorized(e)) return;
       }
+      if (generation !== refreshGeneration) return;
       const [profiles, defaults] = await Promise.allSettled([
-        api<UploadProfileView[]>("/api/upload-profiles", {}, false),
-        api<UploadDefaults>("/api/upload-defaults", {}, false),
+        api<UploadProfileView[]>("/api/upload-profiles"),
+        api<UploadDefaults>("/api/upload-defaults"),
       ]);
       if (generation !== refreshGeneration) return;
       if (profiles.status === "rejected") throw profiles.reason;
@@ -194,17 +196,30 @@ export function createThemeRuntime(
     );
   }
   function setPage(page: Page) {
+    const returningHome = state.page === "login" && page === "home";
     state.page = page;
     state.login.error = "";
-    const query = new URLSearchParams(location.search);
-    state.login.expired = query.has("expired");
-    state.login.unavailable = query.has("unavailable");
+    const url = new URL(location.href);
+    state.login.expired =
+      page === "login" &&
+      (state.login.expired || url.searchParams.has("expired"));
+    if (page === "login" && url.searchParams.has("expired")) {
+      url.searchParams.delete("expired");
+      history.replaceState(history.state, "", url);
+    }
+    state.login.unavailable = url.searchParams.has("unavailable");
     syncLanguages();
+    if (returningHome && !session.value) void refresh();
   }
   setUnauthorizedHandler(() => {
-    clearSession();
+    ++refreshGeneration;
+    state.loading = false;
     state.profiles = [];
     state.selected = "";
+    if (location.pathname === "/login") {
+      state.login.expired = true;
+      return;
+    }
     navigate(
       "/login?expired=1&return=" +
         encodeURIComponent(location.pathname + location.search),
@@ -414,10 +429,8 @@ export function createThemeRuntime(
         try {
           await api("/api/auth/logout", { method: "POST" }, false);
         } catch (e) {
-          if (!(e instanceof ApiError && e.status === 401)) {
-            notify(errorValue(e));
-            return;
-          }
+          notify(errorValue(e));
+          return;
         } finally {
           state.login.busy = false;
         }

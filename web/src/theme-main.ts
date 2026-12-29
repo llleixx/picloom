@@ -8,7 +8,7 @@ import defaultTheme from "../../themes/default/src/index";
 import defaultStyles from "../../themes/default/src/style.css?url";
 import { createThemeRuntime } from "./themes/context";
 import type { Page, ThemeModule } from "@picloom/theme-sdk";
-import { api, ApiError, errorText } from "./lib/api";
+import { api, ApiError, errorText, session } from "./lib/api";
 import { t } from "./lib/i18n";
 
 const builtinDefaultView: ThemeView = {
@@ -87,18 +87,20 @@ async function render() {
   runtime.setPage(page);
   const requestedTheme = currentThemeQuery();
   const forceDefault = requestedTheme === "default";
+  // A protected preview must not block sign-in or guest access after expiry.
+  const preview = !!previewId && !!previewVersion && !!session.value;
   let view: ThemeView = builtinDefaultView;
   let warning = "";
   if (!forceDefault) {
     try {
       view = await api<ThemeView>(
-        previewId && previewVersion
+        preview
           ? `/api/themes/${encodeURIComponent(previewId)}/versions/${encodeURIComponent(previewVersion)}/preview`
           : requestedTheme
             ? `/api/theme?theme=${encodeURIComponent(requestedTheme)}`
             : "/api/theme",
         {},
-        false,
+        preview,
       );
     } catch (e) {
       warning =
@@ -109,13 +111,13 @@ async function render() {
     }
   }
   if (current !== generation) return;
-  if (previewId && previewVersion && warning) {
+  if (preview && warning) {
     root.textContent = warning;
     root.setAttribute("role", "alert");
     return;
   }
   root.removeAttribute("role");
-  if (previewId && previewVersion) banner(t("themes.previewWarning"));
+  if (preview) banner(t("themes.previewWarning"));
 
   async function mount(selected: ThemeView) {
     if (selected.manifest.apiVersion !== 1)
@@ -221,4 +223,7 @@ async function render() {
     banner(t("themes.fallback") + " " + warning);
 }
 
-void runtime.refresh().then(() => render());
+void runtime.refresh().then(() => {
+  // An expired session may have already navigated to the login page.
+  if (!generation) return render();
+});

@@ -2,8 +2,8 @@ import { isSiteAdmin } from "../../shared/roles";
 import { createRouter, createWebHistory } from "vue-router";
 import {
   ApiError,
-  clearSession,
   getSession,
+  onUnauthorized,
   session,
   setUnauthorizedHandler,
 } from "./lib/api";
@@ -60,10 +60,7 @@ router.beforeEach(async (to) => {
     try {
       await getSession();
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        if (to.path === "/") return;
-        clearSession();
-      }
+      if (e instanceof ApiError && onUnauthorized(e, to.fullPath)) return false;
       location.assign(
         "/login?theme=default&return=" +
           encodeURIComponent(to.fullPath) +
@@ -77,9 +74,7 @@ router.beforeEach(async (to) => {
   if (to.meta.adminOnly && !isSiteAdmin(session.value?.user.role))
     return "/app/images";
 });
-setUnauthorizedHandler(() => {
-  const back = router.currentRoute.value.fullPath;
-  clearSession();
+setUnauthorizedHandler((back = router.currentRoute.value.fullPath) => {
   if (router.currentRoute.value.path !== "/login")
     location.assign(
       "/login?theme=default&expired=1&return=" + encodeURIComponent(back),

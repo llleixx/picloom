@@ -19,9 +19,9 @@ async function logout() {
   busy.value = true;
   error.value = "";
   try {
-    await api("/api/auth/logout", { method: "POST" });
+    await api("/api/auth/logout", { method: "POST" }, false);
     clearSession();
-    await router.replace("/login");
+    await router.replace("/");
   } catch (e) {
     error.value = errorText(e);
   } finally {

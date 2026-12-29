@@ -5,6 +5,8 @@ import {
 } from "./bootstrap";
 import { settings, type Settings } from "./config";
 import { handler } from "./http/app";
+import { resolveRequestOrigin } from "./http/origin";
+import { InvalidSession } from "./core/auth";
 import { InFlight } from "./core/concurrency";
 import { AppError } from "./core/errors";
 import { retainStream, workLock } from "./infra/files";
@@ -306,10 +308,23 @@ export async function startRuntime(
           e instanceof AppError
             ? e
             : new AppError("BACKUP_FAILED", "Backup operation failed", 500);
-        return json(
-          { error: { code: error.code, message: error.message, requestId } },
+        const response = json(
+          {
+            error: {
+              code: error.code,
+              message: error.message,
+              requestId,
+              details: error.details,
+            },
+          },
           error.status,
         );
+        if (error instanceof InvalidSession)
+          response.headers.set(
+            "set-cookie",
+            app.auth.cookie("", true, resolveRequestOrigin(req)),
+          );
+        return response;
       } finally {
         release?.();
       }

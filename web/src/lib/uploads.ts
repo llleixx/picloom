@@ -248,8 +248,9 @@ function send<T>(
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response as T);
       else {
-        reject(decodeError(xhr.response, xhr.status));
-        if (xhr.status === 401) onUnauthorized();
+        const error = decodeError(xhr.response, xhr.status);
+        reject(error);
+        onUnauthorized(error);
       }
     };
     xhr.onerror = xhr.ontimeout = () => reject(new ApiError("NETWORK", ""));

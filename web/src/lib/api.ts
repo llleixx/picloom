@@ -275,9 +275,43 @@ export function errorText(e: unknown): string {
     );
   return e instanceof Error ? e.message : t("ui.somethingWentWrongTryAgain");
 }
-export let onUnauthorized = () => {};
-export function setUnauthorizedHandler(fn: () => void) {
-  onUnauthorized = fn;
+const sessionMarker = "picloom:hadSession";
+let expiryHandled = false;
+let redirectToLogin: (back?: string) => void = () => {};
+export function setUnauthorizedHandler(fn: (back?: string) => void) {
+  redirectToLogin = fn;
+}
+function setSession(value: SessionView | null) {
+  session.value = value;
+  if (value) expiryHandled = false;
+  try {
+    if (value) localStorage.setItem(sessionMarker, "1");
+    else localStorage.removeItem(sessionMarker);
+  } catch {
+    // Session checks still work when browser storage is unavailable.
+  }
+}
+function hadSession() {
+  if (session.value) return true;
+  try {
+    return localStorage.getItem(sessionMarker) === "1";
+  } catch {
+    return false;
+  }
+}
+// A guest's initial session check also returns 401. Only redirect for a lost login.
+export function onUnauthorized(error: ApiError, back?: string) {
+  if (
+    error.status !== 401 ||
+    (error.details?.reason !== "SESSION_INVALID" && !hadSession())
+  )
+    return false;
+  if (!expiryHandled) {
+    expiryHandled = true;
+    clearSession();
+    redirectToLogin(back);
+  }
+  return true;
 }
 export const sessionCleanups = new Set<() => void>();
 export function clearPrivateQueries() {
@@ -286,7 +320,7 @@ export function clearPrivateQueries() {
   });
 }
 export function clearSession() {
-  session.value = null;
+  setSession(null);
   clearPrivateQueries();
   for (const clean of sessionCleanups) clean();
 }
@@ -310,7 +344,7 @@ export async function response(
   });
   if (!res.ok) {
     const error = decodeError(await res.json().catch(() => null), res.status);
-    if (res.status === 401 && expire) onUnauthorized();
+    if (expire) onUnauthorized(error);
     throw error;
   }
   return res;
@@ -328,7 +362,7 @@ export async function getSession() {
     staleTime: 0,
     queryFn: () => api<SessionView>("/api/auth/session", undefined, false),
   });
-  session.value = value;
+  setSession(value);
   return value;
 }
 export async function copy(text: string, onCopied?: () => void) {
