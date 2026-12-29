@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { releaseCredits } from "../.github/ci/release-credits";
 import {
   assertRegistryDependencies,
   collectReleaseNotes,
@@ -11,6 +12,7 @@ import {
   parseGitLog,
   previousReleaseTag,
   releaseVersion,
+  repository,
   shouldUpdateLatest,
   type Registry,
 } from "../.github/ci/release";
@@ -86,6 +88,121 @@ describe("release guards", () => {
 });
 
 describe("release notes generation", () => {
+  const reference = (number: number, login: string) => ({
+    number,
+    author: { login },
+    repository: { nameWithOwner: repository },
+  });
+  const release = {
+    tag: "v1.1.0",
+    version: "1.1.0",
+    sha: "abc1234",
+    digest: `sha256:${"a".repeat(64)}`,
+  };
+
+  test("credits reporters and merged PR authors once across commits and GitHub links", async () => {
+    const commits = [
+      { sha: "bbbbbbb", subject: "fix: follow up (#16)", body: "Closes #14" },
+      { sha: "aaaaaaa", subject: "fix(settings): warn on overrides (#14)" },
+    ];
+    const issue = reference(14, "reporter");
+    const pr = {
+      ...reference(16, "contributor"),
+      merged: true,
+      closingIssuesReferences: { nodes: [issue] },
+    };
+    const credits = await releaseCredits(repository, commits, async (query) => {
+      expect(query.match(/issueOrPullRequest\(number: 14\)/g)).toHaveLength(1);
+      expect(query).toContain("associatedPullRequests");
+      expect(query).toContain("closingIssuesReferences");
+      expect(query).not.toContain("warn on overrides");
+      return {
+        r14: issue,
+        r16: pr,
+        c1: { associatedPullRequests: { nodes: [pr] } },
+      };
+    });
+    const notes = formatReleaseNotes({ ...release, commits, credits });
+    expect(notes).toContain("Warn on overrides ([aaaaaaa]");
+    expect(notes).toContain(
+      "Thanks to @reporter for reporting [#14](https://github.com/llleixx/picloom/issues/14) and @contributor for contributing [PR #16](https://github.com/llleixx/picloom/pull/16).",
+    );
+    expect(notes.match(/@reporter|@contributor/g)).toHaveLength(2);
+    expect(notes).not.toContain("### Acknowledgements");
+  });
+
+  test("keeps linked issues on maintainer PRs and excludes other repos, bots and unmerged PRs", async () => {
+    const commits = [
+      {
+        sha: "abc1234",
+        subject: "fix: restore defaults",
+        body: "Refs llleixx/picloom#7, https://github.com/llleixx/picloom/pull/8, Other/Repo#9 and https://github.com/Other/Repo/issues/10",
+      },
+    ];
+    const credits = await releaseCredits(repository, commits, async (query) => {
+      expect(query).toContain("r7: issueOrPullRequest");
+      expect(query).toContain("r8: issueOrPullRequest");
+      expect(query).not.toMatch(/r(9|10):/);
+      expect(query).toContain("... on User { login }");
+      return {
+        r7: { ...reference(7, "bot"), author: {} },
+        r8: { ...reference(8, "unfinished"), merged: false },
+        c0: {
+          associatedPullRequests: {
+            nodes: [
+              {
+                ...reference(6, "LLLEIXX"),
+                merged: true,
+                closingIssuesReferences: {
+                  nodes: [
+                    reference(4, "reporter"),
+                    {
+                      ...reference(5, "other"),
+                      repository: { nameWithOwner: "another/project" },
+                    },
+                    { ...reference(11, "deleted"), author: null },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      };
+    });
+    expect(credits.get("abc1234")).toEqual([
+      { number: 4, kind: "issue", login: "reporter" },
+    ]);
+  });
+
+  test("acknowledges contributors with no visible changelog item and groups both roles", async () => {
+    const commits = [{ sha: "abcd123", subject: "docs: address #21" }];
+    const credits = await releaseCredits(repository, commits, async () => ({
+      r21: reference(21, "helper"),
+      c0: {
+        associatedPullRequests: {
+          nodes: [{ ...reference(22, "helper"), merged: true }],
+        },
+      },
+    }));
+    const notes = formatReleaseNotes({ ...release, commits, credits });
+    expect(notes).toContain(
+      "### Acknowledgements\n\nThanks to @helper for reporting [#21]",
+    );
+    expect(notes).toContain("and contributing [PR #22]");
+    expect(notes.match(/@helper/g)).toHaveLength(1);
+    expect(notes).not.toContain("docs: address");
+  });
+
+  test("preserves the unmodified notes if GitHub is unavailable", async () => {
+    const commits = [{ sha: "aaaaaaa", subject: "fix: recover (#14)" }];
+    const credits = await releaseCredits(repository, commits, async () => {
+      throw new Error("unavailable");
+    });
+    expect(formatReleaseNotes({ ...release, commits, credits })).toBe(
+      formatReleaseNotes({ ...release, commits }),
+    );
+  });
+
   test("selects previous stable tag for stable releases and prior RC/stable for RCs", () => {
     const releases = [
       { tag_name: "v1.0.0", draft: false, prerelease: false },
@@ -216,8 +333,21 @@ describe("release notes generation", () => {
         `sha256:${"a".repeat(64)}`,
         [{ tag_name: "v1.0.0", draft: false, prerelease: false }],
         repo,
+        async (query) => {
+          expect(query).toContain(sha);
+          return {
+            c0: {
+              associatedPullRequests: {
+                nodes: [{ ...reference(16, "contributor"), merged: true }],
+              },
+            },
+          };
+        },
       );
       expect(notes).toContain("Highlight note");
+      expect(notes).toContain(
+        "Thanks to @contributor for contributing [PR #16]",
+      );
       expect(notes).toContain("Add placeholder cover and align theme cards");
       expect(notes).toContain("https://github.com/llleixx/picloom/commit/");
       expect(notes).toContain("compare/v1.0.0...v1.0.1");

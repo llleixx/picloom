@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { appendFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { githubQuery, releaseCredits, type Credit } from "./release-credits";
 
 export const repository = "llleixx/picloom";
 const image = repository;
@@ -220,6 +221,25 @@ function commitLink(sha: string): string {
   return `[${sha.slice(0, 7)}](${source}/commit/${sha})`;
 }
 
+function thanks(credits: Credit[]) {
+  const list = new Intl.ListFormat("en");
+  const byAuthor = new Map<string, string[]>();
+  for (const { login, kind, number } of credits) {
+    const items = byAuthor.get(login) ?? [];
+    items.push(
+      kind === "issue"
+        ? `reporting [#${number}](${source}/issues/${number})`
+        : `contributing [PR #${number}](${source}/pull/${number})`,
+    );
+    byAuthor.set(login, items);
+  }
+  const contributions = Array.from(
+    byAuthor,
+    ([login, items]) => `@${login} for ${list.format(items)}`,
+  );
+  return `Thanks to ${list.format(contributions)}.`;
+}
+
 function classifyCommit(
   type: string,
   scope: string | undefined,
@@ -256,13 +276,33 @@ export function formatReleaseNotes(input: {
   previousTag?: string | null;
   annotation?: string | null;
   commits?: CommitRecord[];
+  credits?: ReadonlyMap<string, Credit[]>;
 }) {
   const buckets = new Map<ChangelogCategory, string[]>(
     categoryOrder.map((c) => [c, []]),
   );
   const breakingItems: string[] = [];
+  const credited = new Set<number>();
+  function uncredited(sha: string) {
+    const items = input.credits?.get(sha) ?? [];
+    return items.filter(({ number }) => {
+      if (credited.has(number)) return false;
+      credited.add(number);
+      return true;
+    });
+  }
+  function entry(sha: string, text: string) {
+    const credits = uncredited(sha);
+    // Move a trailing "(#123)" into the linked acknowledgement.
+    const title = text.replace(/\s+\(#(\d+)\)$/, (suffix, n) =>
+      credits.some((c) => c.number === Number(n)) ? "" : suffix,
+    );
+    const line = `- ${title} (${commitLink(sha)})`;
+    return credits.length ? `${line} — ${thanks(credits)}` : line;
+  }
 
-  for (const commit of [...(input.commits ?? [])].reverse()) {
+  const commits = [...(input.commits ?? [])].reverse();
+  for (const commit of commits) {
     const match = commitHeaderPattern.exec(commit.subject);
     const bodyBreaking = /^BREAKING[ -]CHANGE:\s*(.+)$/m.exec(
       commit.body ?? "",
@@ -270,7 +310,10 @@ export function formatReleaseNotes(input: {
     if (!match) {
       if (bodyBreaking) {
         breakingItems.push(
-          `- **Breaking:** ${capitalizeSummary(commit.subject)} — ${bodyBreaking.trim()} (${commitLink(commit.sha)})`,
+          entry(
+            commit.sha,
+            `**Breaking:** ${capitalizeSummary(commit.subject)} — ${bodyBreaking.trim()}`,
+          ),
         );
       }
       continue;
@@ -288,7 +331,10 @@ export function formatReleaseNotes(input: {
       bodyBreaking && bodyBreaking.trim() !== summary.trim()
         ? ` — ${bodyBreaking.trim()}`
         : "";
-    const line = `- ${breakingPrefix}${scopePrefix}${capitalizeSummary(summary)}${note} (${commitLink(commit.sha)})`;
+    const line = entry(
+      commit.sha,
+      `${breakingPrefix}${scopePrefix}${capitalizeSummary(summary)}${note}`,
+    );
     if (isBreaking && category === "Changed") {
       breakingItems.push(line);
     } else {
@@ -314,6 +360,10 @@ export function formatReleaseNotes(input: {
       sections.push(`### ${category}\n\n${lines.join("\n")}`);
     }
   }
+  // Contributions such as documentation PRs have no changelog entry.
+  const remaining = commits.flatMap((c) => uncredited(c.sha));
+  if (remaining.length)
+    sections.push(`### Acknowledgements\n\n${thanks(remaining)}`);
   sections.push(
     [
       "### Container Image",
@@ -503,6 +553,7 @@ export async function collectReleaseNotes(
   digest: string,
   releases: ReleaseEntry[],
   cwd?: string,
+  query?: typeof githubQuery,
 ) {
   let annotation: string | null = null;
   const tagInfo = await tryCommand(
@@ -568,6 +619,9 @@ export async function collectReleaseNotes(
     previousTag,
     annotation,
     commits,
+    credits: query
+      ? await releaseCredits(repository, commits, query)
+      : undefined,
   });
 }
 
@@ -610,7 +664,6 @@ async function finalize() {
     digest = await inspectVersion(registry, version, sha);
     assert.ok(digest, "Published version is unavailable");
   }
-  const notes = await collectReleaseNotes(tag, version, sha, digest, releases);
   if (existing) {
     assert.equal(existing.prerelease, prerelease, "Release channel differs");
     assert.ok(
@@ -627,6 +680,15 @@ async function finalize() {
         "--latest=false",
       ]);
   } else {
+    const notes = await collectReleaseNotes(
+      tag,
+      version,
+      sha,
+      digest,
+      releases,
+      undefined,
+      githubQuery,
+    );
     await command([
       "gh",
       "release",
