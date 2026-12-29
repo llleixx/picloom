@@ -20,7 +20,7 @@
     "init-db": "bun src/cli.ts init-db",
     "reset-owner-password": "bun src/cli.ts reset-owner-password",
     "init-dev": "bun src/cli.ts init-dev",
-    "test:postgres": "REQUIRE_POSTGRES_TEST=1 bun test tests/postgres.test.ts",
+    "test:postgres": "REQUIRE_POSTGRES_TEST=1 bun test tests/postgres.test.ts tests/backup.test.ts",
     "test:plugin-tooling": "PICLOOM_TEST_PLUGIN_TOOLING=1 bun test tests/plugin-tooling.test.ts",
     "build:examples": "bun examples/build.ts",
     "test:docker": "bun docker/smoke.ts",

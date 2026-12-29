@@ -1,8 +1,9 @@
 import { SQL } from "bun";
 import { test, expect } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { backupSchema } from "../src/persistence/backup-schema";
 import { openPostgres } from "../src/persistence/postgres/store";
 import { persistenceContract } from "./persistence.contract";
 import { fixture } from "./helpers";
@@ -208,13 +209,17 @@ if (connectionString) {
       await scope.close();
     }
   });
-  test("PostgreSQL runtime advertises database and rejects all backup routes", async () => {
+  test("PostgreSQL backup batches data, preserves unrelated tables and rolls back files on COMMIT failure", async () => {
     const scope = await isolated(),
-      root = await mkdtemp(join(tmpdir(), "star-pg-runtime-"));
+      parent = await mkdtemp(join(tmpdir(), "star-pg-runtime-")),
+      root = join(parent, "app");
+    const url = new URL(scope.url);
+    url.searchParams.set("prepare", "false");
+    const sql = new SQL(url.toString(), { adapter: "postgres", max: 1 });
     const runtime = await startRuntime(
       {
         root,
-        databaseUrl: scope.url,
+        databaseUrl: url.toString(),
         encryptionKey: "ab".repeat(32),
         origin: "http://localhost",
         secureCookie: false,
@@ -248,28 +253,69 @@ if (connectionString) {
         )
       ).json();
       expect(status.database).toBe("postgres");
-      for (const [method, path] of [
-        ["GET", ""],
-        ["POST", ""],
-        ["POST", "/upload"],
-        ["GET", "/test"],
-        ["DELETE", "/test"],
-        ["POST", "/test/restore"],
-      ]) {
-        const response = await runtime.fetch(
+      const columns =
+        await sql`SELECT table_name, column_name FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name <> 'schema_info'`;
+      expect(
+        columns
+          .map(
+            (r: { table_name: string; column_name: string }) =>
+              r.table_name + "." + r.column_name,
+          )
+          .sort(),
+      ).toEqual(
+        backupSchema()
+          .flatMap(({ table, columns }) => columns.map((c) => table + "." + c))
+          .sort(),
+      );
+      await sql`INSERT INTO tags (id, owner_id, name, name_key, created_at, updated_at)
+         SELECT i::text, users.id, '标签'||i, 'tag'||i, 1, 9007199254740991
+         FROM users CROSS JOIN generate_series(1,513) i WHERE role='owner'`;
+      const request = (path: string) =>
+        runtime.fetch(
           new Request("http://localhost/api/system/backups" + path, {
-            method,
-            headers,
+            method: "POST",
+            headers: { ...headers, "x-confirm-restore": "restore" },
           }),
         );
-        expect(response.status).toBe(400);
-        expect(JSON.stringify(await response.json())).toContain(
-          "BACKUP_UNSUPPORTED",
-        );
+      const backup = await request("");
+      expect(backup.status).toBe(201);
+      const restorePath = "/" + (await backup.json()).id + "/restore";
+      await sql`DELETE FROM tags`;
+      await sql`INSERT INTO users (id,created_at,updated_at,username,password_hash,role,status,auth_version)
+        VALUES ('later',1,1,'later','hash','member','active',1)`;
+      const marker = join(root, "after-backup");
+      await writeFile(marker, "current");
+      async function expectRollback() {
+        const failed = await request(restorePath);
+        expect(failed.status).toBe(500);
+        await failed.arrayBuffer();
+        expect(await readFile(marker, "utf8")).toBe("current");
+        expect(await runtime.app.db.read((r) => r.userCount())).toBe(2);
+        expect(await sql`SELECT id FROM tags`).toHaveLength(0);
       }
+      // Fail during import, after earlier tables have already been replaced.
+      await sql`ALTER TABLE tags ADD CONSTRAINT reject_tag CHECK(id <> '500')`;
+      await expectRollback();
+      await sql`ALTER TABLE tags DROP CONSTRAINT reject_tag`;
+      // The deferred reference fails only after the replacement directory is live.
+      await sql`CREATE TABLE unrelated (user_id text REFERENCES users(id) DEFERRABLE INITIALLY DEFERRED)`;
+      await sql`INSERT INTO unrelated VALUES ('later')`;
+      await expectRollback();
+      await sql`UPDATE unrelated SET user_id=NULL`;
+      const restored = await request(restorePath);
+      expect(restored.status).toBe(200);
+      await restored.arrayBuffer();
+      expect(await Bun.file(marker).exists()).toBe(false);
+      expect(await sql`SELECT * FROM unrelated`).toHaveLength(1);
+      expect(
+        await sql`SELECT id FROM tags WHERE updated_at=9007199254740991 AND name='标签'||id`,
+      ).toHaveLength(513);
+      expect(await runtime.app.db.read((r) => r.userCount())).toBe(1);
     } finally {
+      await sql.close();
       await runtime.close();
-      await rm(root, { recursive: true, force: true });
+      await rm(parent, { recursive: true, force: true });
       await scope.close();
     }
   }, 30000);

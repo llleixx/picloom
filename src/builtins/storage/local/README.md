@@ -28,6 +28,6 @@ Create a **Local Storage** source in **Configuration → Storage sources**, add 
 
 ## Behavior and limitations
 
-Supports streamed reads and writes, deletion, enumeration (import), and SQLite built-in backups. Relative `root` paths are resolved against `DATA_DIR` (the application data directory, `/var/lib/picloom/app` in Docker), not the process working directory. `root` must be readable and writable, cannot be the filesystem root (`/`), and must not contain `DATA_DIR` or the built-in `backups/` directory.
+Supports streamed reads and writes, deletion, enumeration (import), and built-in backups for SQLite and PostgreSQL. Relative `root` paths are resolved against `DATA_DIR` (the application data directory, `/var/lib/picloom/app` in Docker), not the process working directory. `root` must be readable and writable, cannot be the filesystem root (`/`), and must not contain `DATA_DIR` or the built-in `backups/` directory.
 
 `.picloom/` inside `root` records write operations for idempotency and must be kept intact. Enumeration skips symlinks, `.picloom/`, and temporary `.part` files.

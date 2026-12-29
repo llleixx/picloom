@@ -94,7 +94,7 @@ export async function startRuntime(
     stopped = false;
   const maintenanceFlight = new InFlight();
   const active = new InFlight(),
-    backups = new Backups(base.root);
+    backups = new Backups(base.root, base.databaseUrl);
   const jobs = [
     {
       run: () => app.cleanups.tick(),
@@ -216,12 +216,6 @@ export async function startRuntime(
     const identity = await app.auth.authenticate(req, true);
     if (identity.user.role !== "owner")
       throw new AppError("FORBIDDEN", "Owner required", 403);
-    if (base.databaseUrl)
-      throw new AppError(
-        "BACKUP_UNSUPPORTED",
-        "Backup and restore are unavailable for PostgreSQL",
-        400,
-      );
     if (path === "/api/system/backups" && req.method === "GET")
       return json(await backups.list());
     if (path === "/api/system/backups" && req.method === "POST")
@@ -251,22 +245,25 @@ export async function startRuntime(
       let rollback: (() => Promise<void>) | undefined;
       await exclusive(
         async () => {
-          const restored = await backups.restore(match[1]!, base.encryptionKey);
+          const { DeliveryConfiguration } =
+            await import("./core/delivery-settings");
+          const restored = await backups.restore(
+            match[1]!,
+            base.encryptionKey,
+            async (root) => {
+              await new DeliveryConfiguration(
+                { ...base, root },
+                () => {},
+              ).load();
+            },
+          );
           rollback = restored.rollback;
-          try {
-            // Validate settings before the normal reopen can start background work.
-            const { DeliveryConfiguration } =
-              await import("./core/delivery-settings");
-            await new DeliveryConfiguration({ ...base }, () => {}).load();
-          } catch (e) {
-            await restored.rollback();
-            rollback = undefined;
-            throw e;
-          }
         },
-        async () => {
-          await rollback?.();
-        },
+        base.databaseUrl
+          ? undefined
+          : async () => {
+              await rollback?.();
+            },
       );
       return json({ ok: true });
     }

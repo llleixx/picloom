@@ -164,6 +164,23 @@ PUBLISH_ADDRESS=127.0.0.1
       Buffer.from(await (await request(path)).arrayBuffer()),
       png,
     );
+    const backup = await request("/api/system/backups", "POST");
+    assert.equal(backup.status, 201, await backup.clone().text());
+    const restore = await fetch(
+      origin + "/api/system/backups/" + (await backup.json()).id + "/restore",
+      {
+        method: "POST",
+        headers: {
+          origin,
+          cookie,
+          "x-csrf-token": csrf,
+          "x-confirm-restore": "restore",
+        },
+        signal: AbortSignal.timeout(30000),
+      },
+    );
+    assert.equal(restore.status, 200, await restore.text());
+    assert.equal((await request("/api/auth/session")).status, 401);
     // The offline CLI must open the existing database with the server stopped.
     await compose("stop", "picloom");
     assert.match(
@@ -197,7 +214,7 @@ PUBLISH_ADDRESS=127.0.0.1
       png,
     );
     console.log(
-      `${backend}: startup, login, upload, thumbnail, original, offline CLI and plugin reload passed`,
+      `${backend}: startup, login, upload, thumbnail, original, backup, restore, offline CLI and plugin reload passed`,
     );
   } finally {
     // Only this test's isolated project and temporary directories are disposable.

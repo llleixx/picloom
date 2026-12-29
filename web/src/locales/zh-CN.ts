@@ -252,7 +252,8 @@ export const zhCN = {
   "backup.imported": "备份已导入，选择“恢复”后才会应用。",
   "backup.delete": "删除备份",
   "backup.deleteHint": "删除此备份文件？不会影响当前站点数据，删除后无法恢复。",
-  "backup.unsupported": "PostgreSQL 暂不支持备份与恢复。",
+  "backup.postgresRestore":
+    "恢复会覆盖 PostgreSQL 中的 Picloom 数据。保留的旧目录不含数据库，请先创建并下载当前站点的备份。",
   "backup.title": "备份与恢复",
   "backup.hint":
     "包含配置、插件、暂存文件和本地原图；远端文件仍保留在原存储源。备份包上限 5 GiB。",
@@ -267,7 +268,7 @@ export const zhCN = {
     "用此备份替换当前数据？当前数据目录会保留用于回退，远端文件不会恢复。完成后需使用备份中的账户重新登录。备份可能包含可执行插件，请仅恢复可信备份。",
   "backup.limit": "备份超出限制：压缩包 5 GiB，展开后 50 GiB。",
   "backup.invalid": "备份无效或应用版本不匹配。",
-  "backup.failed": "备份操作失败，请检查磁盘空间和文件权限。",
+  "backup.failed": "备份操作失败，请检查数据库连接、磁盘空间和文件权限。",
   "backup.source": "本地存储不能包含应用数据或备份目录，暂不支持符号链接。",
   "backup.maintenance": "系统维护中，请稍后重试。",
 

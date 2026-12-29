@@ -281,7 +281,8 @@ export const en = {
   "backup.delete": "Delete Backup",
   "backup.deleteHint":
     "Delete this backup file? Current site data is unaffected. This cannot be undone.",
-  "backup.unsupported": "Backup and restore are unavailable for PostgreSQL.",
+  "backup.postgresRestore":
+    "Restoring overwrites Picloom data in PostgreSQL. The saved directory does not include the database. Create and download a backup of this site first.",
   "backup.title": "Backup & Restore",
   "backup.hint":
     "Includes settings, plugins, pending uploads and local originals. Remote files stay on their storage sources. Maximum archive size: 5 GiB.",
@@ -300,7 +301,7 @@ export const en = {
     "Backup exceeds size limits: 5 GiB compressed or 50 GiB expanded.",
   "backup.invalid": "Invalid backup or incompatible application version.",
   "backup.failed":
-    "Backup operation failed. Check disk space and file permissions.",
+    "Backup operation failed. Check the database connection, disk space and file permissions.",
   "backup.source":
     "Local storage cannot contain the application or backup directory. Symbolic links are not supported.",
   "backup.maintenance": "Maintenance in progress. Try again shortly.",

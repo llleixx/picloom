@@ -12,12 +12,11 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-const props = defineProps<{ database: "sqlite" | "postgres" }>();
-const available = computed(() => props.database === "sqlite");
+defineProps<{ database: "sqlite" | "postgres" }>();
 const owner = computed(() => session.value?.user.role === "owner");
 const query = useQuery({
   queryKey: ["backups"],
-  enabled: computed(() => owner.value && available.value),
+  enabled: owner,
   queryFn: () => api<BackupView[]>("/api/system/backups"),
 });
 const busy = ref(false),
@@ -93,136 +92,136 @@ async function restore() {
 <template>
   <section v-if="owner" class="border-t pt-6">
     <h2 class="section-heading">{{ t("backup.title") }}</h2>
-    <p v-if="!available" class="subtle mt-2">{{ t("backup.unsupported") }}</p>
-    <template v-else>
-      <p class="subtle mt-2">{{ t("backup.hint") }}</p>
-      <p class="subtle mt-2">{{ t("backup.sensitive") }}</p>
-      <div class="mt-4 flex flex-wrap gap-2">
-        <Button :loading="creating" :disabled="busy" @click="create">{{
-          t("backup.create")
-        }}</Button>
-        <Button
-          variant="outline"
-          :disabled="busy"
-          @click="fileInput?.click()"
-          >{{ t("backup.upload") }}</Button
-        >
-        <input
-          ref="fileInput"
-          type="file"
-          accept=".tar.gz,application/gzip"
-          class="hidden"
-          :aria-label="t('backup.upload')"
-          @change="upload"
-        />
-      </div>
-      <p v-if="busy && action !== 'delete'" role="status" class="subtle mt-3">
-        {{ t("backup.working") }}
-      </p>
-      <p v-if="error && !selected" role="alert" class="error-box mt-3">
-        {{ error }}
-      </p>
-      <p v-if="query.isPending.value" role="status" class="subtle mt-4">
-        {{ t("ui.loading") }}
-      </p>
+    <p class="subtle mt-2">{{ t("backup.hint") }}</p>
+    <p class="subtle mt-2">{{ t("backup.sensitive") }}</p>
+    <div class="mt-4 flex flex-wrap gap-2">
+      <Button :loading="creating" :disabled="busy" @click="create">{{
+        t("backup.create")
+      }}</Button>
+      <Button variant="outline" :disabled="busy" @click="fileInput?.click()">{{
+        t("backup.upload")
+      }}</Button>
+      <input
+        ref="fileInput"
+        type="file"
+        accept=".tar.gz,application/gzip"
+        class="hidden"
+        :aria-label="t('backup.upload')"
+        @change="upload"
+      />
+    </div>
+    <p v-if="busy && action !== 'delete'" role="status" class="subtle mt-3">
+      {{ t("backup.working") }}
+    </p>
+    <p v-if="error && !selected" role="alert" class="error-box mt-3">
+      {{ error }}
+    </p>
+    <p v-if="query.isPending.value" role="status" class="subtle mt-4">
+      {{ t("ui.loading") }}
+    </p>
+    <div
+      v-else-if="query.isError.value"
+      role="alert"
+      class="error-box mt-3 flex flex-wrap items-center justify-between gap-3"
+    >
+      <span>{{ errorText(query.error.value) }}</span>
+      <Button variant="outline" size="sm" @click="query.refetch()">{{
+        t("ui.retry")
+      }}</Button>
+    </div>
+    <p v-else-if="query.data.value?.length === 0" class="subtle mt-4">
+      {{ t("backup.empty") }}
+    </p>
+    <div class="mt-4 divide-y">
       <div
-        v-else-if="query.isError.value"
-        role="alert"
-        class="error-box mt-3 flex flex-wrap items-center justify-between gap-3"
+        v-for="item in query.data.value"
+        :key="item.id"
+        class="flex flex-wrap items-center justify-between gap-3 py-3"
       >
-        <span>{{ errorText(query.error.value) }}</span>
-        <Button variant="outline" size="sm" @click="query.refetch()">{{
-          t("ui.retry")
-        }}</Button>
-      </div>
-      <p v-else-if="query.data.value?.length === 0" class="subtle mt-4">
-        {{ t("backup.empty") }}
-      </p>
-      <div class="mt-4 divide-y">
-        <div
-          v-for="item in query.data.value"
-          :key="item.id"
-          class="flex flex-wrap items-center justify-between gap-3 py-3"
-        >
-          <div>
-            <p class="text-sm font-medium">{{ date(item.createdAt) }}</p>
-            <p class="subtle">
-              {{ size(item.byteSize) }}
-            </p>
-          </div>
-          <div class="flex gap-2">
-            <Button variant="outline" size="sm" :disabled="busy" as-child
-              ><a :href="`/api/system/backups/${item.id}`" download>{{
-                t("backup.download")
-              }}</a></Button
-            >
-            <Button
-              variant="outline"
-              size="sm"
-              :disabled="busy"
-              @click="
-                selected = item;
-                action = 'restore';
-                error = '';
-              "
-              >{{ t("backup.restore") }}</Button
-            >
-            <Button
-              variant="outline"
-              size="sm"
-              :disabled="busy"
-              @click="
-                selected = item;
-                action = 'delete';
-                error = '';
-              "
-            >
-              {{ t("ui.delete") }}
-            </Button>
-          </div>
+        <div>
+          <p class="text-sm font-medium">{{ date(item.createdAt) }}</p>
+          <p class="subtle">
+            {{ size(item.byteSize) }}
+          </p>
+        </div>
+        <div class="flex gap-2">
+          <Button variant="outline" size="sm" :disabled="busy" as-child
+            ><a :href="`/api/system/backups/${item.id}`" download>{{
+              t("backup.download")
+            }}</a></Button
+          >
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="busy"
+            @click="
+              selected = item;
+              action = 'restore';
+              error = '';
+            "
+            >{{ t("backup.restore") }}</Button
+          >
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="busy"
+            @click="
+              selected = item;
+              action = 'delete';
+              error = '';
+            "
+          >
+            {{ t("ui.delete") }}
+          </Button>
         </div>
       </div>
-      <Dialog
-        :open="!!selected"
-        @update:open="
-          (value) => {
-            if (!value && !busy) {
+    </div>
+    <Dialog
+      :open="!!selected"
+      @update:open="
+        (value) => {
+          if (!value && !busy) {
+            selected = null;
+            error = '';
+          }
+        }
+      "
+    >
+      <DialogContent :busy="busy">
+        <DialogTitle>{{
+          t(action === "delete" ? "backup.delete" : "backup.restore")
+        }}</DialogTitle>
+        <DialogDescription>{{
+          t(action === "delete" ? "backup.deleteHint" : "backup.restoreHint")
+        }}</DialogDescription>
+        <p
+          v-if="action === 'restore' && database === 'postgres'"
+          class="subtle"
+        >
+          {{ t("backup.postgresRestore") }}
+        </p>
+        <p class="subtle">{{ selected ? date(selected.createdAt) : "" }}</p>
+        <p v-if="error" role="alert" class="error-box">{{ error }}</p>
+        <div class="flex justify-end gap-2">
+          <Button
+            variant="outline"
+            :disabled="busy"
+            @click="
               selected = null;
               error = '';
-            }
-          }
-        "
-      >
-        <DialogContent :busy="busy">
-          <DialogTitle>{{
-            t(action === "delete" ? "backup.delete" : "backup.restore")
-          }}</DialogTitle>
-          <DialogDescription>{{
-            t(action === "delete" ? "backup.deleteHint" : "backup.restoreHint")
-          }}</DialogDescription>
-          <p class="subtle">{{ selected ? date(selected.createdAt) : "" }}</p>
-          <p v-if="error" role="alert" class="error-box">{{ error }}</p>
-          <div class="flex justify-end gap-2">
-            <Button
-              variant="outline"
-              :disabled="busy"
-              @click="
-                selected = null;
-                error = '';
-              "
-              >{{ t("ui.cancel") }}</Button
-            >
-            <Button
-              variant="destructive"
-              :loading="busy"
-              @click="action === 'delete' ? deleteBackup() : restore()"
-              >{{
-                t(action === "delete" ? "ui.delete" : "backup.restore")
-              }}</Button
-            >
-          </div>
-        </DialogContent>
-      </Dialog>
-    </template>
+            "
+            >{{ t("ui.cancel") }}</Button
+          >
+          <Button
+            variant="destructive"
+            :loading="busy"
+            @click="action === 'delete' ? deleteBackup() : restore()"
+            >{{
+              t(action === "delete" ? "ui.delete" : "backup.restore")
+            }}</Button
+          >
+        </div>
+      </DialogContent>
+    </Dialog>
   </section>
 </template>

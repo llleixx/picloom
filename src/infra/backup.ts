@@ -16,6 +16,10 @@ import { join, dirname, resolve, relative, isAbsolute } from "node:path";
 import { create, extract, list } from "tar";
 import type { BackupView } from "../../shared/backup";
 import { AppError } from "../core/errors";
+import {
+  exportPostgres,
+  restorePostgres,
+} from "../persistence/postgres/backup";
 import { prepareRestoredDatabase } from "../persistence/sqlite/backup";
 import packageJson from "../../package.json";
 export const BACKUP_LIMIT = 5 * 1024 ** 3;
@@ -39,6 +43,13 @@ const inside = (parent: string, child: string) => {
   const rel = relative(parent, child);
   return !rel || (!rel.startsWith("..") && !isAbsolute(rel));
 };
+function countEntry(budget: { bytes: number; entries: number }, bytes: number) {
+  budget.bytes += bytes;
+  budget.entries++;
+  if (budget.bytes > expandedLimit - 1024 * 1024 || budget.entries > 999_990)
+    throw new AppError("BACKUP_LIMIT", "Backup exceeds archive limits");
+}
+
 async function copyTree(
   from: string,
   to: string,
@@ -55,22 +66,17 @@ async function copyTree(
           "BACKUP_SOURCE",
           "Backup only supports regular files and directories",
         );
-      if (budget) {
-        budget.entries++;
-        budget.bytes += info.isFile() ? info.size : 0;
-        if (
-          budget.bytes > expandedLimit - 1024 * 1024 ||
-          budget.entries > 999_990
-        )
-          throw new AppError("BACKUP_LIMIT", "Backup exceeds archive limits");
-      }
+      if (budget) countEntry(budget, info.isFile() ? info.size : 0);
       return true;
     },
   });
 }
 export class Backups {
   readonly directory: string;
-  constructor(private root: string) {
+  constructor(
+    private root: string,
+    private databaseUrl = "",
+  ) {
     this.directory = join(dirname(root), "backups");
   }
   private async init() {
@@ -104,13 +110,18 @@ export class Backups {
       const data = join(stage, "data");
       const budget = { bytes: 0, entries: 0 };
       await mkdir(data);
-      for (const name of [
-        "database.sqlite",
-        "plugins",
-        "temp",
-        "uploads",
-        "themes",
-      ])
+      const database = join(data, "database.sqlite");
+      if (this.databaseUrl) {
+        await exportPostgres(this.databaseUrl, database);
+        countEntry(budget, (await stat(database)).size);
+      } else {
+        await copyTree(
+          join(snapshot.root, "database.sqlite"),
+          database,
+          budget,
+        );
+      }
+      for (const name of ["plugins", "temp", "uploads", "themes"])
         await copyTree(join(snapshot.root, name), join(data, name), budget);
       await copyTree(
         join(snapshot.root, "site-settings.json"),
@@ -289,7 +300,8 @@ export class Backups {
   async restore(
     id: string,
     key: string,
-  ): Promise<{ previous: string; rollback(): Promise<void> }> {
+    validateSettings?: (root: string) => Promise<void>,
+  ): Promise<{ previous: string; rollback?: () => Promise<void> }> {
     const stage = await this.unpack(this.path(id));
     const data = join(stage, "data");
     const previous = this.root + ".before-restore-" + crypto.randomUUID();
@@ -306,32 +318,45 @@ export class Backups {
           configPath: source.configPath,
         };
       }
-      prepareRestoredDatabase(
-        join(data, "database.sqlite"),
-        roots,
-        manifest.encryptionKey,
-        key,
-      );
+      await validateSettings?.(data);
+      const database = join(data, "database.sqlite");
+      prepareRestoredDatabase(database, roots, manifest.encryptionKey, key);
       await copyTree(
         join(this.root, "service.lock"),
         join(data, "service.lock"),
       );
-      await rename(this.root, previous);
-      try {
-        await rename(data, this.root);
-      } catch (e) {
+      let published = false;
+      const publish = async () => {
+        await rename(this.root, previous);
+        try {
+          await rename(data, this.root);
+          published = true;
+        } catch (e) {
+          await rename(previous, this.root);
+          throw e;
+        }
+      };
+      const rollback = async () => {
+        const failed = this.root + ".failed-restore-" + crypto.randomUUID();
+        await rename(this.root, failed);
         await rename(previous, this.root);
+      };
+      if (!this.databaseUrl) {
+        await publish();
+        return { previous, rollback };
+      }
+
+      // Keep the transport database and any SQLite sidecars outside the live PG root.
+      const snapshot = join(stage, "database.sqlite");
+      await rename(database, snapshot);
+      try {
+        await restorePostgres(this.databaseUrl, snapshot, publish);
+      } catch (e) {
+        if (published) await rollback();
         throw e;
       }
-      return {
-        previous,
-        rollback: async () => {
-          const failed = this.root + ".failed-restore-" + crypto.randomUUID();
-          await rename(this.root, failed);
-          await rename(previous, this.root);
-          // Keep the failed restore for diagnosis; never remove the original data.
-        },
-      };
+      // After COMMIT a directory-only rollback would mix two different sites.
+      return { previous };
     } finally {
       await rm(stage, { recursive: true, force: true });
     }

@@ -2,12 +2,12 @@
 
 ## Choose a Database
 
-| Option               | Best for                             | Host data directories     | Built-in backup                          |
-| -------------------- | ------------------------------------ | ------------------------- | ---------------------------------------- |
-| SQLite (Recommended) | Standard single-instance deployments | `./data`                  | Supported                                |
-| PostgreSQL           | Deployments requiring PostgreSQL     | `./data` and `./postgres` | Not supported; use database backup tools |
+| Option               | Best for                             | Host data directories     | Built-in backup |
+| -------------------- | ------------------------------------ | ------------------------- | --------------- |
+| SQLite (Recommended) | Standard single-instance deployments | `./data`                  | Supported       |
+| PostgreSQL           | Deployments requiring PostgreSQL     | `./data` and `./postgres` | Supported       |
 
-Both options run a single Picloom instance. Never share the same data directory across multiple instances. Switching Compose files does not migrate the database automatically.
+Both options run a single Picloom instance. Never share the same data directory across multiple instances. To switch databases, use [built-in backup and restore](./data.md). Switching Compose files alone does not migrate data.
 
 ## Using SQLite
 
@@ -46,7 +46,7 @@ The host paths below are relative to the directory containing your Compose file.
 | Host path        | Container path             | Purpose                                                                         |
 | ---------------- | -------------------------- | ------------------------------------------------------------------------------- |
 | `./data/app`     | `/var/lib/picloom/app`     | Application data (`DATA_DIR`); default local images live in `images/` inside it |
-| `./data/backups` | `/var/lib/picloom/backups` | Built-in backups (SQLite setup only)                                            |
+| `./data/backups` | `/var/lib/picloom/backups` | Built-in backups                                                                |
 | `./postgres`     | `/var/lib/postgresql/data` | PostgreSQL data (PostgreSQL setup only)                                         |
 
 PostgreSQL replaces only the database. Plugin packages, theme packages, `site-settings.json`, and default local images are still stored in `./data/app`. When recreating or upgrading containers, keep your existing `.env`, `DATA_DIR`, and all mounted directories (including any extra mounted local storage directories); modifying Compose does not automatically migrate saved storage paths. For backup and upgrade steps, see [Data, Backups & Upgrades](./data.md).

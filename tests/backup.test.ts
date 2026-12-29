@@ -1,3 +1,4 @@
+import { isolatedPostgres } from "./postgres-fixture";
 import { themePackage } from "./theme-fixtures";
 import { test, expect, spyOn } from "bun:test";
 import { Database } from "bun:sqlite";
@@ -19,12 +20,18 @@ import { Secrets } from "../src/infra/secrets";
 import { workLock } from "../src/infra/files";
 import { bundledPackage, externalBuiltin } from "./package-fixtures";
 const password = "sixsix";
-async function setup(parent: string, name = "data", key = "ab".repeat(32)) {
+async function setup(
+  parent: string,
+  name = "data",
+  key = "ab".repeat(32),
+  databaseUrl = "",
+) {
   const root = join(parent, name);
   const runtime = await startRuntime(
     {
       root,
       encryptionKey: key,
+      databaseUrl,
       origin: "http://localhost",
       secureCookie: false,
     },
@@ -155,9 +162,27 @@ test("first startup creates Owner once and only prints generated passwords", asy
     await rm(parent, { recursive: true, force: true });
   }
 });
-test("backup restores images, external local roots, settings and encrypted credentials into a new deployment", async () => {
+const postgresUrl = process.env.TEST_POSTGRES_URL;
+const engines = postgresUrl ? ["sqlite", "postgres"] : ["sqlite"];
+for (const from of engines) {
+  for (const to of engines) {
+    test(`backup ${from} → ${to} restores images, external local roots, settings and encrypted credentials`, async () => {
+      const src =
+        from === "postgres" ? await isolatedPostgres(postgresUrl!) : undefined;
+      const dst =
+        to === "postgres" ? await isolatedPostgres(postgresUrl!) : undefined;
+      try {
+        await restoreSite(src?.url, dst?.url);
+      } finally {
+        await dst?.close();
+        await src?.close();
+      }
+    }, 30000);
+  }
+}
+async function restoreSite(sourceUrl?: string, targetUrl?: string) {
   const parent = await mkdtemp(join(tmpdir(), "star-backup-"));
-  const source = await setup(parent);
+  const source = await setup(parent, "data", "ab".repeat(32), sourceUrl);
   let target: Awaited<ReturnType<typeof setup>> | undefined;
   try {
     const profile = await initializeDevelopment(source.runtime.app);
@@ -252,7 +277,7 @@ test("backup restores images, external local roots, settings and encrypted crede
     expect((await source.request("/api/auth/session")).status).toBe(200);
     const download = await source.request("/api/system/backups/" + id);
     expect(download.status).toBe(200);
-    target = await setup(parent, "target", "cd".repeat(32));
+    target = await setup(parent, "target", "cd".repeat(32), targetUrl);
     const added = await target.request(
       "/api/system/backups/upload",
       "POST",
@@ -266,6 +291,10 @@ test("backup restores images, external local roots, settings and encrypted crede
       { "x-confirm-restore": "restore" },
     );
     expect(restore.status).toBe(200);
+    expect(await Bun.file(join(target.root, "database.sqlite")).exists()).toBe(
+      !targetUrl,
+    );
+    expect((await target.request("/api/system/status")).status).toBe(401);
     expect(target.runtime.app.themes.active()!.config.heading).toBe(
       "Configured",
     );
@@ -280,6 +309,14 @@ test("backup restores images, external local roots, settings and encrypted crede
     ).toBe(true);
     expect((await target.request("/api/auth/session")).status).toBe(401);
     await target.login();
+    expect((await target.request("/api/system/status")).json().database).toBe(
+      targetUrl ? "postgres" : "sqlite",
+    );
+    expect((await target.request("/api/system/backups")).status).toBe(200);
+    expect(
+      (await target.request(`/api/system/backups/${added.json().id}`, "DELETE"))
+        .status,
+    ).toBe(200);
     const original = await target.request(new URL(image.url).pathname);
     expect(original.status).toBe(200);
     expect(new TextDecoder().decode(original.bytes)).toContain("<svg");
@@ -325,7 +362,7 @@ test("backup restores images, external local roots, settings and encrypted crede
     await source.runtime.close();
     await rm(parent, { recursive: true, force: true });
   }
-}, 20000);
+}
 test("backup restores retained temporary files and resumes replication retries in a new root", async () => {
   const parent = await mkdtemp(join(tmpdir(), "picloom-backup-retry-"));
   const source = await setup(parent);

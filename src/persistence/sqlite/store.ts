@@ -1,4 +1,4 @@
-import { migrateSQLite, pendingSQLite } from "./migrations";
+import { initializeSQLite } from "./migrations";
 import { Database } from "bun:sqlite";
 import { Kysely, CompiledQuery } from "kysely";
 import { BunSqliteDialect } from "kysely-bun-worker/normal";
@@ -12,13 +12,7 @@ export async function openSQLite(path: string): Promise<SqlStore> {
     );
     db.exec("BEGIN IMMEDIATE");
     try {
-      db.exec(
-        "CREATE TABLE IF NOT EXISTS schema_info(id INTEGER PRIMARY KEY CHECK(id=1),checksum TEXT NOT NULL)",
-      );
-      const existing = db
-        .query("SELECT checksum FROM schema_info WHERE id=1")
-        .get() as { checksum: string } | null;
-      migrateSQLite(db, pendingSQLite(existing?.checksum));
+      initializeSQLite(db);
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");

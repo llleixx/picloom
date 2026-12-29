@@ -152,14 +152,13 @@ class BunPostgresDriver implements Driver {
   }
 }
 
-export async function openPostgres(
+export function postgresClient(
   connectionString: string,
-): Promise<SqlStore> {
+  onclose?: (err: Error | null) => void,
+) {
   const parsed = new URL(connectionString);
   const dbName = decodeURIComponent(parsed.pathname.replace(/^\//, ""));
-  let active = false;
-  let closing = false;
-  const client = new SQL(connectionString, {
+  return new SQL(connectionString, {
     adapter: "postgres",
     ...(dbName ? { database: dbName } : {}),
     ...(!parsed.searchParams.has("max") ? { max: 10 } : {}),
@@ -167,23 +166,31 @@ export async function openPostgres(
       ? { connectionTimeout: 10 }
       : {}),
     bigint: true,
-    onclose: (err) => {
-      if (
-        !active ||
-        closing ||
-        !err ||
-        ("code" in err &&
-          (err.code === "ERR_POSTGRES_IDLE_TIMEOUT" ||
-            err.code === "ERR_POSTGRES_LIFETIME_TIMEOUT"))
-      )
-        return;
-      console.error(
-        JSON.stringify({
-          event: "database_connection_error",
-          database: "postgres",
-        }),
-      );
-    },
+    onclose,
+  });
+}
+
+export async function openPostgres(
+  connectionString: string,
+): Promise<SqlStore> {
+  let active = false;
+  let closing = false;
+  const client = postgresClient(connectionString, (err) => {
+    if (
+      !active ||
+      closing ||
+      !err ||
+      ("code" in err &&
+        (err.code === "ERR_POSTGRES_IDLE_TIMEOUT" ||
+          err.code === "ERR_POSTGRES_LIFETIME_TIMEOUT"))
+    )
+      return;
+    console.error(
+      JSON.stringify({
+        event: "database_connection_error",
+        database: "postgres",
+      }),
+    );
   });
   try {
     const conn = await client.reserve();

@@ -19,3 +19,13 @@ export function migrateSQLite(
     ).run(step.checksum);
   }
 }
+
+export function initializeSQLite(db: Database) {
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS schema_info(id INTEGER PRIMARY KEY CHECK(id=1),checksum TEXT NOT NULL)",
+  );
+  const existing = db
+    .query("SELECT checksum FROM schema_info WHERE id=1")
+    .get() as { checksum: string } | null;
+  migrateSQLite(db, pendingSQLite(existing?.checksum));
+}

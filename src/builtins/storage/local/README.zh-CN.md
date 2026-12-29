@@ -28,6 +28,6 @@
 
 ## 行为与限制
 
-支持流式读写、删除、文件枚举（导入）以及 SQLite 内置备份。相对路径以 `DATA_DIR`（应用数据目录，Docker 中为 `/var/lib/picloom/app`）为基准解析，而非进程工作目录。`root` 必须可读写，不能为文件系统根目录（`/`），且不能包含应用数据目录（`DATA_DIR`）或内置备份目录（`backups/`）。
+支持流式读写、删除、文件枚举（导入）以及 SQLite 和 PostgreSQL 的内置备份。相对路径以 `DATA_DIR`（应用数据目录，Docker 中为 `/var/lib/picloom/app`）为基准解析，而非进程工作目录。`root` 必须可读写，不能为文件系统根目录（`/`），且不能包含应用数据目录（`DATA_DIR`）或内置备份目录（`backups/`）。
 
 根目录下的 `.picloom/` 用于记录幂等写入归属，请勿清理。文件枚举会跳过符号链接、`.picloom/` 和临时 `.part` 文件。

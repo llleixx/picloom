@@ -68,8 +68,10 @@ export function prepareRestoredDatabase(
         );
       }
       const files = db
-        .query("SELECT temp_path FROM files WHERE temp_path IS NOT NULL")
-        .all() as Array<{ temp_path: string }>;
+        .query<{ temp_path: string }, []>(
+          "SELECT temp_path FROM files WHERE temp_path IS NOT NULL",
+        )
+        .iterate();
       for (const file of files) {
         // Uploads store a basename, resolved under the active root at runtime.
         logicalKey(file.temp_path);
