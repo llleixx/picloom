@@ -9,6 +9,51 @@ import { InFlight } from "./core/concurrency";
 import { AppError } from "./core/errors";
 import { retainStream, workLock } from "./infra/files";
 import { Backups, type BackupSnapshot } from "./infra/backup";
+import { runtimeKeys } from "../shared/runtime-settings";
+
+function warnOverriddenEnvironment(
+  base: Settings,
+  active: Settings,
+  overrides: Partial<Settings>,
+) {
+  const variables: string[] = [];
+  for (const key of [
+    "origin",
+    "imageOrigin",
+    "trustedProxies",
+    "hotlinkEnabled",
+    "hotlinkAllowedHosts",
+    "hotlinkAllowEmpty",
+    "imageCacheMaxAge",
+    "cacheBytes",
+    "cacheTtlMs",
+    ...runtimeKeys,
+  ] as const) {
+    const name =
+      key === "origin"
+        ? "PUBLIC_ORIGIN"
+        : key.replace(/[A-Z]/g, "_$&").toUpperCase();
+    // Compose supplies empty defaults even when the operator set no value.
+    if (overrides[key] !== undefined || !process.env[name]?.trim()) continue;
+    const initial = base[key],
+      current = active[key];
+    const changed =
+      Array.isArray(initial) && Array.isArray(current)
+        ? new Set(initial).symmetricDifference(new Set(current)).size > 0
+        : initial !== current;
+    if (changed) variables.push(name);
+  }
+  if (variables.length)
+    console.warn(
+      JSON.stringify({
+        level: "warn",
+        event: "site_settings_override_env",
+        variables,
+        message:
+          "Saved settings in DATA_DIR/site-settings.json override these environment variables. Use Web Settings or PUT /api/settings to change them.",
+      }),
+    );
+}
 
 export async function startRuntime(
   overrides: Partial<Settings> = {},
@@ -24,6 +69,7 @@ export async function startRuntime(
   let app!: Application;
   try {
     app = await bootstrap(base, {}, { lock: false });
+    warnOverriddenEnvironment(base, app.config, overrides);
     if (!(await app.db.read((r) => r.userCount())))
       await initializeUploadDefaults(app);
     const password = await app.auth.initializeOnStartup(
