@@ -1,6 +1,8 @@
 import { test, expect, login } from "./fixtures";
 
-test("PostgreSQL hides backup actions without requesting the backup list", async ({
+test.use({ scenario: "backup" });
+
+test("PostgreSQL shows backup actions and warns before overwriting the database", async ({
   page,
   service,
 }) => {
@@ -11,23 +13,17 @@ test("PostgreSQL hides backup actions without requesting the backup list", async
       json: { ...(await response.json()), database: "postgres" },
     });
   });
-  const requests: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().includes("/api/system/backups"))
-      requests.push(request.url());
-  });
   await login(page, service.url);
   await page.goto(service.url + "/app/system?view=system");
-  await expect(
-    page.getByText("Backup and restore are unavailable for PostgreSQL.", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Create Backup", exact: true }),
-  ).toHaveCount(0);
+  await expect(page.getByText("No backups yet", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Import backup", exact: true }),
-  ).toHaveCount(0);
-  expect(requests).toEqual([]);
+  ).toBeEnabled();
+  await page
+    .getByRole("button", { name: "Create Backup", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Restoring overwrites Picloom data in PostgreSQL.",
+  );
 });
