@@ -13,19 +13,17 @@ import {
   ok,
   page,
   total,
+  organization,
 } from "./common";
 
 const item = T.Object({ id: str, name: str });
-const organization = opt(
-  T.Object({ tagIds: opt(strings), collectionIds: opt(strings) }),
-);
 const stepResult = T.Object({
   stepId: str,
   pluginId: str,
   pluginVersion: str,
   completedAt: int,
   status: choices(["pass", "replace", "block", "delete"]),
-  organization,
+  organization: opt(organization),
   details: opt(T.Record(str, T.Unsafe<Json>({}))),
 });
 const file = T.Object({
@@ -119,7 +117,12 @@ const upload = {
   status: 201,
   response: uploaded,
 } as const;
-const profileId = opt(str);
+const profileId = opt(
+  T.String({
+    description:
+      "Omit to use the personal default or, if unset, the site default. An unavailable default fails the upload.",
+  }),
+);
 const progress = { id: str, partSize: int, expiresAt: int };
 const defaults = T.Object({
   defaultProfileId: nullable(str),
@@ -182,7 +185,8 @@ export const library = {
       ),
       organization: opt(
         T.String({
-          description: "JSON object with tagIds and/or collectionIds.",
+          description:
+            "JSON object with tagIds and/or collectionIds. Duplicate IDs are ignored.",
         }),
       ),
     }),
@@ -191,7 +195,7 @@ export const library = {
     ...upload,
     path: "/api/files/from-url",
     summary: ["Import an image from a URL", "从 URL 上传"],
-    body: T.Object({ url: str, profileId, organization }),
+    body: T.Object({ url: str, profileId, organization: opt(organization) }),
   },
   createUpload: {
     ...upload,
@@ -201,7 +205,7 @@ export const library = {
       size: int,
       name: opt(str),
       profileId,
-      organization,
+      organization: opt(organization),
       params: opt(
         T.Record(str, T.Unknown(), {
           description:
@@ -269,11 +273,13 @@ export const library = {
     path: "/api/auth/upload-default",
     anySession: true,
     summary: ["Set own upload default", "设置个人默认上传配置"],
+    description: "Set profileId to null to follow the site default.",
   },
   setSiteUploadDefault: {
     ...setDefault,
     path: "/api/site-upload-default",
     summary: ["Set site upload default", "设置站点默认上传配置"],
+    description: "Set profileId to null to clear the site default.",
   },
   getAccessParameters: {
     method: "GET",

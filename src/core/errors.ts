@@ -1,4 +1,4 @@
-import { normalizePluginErrorCode } from "@picloom/plugin-sdk";
+import { isPluginError, normalizePluginErrorCode } from "@picloom/plugin-sdk";
 import type { ErrorDetails } from "../../shared/api";
 
 export function pluginErrorCode(code: string) {
@@ -15,6 +15,16 @@ export class AppError extends Error {
   ) {
     super(message);
   }
+}
+export function requestError(
+  error: unknown,
+  fallbackCode = "INTERNAL",
+  message = "Operation failed",
+) {
+  if (error instanceof AppError) return error;
+  if (isPluginError(error))
+    return new AppError(pluginErrorCode(error.code), message, 502);
+  return new AppError(fallbackCode, message, 500);
 }
 export function detailedError(
   code: string,

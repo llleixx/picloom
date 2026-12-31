@@ -3,6 +3,14 @@ import { fixture } from "./helpers";
 import { entity } from "../src/persistence/port";
 import { handler } from "../src/http/app";
 
+const memberSettings = {
+  role: "member",
+  status: "active",
+  profileIds: [],
+  maxUploadBytes: null,
+  dailyUploadLimit: null,
+};
+
 async function member(
   f: Awaited<ReturnType<typeof fixture>>,
   name: string,
@@ -81,30 +89,75 @@ function transport(
   );
 }
 
-test("null status and profileIds use the user defaults on create and update", async () => {
+test("user creation applies defaults for omitted and null settings", async () => {
   const f = await fixture();
   try {
-    const options = { role: "member", status: null, profileIds: null };
-    const created = await f.request("/api/users", "POST", {
-      username: "alice",
-      password: "member-password-123",
-      ...options,
-    });
-    expect(created.status).toBe(201);
-    const { id } = await created.json();
-    const list = async () =>
-      (await (await f.request("/api/users?q=alice")).json()).items;
-    const defaults = { id, status: "active", profileIds: [] };
-    expect(await list()).toMatchObject([defaults]);
-    const path = `/api/users/${id}`;
-    const disabled = await f.request(path, "PUT", {
+    for (const input of [
+      { username: "alice" },
+      {
+        username: "bob",
+        status: null,
+        profileIds: null,
+        maxUploadBytes: null,
+        dailyUploadLimit: null,
+      },
+    ]) {
+      const created = await f.request("/api/users", "POST", {
+        ...input,
+        password: "member-password-123",
+        role: "member",
+      });
+      expect(created.status).toBe(201);
+      const { id } = await created.json();
+      const list = await (
+        await f.request("/api/users?q=" + input.username)
+      ).json();
+      expect(list.items).toMatchObject([{ id, ...memberSettings }]);
+    }
+  } finally {
+    await f.close();
+  }
+});
+
+test("user replacement requires all settings before clearing grants or limits", async () => {
+  const f = await fixture();
+  try {
+    const initial = {
       role: "member",
       status: "disabled",
       profileIds: [f.profileId],
+      maxUploadBytes: 1048576,
+      dailyUploadLimit: 0,
+    };
+    const created = await f.request("/api/users", "POST", {
+      username: "alice",
+      password: "member-password-123",
+      ...initial,
     });
-    expect(disabled.status).toBe(200);
-    expect((await f.request(path, "PUT", options)).status).toBe(200);
-    expect(await list()).toMatchObject([defaults]);
+    expect(created.status).toBe(201);
+    const { id } = await created.json();
+    const { token } = await (
+      await f.request("/api/tokens", "POST", {
+        name: "user management",
+        scopes: ["site:users"],
+      })
+    ).json();
+    const replace = (body: unknown) =>
+      f.request(`/api/users/${id}`, "PUT", body, token);
+    const list = async () =>
+      (await (await f.request("/api/users?q=alice")).json()).items;
+    for (const field of Object.keys(memberSettings)) {
+      const response = await replace({ ...memberSettings, [field]: undefined });
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.code).toBe("INVALID_INPUT");
+    }
+    for (const field of ["status", "profileIds"])
+      expect((await replace({ ...memberSettings, [field]: null })).status).toBe(
+        400,
+      );
+    expect(await list()).toMatchObject([{ id, ...initial }]);
+    expect((await replace(memberSettings)).status).toBe(200);
+    expect(await list()).toMatchObject([{ id, ...memberSettings }]);
   } finally {
     await f.close();
   }
@@ -415,19 +468,14 @@ test("tokens intersect grants; account disable revokes credentials; password res
       "PUT",
       new Uint8Array(f.png),
     );
-    await f.request(`/api/users/${a.id}`, "PUT", {
-      role: "member",
-      status: "active",
-      profileIds: [],
-    });
+    await f.request(`/api/users/${a.id}`, "PUT", memberSettings);
     expect((await f.upload(token.token)).status).toBe(403);
     expect(
       (await transport(f, chunk.id, chunk.uploadKey, "/complete", "POST"))
         .status,
     ).toBe(403);
     await f.request(`/api/users/${a.id}`, "PUT", {
-      role: "member",
-      status: "active",
+      ...memberSettings,
       profileIds: [f.profileId],
     });
     expect(
@@ -440,20 +488,18 @@ test("tokens intersect grants; account disable revokes credentials; password res
     expect((await a.request("/api/auth/session")).status).toBe(401);
     expect((await f.upload(token.token)).status).toBe(201);
     await f.request(`/api/users/${a.id}`, "PUT", {
-      role: "member",
+      ...memberSettings,
       status: "disabled",
-      profileIds: [],
     });
     await f.request(`/api/users/${a.id}`, "PUT", {
-      role: "member",
-      status: "active",
+      ...memberSettings,
       profileIds: [f.profileId],
     });
     expect((await f.upload(token.token)).status).toBe(401);
     const admin = await (await f.request("/api/auth/session")).json();
     for (const settings of [
-      { role: "member", status: "active" },
-      { role: "admin", status: "disabled" },
+      memberSettings,
+      { ...memberSettings, role: "admin", status: "disabled" },
     ])
       expect(
         (await f.request(`/api/users/${admin.user.id}`, "PUT", settings))
@@ -495,8 +541,8 @@ test("owner appoints admins; admins manage members only", async () => {
       expect(
         (
           await f.request("/api/users/" + id, "PUT", {
+            ...memberSettings,
             role: "admin",
-            status: "active",
           })
         ).status,
       ).toBe(200);
@@ -505,7 +551,7 @@ test("owner appoints admins; admins manage members only", async () => {
       expect(
         (
           await admin.request("/api/users/" + id, "PUT", {
-            role: "member",
+            ...memberSettings,
             status: "disabled",
           })
         ).status,
@@ -539,8 +585,8 @@ test("owner appoints admins; admins manage members only", async () => {
     expect(
       (
         await admin.request("/api/users/" + user.id, "PUT", {
+          ...memberSettings,
           role: "admin",
-          status: "active",
         })
       ).status,
     ).toBe(403);
@@ -554,18 +600,13 @@ test("owner appoints admins; admins manage members only", async () => {
     expect(
       (
         await admin.request("/api/users/" + user.id, "PUT", {
-          role: "member",
+          ...memberSettings,
           status: "disabled",
         })
       ).status,
     ).toBe(200);
     expect(
-      (
-        await f.request("/api/users/" + other.id, "PUT", {
-          role: "member",
-          status: "active",
-        })
-      ).status,
+      (await f.request("/api/users/" + other.id, "PUT", memberSettings)).status,
     ).toBe(200);
     expect(
       (
@@ -713,11 +754,7 @@ test("upload profile discovery intersects token scope with current grants withou
       (await f.request("/api/upload-profiles", "POST", {}, owner.token)).status,
     ).toBe(403);
 
-    await f.request(`/api/users/${user.id}`, "PUT", {
-      role: "member",
-      status: "active",
-      profileIds: [],
-    });
+    await f.request(`/api/users/${user.id}`, "PUT", memberSettings);
     expect(await list(scoped.token)).toEqual([]);
     expect((await list(all.token)).map((p: { id: string }) => p.id)).toEqual([
       extra.publicProfile.id,

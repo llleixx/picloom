@@ -1,6 +1,8 @@
 import {
   SITE_SCOPES,
+  TOKEN_PROFILE_LIMIT,
   TOKEN_SCOPES,
+  USER_PROFILE_LIMIT,
   siteScopesFor,
   type ApiTokenScope,
   type SiteScope,
@@ -571,25 +573,32 @@ export class Auth {
   }
   async saveUser(actor: Identity, input: Record<string, unknown>, id?: string) {
     this.requireAdmin(actor, "site:users");
-    const role = input.role,
-      status = input.status ?? "active",
-      profiles = input.profileIds ?? [];
+    const role = input.role;
+    let { status, profileIds, maxUploadBytes, dailyUploadLimit } = input;
+    if (!id) {
+      status ??= "active";
+      profileIds ??= [];
+      maxUploadBytes ??= null;
+      dailyUploadLimit ??= null;
+    }
     if (
-      !["admin", "member"].includes(String(role)) ||
-      !["active", "disabled"].includes(String(status)) ||
-      !Array.isArray(profiles) ||
-      profiles.length > 1000 ||
-      profiles.some((x) => typeof x !== "string") ||
-      new Set(profiles).size !== profiles.length
+      (role !== "admin" && role !== "member") ||
+      (status !== "active" && status !== "disabled") ||
+      !Array.isArray(profileIds) ||
+      profileIds.length > USER_PROFILE_LIMIT ||
+      profileIds.some((x) => typeof x !== "string") ||
+      new Set(profileIds).size !== profileIds.length
     )
       throw new AppError("INVALID_INPUT", "Invalid user settings");
-    const maxBytes = input.maxUploadBytes ?? null,
-      dailyLimit = input.dailyUploadLimit ?? null;
     if (
-      (maxBytes !== null &&
-        (!Number.isSafeInteger(maxBytes) || Number(maxBytes) <= 0)) ||
-      (dailyLimit !== null &&
-        (!Number.isSafeInteger(dailyLimit) || Number(dailyLimit) < 0))
+      (maxUploadBytes !== null &&
+        (typeof maxUploadBytes !== "number" ||
+          !Number.isSafeInteger(maxUploadBytes) ||
+          maxUploadBytes <= 0)) ||
+      (dailyUploadLimit !== null &&
+        (typeof dailyUploadLimit !== "number" ||
+          !Number.isSafeInteger(dailyUploadLimit) ||
+          dailyUploadLimit < 0))
     )
       throw new AppError("INVALID_INPUT", "Invalid upload limits");
     let password: string | undefined;
@@ -611,38 +620,26 @@ export class Auth {
     return this.db.transaction(async (r) => {
       const current = await verifySiteAccess(r, actor, "site:users");
       const previous = id ? requireValue(await r.user(id)) : null;
-      this.assertManageUser(current, previous, role as User["role"]);
-      for (const profile of profiles)
-        if (!(await r.profile(profile as string)))
+      this.assertManageUser(current, previous, role);
+      for (const profile of profileIds)
+        if (!(await r.profile(profile)))
           throw new AppError("INVALID_INPUT", "Upload profile not found");
       const user = previous ?? {
         ...entity(),
         username: normalize(input.username as string),
         password_hash: password!,
-        role: role as User["role"],
-        status: status as User["status"],
+        role,
+        status,
         max_upload_bytes: null,
         daily_upload_limit: null,
         default_upload_profile_id: null,
         auth_version: 1,
       };
-      if (previous)
-        await r.updateUser(
-          user.id,
-          role as User["role"],
-          status as User["status"],
-        );
+      if (previous) await r.updateUser(user.id, role, status);
       else await r.insertUser(user);
-      await r.setUserUploadLimits(
-        user.id,
-        maxBytes as number | null,
-        dailyLimit as number | null,
-      );
+      await r.setUserUploadLimits(user.id, maxUploadBytes, dailyUploadLimit);
       if (status === "disabled") await r.revokeUserCredentials(user.id);
-      await r.replaceUserProfiles(
-        user.id,
-        role === "admin" ? [] : (profiles as string[]),
-      );
+      await r.replaceUserProfiles(user.id, role === "admin" ? [] : profileIds);
       return { id: user.id };
     });
   }
@@ -739,7 +736,7 @@ export class Auth {
       profileIds !== null &&
       (!Array.isArray(profileIds) ||
         !profileIds.length ||
-        profileIds.length > 100 ||
+        profileIds.length > TOKEN_PROFILE_LIMIT ||
         profileIds.some((id) => typeof id !== "string") ||
         new Set(profileIds).size !== profileIds.length)
     )

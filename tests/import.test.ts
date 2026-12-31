@@ -6,6 +6,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { fixture } from "./helpers";
 import { localStorage } from "../src/builtins/storage/local";
+import { ORGANIZATION_LIMIT } from "../shared/organization";
 import { importMimeTypes } from "../shared/import";
 const ctx = () => ({
   signal: AbortSignal.timeout(10000),
@@ -74,6 +75,42 @@ test("a storage plugin can disable import per instance by omitting listFiles", a
     );
     expect(response.status).toBe(400);
     expect((await response.json()).error.code).toBe("IMPORT_UNSUPPORTED");
+  } finally {
+    await f.close();
+  }
+});
+
+test("import and chunked upload apply the organization limit to distinct IDs", async () => {
+  const f = await fixture();
+  try {
+    const src = await source(f);
+    await Bun.write(join(f.root, "legacy/item.png"), f.png);
+    const { id: tag } = await (
+      await f.request("/api/tags", "POST", { name: "Label" })
+    ).json();
+    const { id: collection } = await (
+      await f.request("/api/collections", "POST", { name: "Album" })
+    ).json();
+    const organization = {
+      tagIds: Array(ORGANIZATION_LIMIT + 1).fill(tag),
+      collectionIds: [collection, collection],
+    };
+    const result = await scan(f, src.id, { organization });
+    expect(result.imported).toBe(1);
+    const [file] = await f.app.db.read((r) => r.files(1, 0));
+    const saved = await f.app.db.read((r) =>
+      f.app.organization.read(r, file!.id),
+    );
+    expect(saved.tags.map((x) => x.id)).toEqual([tag]);
+    expect(saved.collections.map((x) => x.id)).toEqual([collection]);
+    const upload = await f.request("/api/uploads", "POST", {
+      profileId: f.profileId,
+      size: f.png.length,
+      organization,
+    });
+    expect(upload.status).toBe(201);
+    const { id } = await upload.json();
+    expect((await f.request("/api/uploads/" + id, "DELETE")).status).toBe(200);
   } finally {
     await f.close();
   }

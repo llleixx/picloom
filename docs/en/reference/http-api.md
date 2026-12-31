@@ -62,7 +62,7 @@ curl --fail-with-body "$PICLOOM_URL/api/files" \
 | `organization` | No       | JSON string for initial organization, e.g. `{"tagIds":["TAG_ID"],"collectionIds":["COLLECTION_ID"]}` |
 | `params`       | No       | JSON string of request parameters (≤ 8192 characters); keys must be exposed in Upload Pipeline steps |
 
-Each multipart text field must not exceed 64 KiB. `organization` can attach existing tags and collections owned by the caller with just `files:upload`. Guest uploads cannot use this field. Upload and Post-Save Pipelines may further adjust organization for registered users' images. If a target tag or collection is deleted during chunked transfer or import, that association is skipped on publish; submitting invalid or unauthorized IDs initially fails immediately.
+Each multipart text field must not exceed 64 KiB. `organization` can attach existing tags and collections owned by the caller with just `files:upload`. Uploads and storage imports ignore duplicate IDs and allow up to 100 distinct IDs each for tags and collections. Guest uploads cannot use this field. Upload and Post-Save Pipelines may further adjust organization for registered users' images. If a target tag or collection is deleted during chunked transfer or import, that association is skipped on publish; submitting invalid or unauthorized IDs initially fails immediately.
 
 A successful upload returns HTTP `201`:
 
@@ -203,9 +203,23 @@ For example, an Owner session can issue a permanent token for theme management w
 }
 ```
 
-Use distinct [scope names](../guide/access.md#api-tokens). An explicit `scopes` array must be nonempty. The defaults are `["files:upload"]` and a lifetime of 90 days. For a fixed expiry, pass a future Unix timestamp in milliseconds. A nonempty `profileIds` array of distinct IDs requires `files:upload`. With `site:files`, omit personal scopes and omit `profileIds` or set it to `null`. Include `site:configuration` when granting `site:secrets`. Invalid combinations return `400 INVALID_INPUT`.
+Use distinct [scope names](../guide/access.md#api-tokens). An explicit `scopes` array must be nonempty. The defaults are `["files:upload"]` and a lifetime of 90 days. For a fixed expiry, pass a future Unix timestamp in milliseconds. A `profileIds` array requires `files:upload` and must contain 1–100 distinct IDs. With `site:files`, omit personal scopes and omit `profileIds` or set it to `null`. Include `site:configuration` when granting `site:secrets`. Invalid combinations return `400 INVALID_INPUT`.
 
 User administration under `/api/users` accepts a token with `site:users`. It can list upload profile IDs and names for assignment. Disabling a user revokes sessions and tokens. Resetting a password invalidates sessions but keeps tokens. Deleting a user removes their credentials, tags and collections while preserving images and public links.
+
+`PUT /api/users/:id` replaces the user’s settings. Read the user from `GET /api/users` first and send all five fields, keeping any values you want to retain. A missing field returns `400 INVALID_INPUT` and leaves the user unchanged.
+
+```json
+{
+  "role": "member",
+  "status": "active",
+  "profileIds": ["PROFILE_ID"],
+  "maxUploadBytes": null,
+  "dailyUploadLimit": 8
+}
+```
+
+A user can be assigned up to 1,000 distinct profiles. Send `profileIds: []` to clear explicit assignments or when setting the role to `admin`. Public profiles remain available. Set a limit to `null` to remove that personal limit. Site and profile limits still apply. Setting `dailyUploadLimit` to `0` blocks uploads. When creating a user, only the username, password and role are required. New users default to active with no explicit assignments or personal limits.
 
 The Owner can manage both `admin` and `member` accounts. Admins can manage only `member` accounts. The Owner account cannot be modified, password-reset, or deleted via `/api/users*`.
 
@@ -313,7 +327,8 @@ Cleanup jobs snapshot the unterminated replicas present when submitted and resum
 See the [operation index](./api-operations.md) for methods, paths and required permissions.
 
 - To moderate a blocked image with `site:files`, check its `/preview` stream before calling `/unblock`. Use `GET /api/files/:id/operations` with `site:files` or `site:operations` to inspect replicas and tasks. Retrying a failed task requires `site:operations` and may repeat a write, delete or processing step. Once an entire file reaches `deleted`, its records and public path are released and subsequent lookups return `404`.
-- For storage sources, groups, profiles and pipelines, read the resource first. Send its current `configVersion` as `expectedVersion` when saving. On `409 CONFLICT`, refetch and reconcile changes. Duplicating a pipeline also copies its stored secrets. When importing storage objects, follow `nextCursor` through the result pages and review `issues` and `conflicts`.
+- For storage sources, groups, profiles and pipelines, read the resource first. Send its current `configVersion` as `expectedVersion` when saving. On `409`, check `error.code`. If `CONFLICT` indicates a stale version, refetch and reconcile changes. When creating or updating a storage group or upload profile, `INSTANCE_UNAVAILABLE` means a newly referenced plugin instance is not ready. Fix that instance or select a ready one before retrying.
+- Duplicating a pipeline also copies its stored secrets. When importing storage objects, follow `nextCursor` through the result pages and review `issues` and `conflicts`.
 - For site settings, read `GET /api/settings`, edit the result and submit the complete object with `PUT`. For statistics, repeat the `boundary` parameter in ascending order using 8, 31 or 91 Unix millisecond timestamps to request 7, 30 or 90 days.
 - With `site:backups`, create a backup with `POST /api/system/backups` and download it with `GET /api/system/backups/:id`. Upload a raw `.tar.gz` body to `POST /api/system/backups/upload` (5 GiB maximum). A restore requires `POST /api/system/backups/:id/restore` with `X-Confirm-Restore: restore`. Creation and restore enter maintenance mode. [Restore also rolls back token records](../operations/data.md).
 

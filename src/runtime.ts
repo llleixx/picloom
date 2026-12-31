@@ -9,7 +9,7 @@ import { handler } from "./http/app";
 import { resolveRequestOrigin } from "./http/origin";
 import { InvalidSession } from "./core/auth";
 import { InFlight } from "./core/concurrency";
-import { AppError } from "./core/errors";
+import { AppError, requestError } from "./core/errors";
 import { retainStream, workLock } from "./infra/files";
 import { Backups, type BackupSnapshot } from "./infra/backup";
 import { runtimeKeys } from "../shared/runtime-settings";
@@ -303,10 +303,11 @@ export async function startRuntime(
         }
         return result;
       } catch (e) {
-        const error =
-          e instanceof AppError
-            ? e
-            : new AppError("BACKUP_FAILED", "Backup operation failed", 500);
+        const error = requestError(
+          e,
+          "BACKUP_FAILED",
+          "Backup operation failed",
+        );
         const response = json(
           {
             error: {

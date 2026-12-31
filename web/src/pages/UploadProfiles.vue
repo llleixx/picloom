@@ -129,6 +129,26 @@ const uploadLimitMiB = computed({
         value === "" ? null : Math.round(Number(value) * 1024 ** 2);
   },
 });
+
+async function defaultPathPlugin(signal: AbortSignal) {
+  const id = (defaults.data.value ?? (await defaults.refetch()).data)
+    ?.siteDefaultProfileId;
+  if (!id) return;
+  // A missing or unreadable default should still allow manual selection.
+  const site = await callApi("getUploadProfile", {
+    params: { id },
+    signal,
+  }).catch(() => undefined);
+  if (!site?.enabled || !site.path.ready) return;
+  const available = plugins.data.value ?? (await plugins.refetch()).data;
+  return available?.find(
+    (p) =>
+      p.kind === "path" &&
+      p.id === site.path.pluginId &&
+      p.version === site.path.version,
+  );
+}
+
 const {
   draft: profile,
   editor,
@@ -137,9 +157,7 @@ const {
   async load(id, signal) {
     prefixTouched.value = false;
     if (id) return callApi("getUploadProfile", { params: { id }, signal });
-    const available =
-      plugins.data.value ?? (await plugins.refetch()).data ?? [];
-    const pathPlugin = available.find((p) => p.kind === "path");
+    const pathPlugin = await defaultPathPlugin(signal);
     return {
       id: "",
       name: "",

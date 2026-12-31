@@ -1,12 +1,17 @@
 import { expect, test, spyOn } from "bun:test";
 import SwaggerParser from "@apidevtools/swagger-parser";
+import { PluginError } from "@picloom/plugin-sdk";
 import { SITE_SCOPES, TOKEN_SCOPES, type ApiTokenScope } from "../shared/api";
 import { account } from "../shared/contracts/account";
 import { administration } from "../shared/contracts/administration";
 import { library } from "../shared/contracts/library";
+import { Conflict } from "../src/core/errors";
 import { operations, operationFor } from "../src/http/contracts";
 import { handler } from "../src/http/app";
+import { Backups } from "../src/infra/backup";
+import { startRuntime } from "../src/runtime";
 import { fixture } from "./helpers";
+import { entity } from "../src/persistence/port";
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 async function grant(
@@ -37,7 +42,20 @@ test("public OpenAPI 3.1, route resolution and role requirements stay aligned", 
       expect(text).not.toContain(literal);
     const doc = JSON.parse(text);
     expect(doc.openapi).toBe("3.1.0");
-    await SwaggerParser.validate(JSON.parse(text));
+    // Validation resolves response references so clients see the actual guidance.
+    await SwaggerParser.validate(doc);
+    const token =
+      doc.paths["/api/tokens"].post.requestBody.content["application/json"]
+        .schema;
+    expect(token.properties.profileIds.anyOf).toContainEqual(
+      expect.objectContaining({ type: "array", minItems: 1, maxItems: 100 }),
+    );
+    for (const path of ["/api/storage-groups", "/api/upload-profiles"]) {
+      for (const spec of [doc.paths[path].post, doc.paths[path + "/{id}"].put])
+        expect(spec.responses[409].description).toContain(
+          "INSTANCE_UNAVAILABLE",
+        );
+    }
     const ids = new Set<string>();
     for (const operation of operations) {
       const { method, path, id, access } = operation;
@@ -53,11 +71,12 @@ test("public OpenAPI 3.1, route resolution and role requirements stay aligned", 
         for (const group of access) expect(group.length).toBeGreaterThan(0);
       }
       expect(spec.responses[String(operation.status ?? 200)]).toBeDefined();
-      if (operation.domainValidation === "expectedVersion") {
+      if (operation.validation === "versioned") {
         const body = spec.requestBody.content["application/json"].schema;
-        for (const variant of body.anyOf ?? [body])
+        for (const variant of body.oneOf ?? [body])
           expect(variant.required).toContain("expectedVersion");
-        expect(spec.responses["409"]).toBeDefined();
+        expect(spec.responses[409].description).toContain("error.code");
+        expect(spec.responses[409].description).toContain("CONFLICT");
       }
     }
     expect(ids.size).toBe(
@@ -225,6 +244,28 @@ test("configuration updates preserve conflict responses for missing or stale ver
   }
 });
 
+test("a current group version can still conflict with an unready new member", async () => {
+  const f = await fixture();
+  try {
+    const edit = await grant(f, ["site:configuration"]);
+    const group = (await f.app.configuration.groups())[0]!;
+    const source = await f.app.db.read((r) =>
+      r.instance(group.members[0]!.instanceId),
+    );
+    const pending = { ...source!, ...entity(), name: "Pending" };
+    await f.app.db.transaction((r) => r.saveInstance(pending));
+    const result = await edit("/storage-groups/" + group.id, "PUT", {
+      ...group,
+      expectedVersion: group.configVersion,
+      members: [...group.members, { instanceId: pending.id, weight: 1 }],
+    });
+    expect(result.status).toBe(409);
+    expect((await result.json()).error.code).toBe("INSTANCE_UNAVAILABLE");
+  } finally {
+    await f.close();
+  }
+});
+
 test("upload allowlists leave configuration and user assignment discovery intact", async () => {
   const f = await fixture();
   try {
@@ -306,6 +347,65 @@ test("delegated writes log identifiers and outcome without request data", async 
       expect(JSON.stringify(events)).not.toContain(sensitive);
   } finally {
     info.mockRestore();
+    await f.close();
+  }
+});
+
+test("failed writes audit the HTTP status without logging exception messages", async () => {
+  const f = await fixture();
+  const { token, id } = await (
+    await f.request("/api/tokens", "POST", {
+      name: "audit",
+      scopes: ["site:operations", "site:backups"],
+    })
+  ).json();
+  await f.app.close();
+  const runtime = await startRuntime(f.overrides, { sweep: false });
+  const info = spyOn(console, "info").mockImplementation(() => {});
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  const clear = spyOn(runtime.app.files.cache, "clear");
+  const remove = spyOn(Backups.prototype, "delete");
+  const privateMessage = "private downstream error";
+  try {
+    for (const [operationId, method, path, action, fallback] of [
+      ["clearCache", "POST", "/cache/clear", clear, "INTERNAL"],
+      ["deleteBackup", "DELETE", "/backups/test", remove, "BACKUP_FAILED"],
+    ] as const) {
+      for (const [error, code, status] of [
+        [new Conflict(), "CONFLICT", 409],
+        [new PluginError("NETWORK", privateMessage), "PLUGIN_NETWORK", 502],
+        [new Error(privateMessage), fallback, 500],
+      ] as const) {
+        action.mockRejectedValueOnce(error);
+        const response = await runtime.fetch(
+          new Request("http://localhost/api/system" + path, {
+            method,
+            headers: { authorization: "Bearer " + token },
+          }),
+        );
+        const body = await response.json();
+        expect(response.status).toBe(status);
+        expect(body.error.code).toBe(code);
+        expect(JSON.stringify(body)).not.toContain(privateMessage);
+        expect(JSON.parse(String(info.mock.calls.at(-1)?.[0]))).toMatchObject({
+          event: "management_write",
+          operationId,
+          requestId: body.error.requestId,
+          tokenId: id,
+          status: response.status,
+        });
+      }
+    }
+    for (const sensitive of [token, privateMessage])
+      expect(JSON.stringify([info.mock.calls, log.mock.calls])).not.toContain(
+        sensitive,
+      );
+  } finally {
+    remove.mockRestore();
+    clear.mockRestore();
+    info.mockRestore();
+    log.mockRestore();
+    await runtime.close();
     await f.close();
   }
 });

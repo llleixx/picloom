@@ -98,8 +98,20 @@ test("delegation follows the current role through user changes and deferred uplo
       password: "test-password",
       role: "member",
     });
+    const settings = {
+      status: "active",
+      maxUploadBytes: null,
+      dailyUploadLimit: null,
+    };
     await expect(
-      auth.saveUser(actor, { role: "admin" }, member.id),
+      auth.saveUser(actor, { role: "member" }, member.id),
+    ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(
+      auth.saveUser(
+        actor,
+        { ...settings, role: "admin", profileIds: [] },
+        member.id,
+      ),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(auth.deleteUser(actor, root.user.id)).rejects.toMatchObject({
       code: "FORBIDDEN",
@@ -110,7 +122,7 @@ test("delegation follows the current role through user changes and deferred uplo
     );
     await auth.saveUser(
       root,
-      { role: "member", profileIds: [f.profileId] },
+      { ...settings, role: "member", profileIds: [f.profileId] },
       id,
     );
     // Verify the live role even for already authenticated requests and saved upload IDs.

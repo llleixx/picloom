@@ -1,26 +1,15 @@
-import type { Route } from "./contracts";
+import type { RequestRoute } from "./contracts";
 import { taskFailure } from "../core/errors";
 import type { Identity } from "../core/auth";
 import type { Application } from "../bootstrap";
 import { AppError, requireValue } from "../core/errors";
-import type { Config } from "../plugins/api";
-import type {
-  SecretEdit,
-  GroupView,
-  OperationsView,
-} from "../../shared/config";
+import type { OperationsView } from "../../shared/config";
 const json = (value: unknown, status = 200) =>
   Response.json(value, { status, headers: { "cache-control": "no-store" } });
-function strings(body: Record<string, unknown>, keys: string[]) {
-  for (const key of keys)
-    if (typeof body[key] !== "string")
-      throw new AppError("INVALID_INPUT", "字段无效：" + key);
-}
 export async function configurationRequest(
   app: Application,
   auth: Identity,
-  op: Route,
-  body: () => Promise<Record<string, unknown>>,
+  op: RequestRoute,
   query = new URLSearchParams(),
 ): Promise<Response | null> {
   const { id, version, ticket, jobId } = op.params;
@@ -34,13 +23,11 @@ export async function configurationRequest(
       );
     }
     case "installPlugin": {
-      const b = await body();
-      strings(b, ["ticket"]);
+      const b = await op.readBody();
+      if (typeof b.ticket !== "string")
+        throw new AppError("INVALID_INPUT", "Expected ticket");
       return json(
-        await app.packages.install(
-          b.ticket as string,
-          b.confirmTrusted === true,
-        ),
+        await app.packages.install(b.ticket, b.confirmTrusted === true),
         op.status,
       );
     }
@@ -56,25 +43,18 @@ export async function configurationRequest(
       return json(await app.configuration.pluginUsages(id!));
     case "previewPluginUpgrade":
       return json(
-        await app.plugins.previewUpgrade(id!, (await body()).version as string),
+        await app.plugins.previewUpgrade(id!, (await op.readBody()).version),
       );
     case "revealPluginSecret":
       return json({
-        value: await app.plugins.revealSecret(
-          id!,
-          (await body()).path as string,
-        ),
+        value: await app.plugins.revealSecret(id!, (await op.readBody()).path),
       });
     case "previewSourceCleanup":
       return json(await app.cleanups.preview(id!));
     case "startSourceCleanup": {
-      const value = await body();
+      const value = await op.readBody();
       return json(
-        await app.cleanups.submit(
-          id!,
-          value.mode as "delete" | "detach" | undefined,
-          value.includeLast !== false,
-        ),
+        await app.cleanups.submit(id!, value.mode, value.includeLast !== false),
         op.status,
       );
     }
@@ -112,7 +92,7 @@ export async function configurationRequest(
         await app.plugins.remove(id!);
         return json({ ok: true });
       }
-      const b = await body();
+      const b: Parameters<typeof app.plugins.save>[0] = await op.readBody();
       const definition = app.plugins
         .manifestsView()
         .find(
@@ -123,15 +103,14 @@ export async function configurationRequest(
         throw new AppError("INVALID_INPUT", "这里只能创建存储源");
       const value = await app.plugins.save({
         id,
-        pluginId: b.pluginId as string,
-        version: b.version as string,
-        name: b.name as string,
-        config: b.config as Config,
-        secretEdits: b.secretEdits as Record<string, SecretEdit> | undefined,
-        maxStorageBytes: b.maxStorageBytes as number | null | undefined,
-        expectedVersion: b.expectedVersion as number | undefined,
-        upgrade: b.upgrade as
-          import("../../shared/config").UpgradeIntent | undefined,
+        pluginId: b.pluginId,
+        version: b.version,
+        name: b.name,
+        config: b.config,
+        secretEdits: b.secretEdits,
+        maxStorageBytes: b.maxStorageBytes,
+        expectedVersion: b.expectedVersion,
+        upgrade: b.upgrade,
       });
       return json(await app.plugins.view(value.id), op.status);
     }
@@ -142,10 +121,7 @@ export async function configurationRequest(
     case "createStorageGroup":
     case "updateStorageGroup":
       return json(
-        await app.configuration.saveGroup(
-          (await body()) as unknown as GroupView,
-          id,
-        ),
+        await app.configuration.saveGroup(await op.readBody(), id),
         op.status,
       );
     case "deleteStorageGroup":
@@ -156,10 +132,7 @@ export async function configurationRequest(
     case "createUploadProfile":
     case "updateUploadProfile":
       return json(
-        await app.configuration.saveProfileEditor(
-          (await body()) as unknown as import("../../shared/config").ProfileEditor,
-          id,
-        ),
+        await app.configuration.saveProfileEditor(await op.readBody(), id),
         op.status,
       );
     case "deleteUploadProfile":
@@ -174,10 +147,7 @@ export async function configurationRequest(
     case "createPipeline":
     case "updatePipeline":
       return json(
-        await app.configuration.savePipeline(
-          (await body()) as unknown as import("../../shared/config").PipelineInput,
-          id,
-        ),
+        await app.configuration.savePipeline(await op.readBody(), id),
         op.status,
       );
     case "deletePipeline":

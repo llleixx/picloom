@@ -1,6 +1,11 @@
-import Ajv2020 from "ajv/dist/2020";
-import { Type, type TSchema, type TObject } from "@sinclair/typebox";
-import { contracts, type OperationId } from "../../shared/contracts";
+import Ajv2020, { type ErrorObject } from "ajv/dist/2020";
+import { pointer } from "@picloom/package-rules";
+import type { TSchema, TObject, Static } from "@sinclair/typebox";
+import {
+  contracts,
+  type Contracts,
+  type OperationId,
+} from "../../shared/contracts";
 import type { Contract } from "../../shared/contracts/contract";
 import {
   TOKEN_SCOPES,
@@ -15,29 +20,33 @@ import {
   type Identity,
   type Auth,
 } from "../core/auth";
-import { AppError } from "../core/errors";
+import { AppError, Conflict, requestError } from "../core/errors";
 
 export interface Operation extends Contract {
   id: OperationId;
-  inputSchema?: TSchema;
 }
 export interface Route extends Operation {
   params: Record<string, string>;
 }
-function inputSchema({ body, domainValidation }: Contract) {
-  if (!body || domainValidation === "body") return;
-  // Keep expectedVersion required in the public contract. The transaction
-  // checks it against the stored version and returns 409 even when missing.
-  return domainValidation === "expectedVersion"
-    ? Type.Omit(body, ["expectedVersion"])
-    : body;
-}
+// Dispatch narrows both the operation ID and the shape returned by readBody.
+// Handlers that validate their own payloads must still narrow unknown fields.
+type JsonReader<C extends Contract> = C extends { consumes: string }
+  ? never
+  : C extends { validation: "service" }
+    ? () => Promise<Record<string, unknown>>
+    : C extends { body: infer S extends TSchema }
+      ? () => Promise<Static<S>>
+      : never;
+export type RequestRoute = Route &
+  {
+    [K in OperationId]: { id: K; readBody: JsonReader<Contracts[K]> };
+  }[OperationId];
+
 export const operations: Operation[] = (
   Object.keys(contracts) as OperationId[]
 ).map((id) => ({
   id,
   ...contracts[id],
-  inputSchema: inputSchema(contracts[id]),
 }));
 
 // Literal routes (e.g. /files/owners) take precedence over named path parameters.
@@ -125,17 +134,35 @@ const ajv = new Ajv2020({
   strict: false,
   validateFormats: false,
   ownProperties: true,
+  discriminator: true,
 });
-export function validateInput(schema: TSchema, input: unknown) {
+function invalidField(issue?: ErrorObject) {
+  let path = issue?.instancePath ?? "";
+  let message = issue?.message ?? "Invalid value";
+  if (issue?.keyword === "required")
+    path += "/" + pointer(issue.params.missingProperty);
+  if (issue?.keyword === "discriminator") {
+    path += "/" + pointer(issue.params.tag);
+    message = "Missing or unsupported " + issue.params.tag;
+  }
+  if (issue?.keyword === "not") message = "This field is not allowed";
+  if (issue?.keyword === "maxItems" && issue.params.limit === 0)
+    message = "This array must be empty";
+  return { path, message };
+}
+export function validateInput(
+  schema: TSchema,
+  input: unknown,
+  validation?: Contract["validation"],
+) {
   const check = ajv.compile(schema);
   if (!check(input)) {
-    const issue = check.errors?.[0];
-    throw new AppError("INVALID_INPUT", "Invalid request", 400, [
-      {
-        path: issue?.instancePath ?? "",
-        message: issue?.message ?? "Invalid value",
-      },
-    ]);
+    const field = invalidField(check.errors?.[0]);
+    if (validation === "versioned" && field.path === "/expectedVersion")
+      throw new Conflict(
+        "Supply the configVersion from the latest read as expectedVersion",
+      );
+    throw new AppError("INVALID_INPUT", "Invalid request", 400, [field]);
   }
 }
 // Convert only declared query fields, preserving repeated keys for array parameters.
@@ -194,10 +221,7 @@ export async function authorized(
     return response;
   } catch (error) {
     console.info(
-      JSON.stringify({
-        ...audit,
-        status: error instanceof AppError ? error.status : 500,
-      }),
+      JSON.stringify({ ...audit, status: requestError(error).status }),
     );
     throw error;
   }
