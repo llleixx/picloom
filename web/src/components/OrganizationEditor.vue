@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { FileView, BatchDeleteResult } from "../../../shared/api";
-import { api, errorText, errorMessage, queryClient } from "@/lib/api";
+import type { FileView } from "../../../shared/api";
+import { callApi, errorText, errorMessage, queryClient } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { Button } from "./ui/button";
 import OrganizationPicker from "./OrganizationPicker.vue";
@@ -89,15 +89,14 @@ async function save(mode: "save" | "add" | "remove") {
             : initial.filter((id) => !ids.includes(id));
       if (!add.length && !remove.length) continue;
       for (let i = 0; i < props.files.length; i += 100) {
-        const result = await api<BatchDeleteResult>(
-          `/api/files/batch-${kind}`,
+        const result = await callApi(
+          kind === "tags" ? "batchTags" : "batchCollections",
           {
-            method: "POST",
-            body: JSON.stringify({
+            body: {
               ids: props.files.slice(i, i + 100).map((file) => file.id),
               add,
               remove,
-            }),
+            },
           },
         );
         for (const item of result.results) {

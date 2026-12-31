@@ -17,7 +17,7 @@ import {
   type Collection,
   type FileFilter,
 } from "../persistence/port";
-import { isAdminSession, verifyCredential, type Identity } from "./auth";
+import { hasSiteAccess, verifyCredential, type Identity } from "./auth";
 import { AppError, Conflict, requireValue } from "./errors";
 
 const invalid = (message = "Invalid organization") =>
@@ -94,7 +94,10 @@ const view = (value: Tag): TagView => ({
   updatedAt: value.updated_at,
 });
 const assertOwner = (actor: Identity, ownerId: string | null) => {
-  if (ownerId === null || (actor.user.id !== ownerId && !isAdminSession(actor)))
+  if (
+    ownerId === null ||
+    (actor.user.id !== ownerId && !hasSiteAccess(actor, "site:files"))
+  )
     throw new AppError("FORBIDDEN", "Organization scope is not permitted", 403);
 };
 function normalizedName(value: unknown, kind: "tag" | "collection") {
@@ -291,11 +294,16 @@ export class Organization {
       return (await this.collectionViews(r, [value]))[0]!;
     });
   }
-  private mutate<T>(actor: Identity, write: (r: Repositories) => Promise<T>) {
+  private mutate<T>(
+    actor: Identity,
+    write: (r: Repositories, current: Identity) => Promise<T>,
+  ) {
     return this.db.transaction(async (r) => {
-      if (actor.kind === "token")
-        await verifyCredential(r, actor.kind, actor.hash, "files:organize");
-      return write(r);
+      const current =
+        actor.kind === "token"
+          ? await verifyCredential(r, actor.kind, actor.hash, "files:organize")
+          : actor;
+      return write(r, current);
     });
   }
   async createTag(actor: Identity, input: Record<string, unknown>) {
@@ -312,7 +320,8 @@ export class Organization {
       owner_id: ownerId,
       ...normalizedName(input.name, "tag"),
     };
-    await this.mutate(actor, async (r) => {
+    await this.mutate(actor, async (r, current) => {
+      assertOwner(current, ownerId);
       requireValue(await r.user(ownerId), "User not found");
       await r.insertTag(value);
     });
@@ -338,7 +347,8 @@ export class Organization {
       description:
         input.description === undefined ? "" : description(input.description),
     };
-    return this.mutate(actor, async (r) => {
+    return this.mutate(actor, async (r, current) => {
+      assertOwner(current, ownerId);
       requireValue(await r.user(ownerId), "User not found");
       await r.insertCollection(value);
       return (await this.collectionViews(r, [value]))[0]!;
@@ -347,9 +357,9 @@ export class Organization {
   async updateTag(actor: Identity, id: string, input: Record<string, unknown>) {
     if (Object.keys(input).some((k) => k !== "name") || !("name" in input))
       throw invalid();
-    return this.mutate(actor, async (r) => {
+    return this.mutate(actor, async (r, current) => {
       const value = requireValue(await r.tag(id));
-      assertOwner(actor, value.owner_id);
+      assertOwner(current, value.owner_id);
       Object.assign(value, normalizedName(input.name, "tag"), {
         updated_at: Date.now(),
       });
@@ -367,9 +377,9 @@ export class Organization {
       Object.keys(input).some((k) => !["name", "description"].includes(k))
     )
       throw invalid();
-    return this.mutate(actor, async (r) => {
+    return this.mutate(actor, async (r, current) => {
       const value = requireValue(await r.collection(id));
-      assertOwner(actor, value.owner_id);
+      assertOwner(current, value.owner_id);
       if ("name" in input)
         Object.assign(value, normalizedName(input.name, "collection"));
       if ("description" in input)
@@ -380,11 +390,11 @@ export class Organization {
     });
   }
   async delete(actor: Identity, kind: "tag" | "collection", id: string) {
-    await this.mutate(actor, async (r) => {
+    await this.mutate(actor, async (r, current) => {
       const value = requireValue(
         kind === "tag" ? await r.tag(id) : await r.collection(id),
       );
-      assertOwner(actor, value.owner_id);
+      assertOwner(current, value.owner_id);
       if (kind === "tag") await r.deleteTag(id);
       else await r.deleteCollection(id);
     });
@@ -430,9 +440,9 @@ export class Organization {
     const results = [];
     for (const id of ids as string[]) {
       try {
-        await this.mutate(actor, async (r) => {
+        await this.mutate(actor, async (r, currentActor) => {
           const file = requireValue(await r.file(id));
-          assertOwner(actor, file.owner_id);
+          assertOwner(currentActor, file.owner_id);
           if (file.owner_id !== ownerId)
             throw invalid("File and targets must share one owner");
           if (
@@ -482,7 +492,7 @@ export class Organization {
           : []),
       ];
       let ownerId = filter.ownerId;
-      if (actor.kind === "token") {
+      if (actor.kind === "token" && !hasSiteAccess(actor, "site:files")) {
         if (ownerId !== undefined) assertOwner(actor, ownerId);
         ownerId = actor.user.id;
       }

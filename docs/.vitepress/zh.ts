@@ -92,6 +92,7 @@ const reference = [
     items: [
       { text: "设置与环境变量", link: "/zh/reference/settings" },
       { text: "HTTP API", link: "/zh/reference/http-api" },
+      { text: "API 操作索引", link: "/zh/reference/api-operations" },
       {
         text: "官方插件",
         link: "/zh/reference/plugins",

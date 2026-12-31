@@ -1,14 +1,14 @@
+import { apiPath } from "./api-contract";
 import { copyPreferences, formatLink } from "./link-formats";
 import { computed, reactive } from "vue";
 import type {
   ClientSettings,
-  FileView,
   ChunkedUploadSession,
   UploadProfileView,
   UploadResult,
 } from "../../../shared/api";
 import {
-  api,
+  callApi,
   ApiError,
   copy,
   decodeError,
@@ -207,8 +207,8 @@ export async function cancelUpload(item: UploadItem) {
   transfer?.controller?.abort();
   if (transfer?.session) {
     try {
-      await api(`/api/uploads/${transfer.session.id}`, {
-        method: "DELETE",
+      await callApi("cancelUpload", {
+        params: { id: transfer.session.id },
         headers: { "X-Upload-Key": transfer.session.uploadKey },
       });
     } catch (error) {
@@ -278,14 +278,13 @@ async function run(
   signal.throwIfAborted();
   if (item.sourceUrl) {
     item.status = "processing";
-    return api<UploadResult>("/api/files/from-url", {
-      method: "POST",
+    return callApi("uploadFromUrl", {
       signal,
-      body: JSON.stringify({
+      body: {
         url: item.sourceUrl,
         profileId: item.profileId,
         organization: item.organization,
-      }),
+      },
     });
   }
   if (item.file.size <= settings.chunkedUpload.thresholdBytes) {
@@ -296,7 +295,7 @@ async function run(
       form.set("organization", JSON.stringify(item.organization));
     return send<UploadResult>(
       "POST",
-      "/api/files",
+      apiPath("uploadFile"),
       form,
       signal,
       (loaded, total) => {
@@ -310,15 +309,14 @@ async function run(
   }
   if (!transfer.session) {
     // Creation is not automatically retried: a lost response leaves only expiring temporary state.
-    transfer.session = await api<ChunkedUploadSession>("/api/uploads", {
-      method: "POST",
+    transfer.session = await callApi("createUpload", {
       signal,
-      body: JSON.stringify({
+      body: {
         profileId: item.profileId,
         organization: item.organization,
         size: item.file.size,
         name: item.file.name,
-      }),
+      },
     });
   }
   const upload = transfer.session;
@@ -349,7 +347,7 @@ async function run(
           signal.throwIfAborted();
           await send(
             "PUT",
-            `/api/uploads/${upload.id}/parts/${index}`,
+            apiPath("putUploadPart", { id: upload.id, index: String(index) }),
             part,
             signal,
             (bytes) => {
@@ -390,8 +388,8 @@ async function run(
   signal.throwIfAborted();
   item.status = "processing";
   try {
-    return await api<UploadResult>(`/api/uploads/${upload.id}/complete`, {
-      method: "POST",
+    return await callApi("completeUpload", {
+      params: { id: upload.id },
       signal,
       headers: { "X-Upload-Key": upload.uploadKey },
     });
@@ -416,7 +414,7 @@ async function pump() {
   try {
     const settings = await queryClient.fetchQuery({
       queryKey: ["client-settings"],
-      queryFn: () => api<ClientSettings>("/api/client-settings"),
+      queryFn: () => callApi("getClientSettings", {}),
     });
     while (active < settings.uploadConcurrency) {
       const item = uploads.find((item) => item.status === "queued");
@@ -439,26 +437,22 @@ async function pump() {
               if (Date.now() > deadline)
                 throw new ApiError("REPLACEMENT_BUSY", "");
               const path = new URL(result.url, location.origin).pathname;
-              const candidate = await api<FileView>(
-                `/api/files/by-path?path=${encodeURIComponent(path)}`,
-                { signal },
-              );
+              const candidate = await callApi("getFileByPath", {
+                signal,
+                query: { path },
+              });
               result = { ...result, id: candidate.id };
               if (!candidate.backgroundPending) break;
               await new Promise((resolve) => setTimeout(resolve, 1500));
             }
-            result = await api<UploadResult>(
-              `/api/files/${item.replaceId}/replace`,
-              {
-                signal,
-                method: "POST",
-                body: JSON.stringify({
-                  replacementId: result.id,
-                  replacementPath: new URL(result.url, location.origin)
-                    .pathname,
-                }),
+            result = await callApi("replaceFile", {
+              params: { id: item.replaceId },
+              signal,
+              body: {
+                replacementId: result.id,
+                replacementPath: new URL(result.url, location.origin).pathname,
               },
-            );
+            });
           }
           if (item.status === "cancelled") return;
           item.status = "success";

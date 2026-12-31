@@ -1,42 +1,48 @@
 # HTTP API
 
-脚本可使用 API 令牌上传和管理本人图库。账户和站点管理需要登录会话。
+管理后台、脚本和 Agent 共用同一套 HTTP API。可查阅[完整接口与权限索引](./api-operations.md)，也可从下方的任务示例开始。
 
-## 认证方式
+## 发现接口与权限 {#discovery}
 
-| 凭证     | 用途                                                                                             | 携带方式                                                    |
-| -------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| API 令牌 | 按授权范围上传、查询、归类、替换或删除本人图片                                                   | `Authorization: Bearer <token>`                             |
-| 登录会话 | 全部管理操作，也可直接用于上传                                                                   | `session` Cookie；非 `GET`/`HEAD` 请求须携带 `X-CSRF-Token` |
-| 分片密钥 | 上传分片、查询进度、完成或取消对应分片会话                                                       | `X-Upload-Key: <uploadKey>`                                 |
-| 无凭证   | 公开图片与主题资源、`/api/client-settings`、`/api/theme`，以及匿名查询上传配置和已开放的游客上传 | 不携带认证头或会话 Cookie                                   |
-
-### API 令牌权限
-
-| 权限                            | 允许的请求                                                                                                                                                                                                             |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `files:upload`                  | `GET /api/upload-profiles`、`GET /api/upload-defaults`、`POST /api/files`、`POST /api/files/from-url`、`POST /api/uploads`                                                                                             |
-| `files:read`                    | `GET /api/files`、`GET /api/files/:id`、`GET /api/files/by-path?path=...`、`GET` 或 `HEAD /api/files/:id/thumbnail`、`GET /api/tags`、`GET /api/collections`、`GET /api/collections/:id`、`GET /api/access-parameters` |
-| `files:organize`                | 在 `/api/tags`、`/api/collections` 上用 `POST` 创建，在对应的 `/:id` 上用 `PATCH` 修改或 `DELETE` 删除。批量归类用 `POST /api/files/batch-tags` 或 `POST /api/files/batch-collections`                                 |
-| `files:delete`                  | `DELETE /api/files/:id`、`POST /api/files/batch-delete`（仅整图删除，不能传 `sourceId`）                                                                                                                               |
-| `files:upload` + `files:delete` | `POST /api/files/:id/replace`，新图的上传配置必须在授权范围内                                                                                                                                                          |
-
-即使令牌由 Owner 或 Admin 创建，也只能访问本人名下的图片、标签和集合。访问他人或访客图片返回 `404`。其他受保护的接口需要登录会话，包括令牌管理、审核和副本管理。
-
-缺少权限返回 `403 FORBIDDEN`。上传及查询上传配置时，凭证无效返回 `401`，缺少 `files:upload` 返回 `403`，两者都不会降级为游客。仅可使用账户和令牌共同允许的上传配置。API 请求若携带 `Origin` 头，且站点已配置 `publicOrigin`，两者必须完全一致。
-
-## 上传一张图片
-
-先[创建 API 令牌](../guide/access.md#api-令牌)并勾选「上传」。在 Bash 中查询可用的上传配置：
+准备站点地址，并按任务[创建 API 令牌](../guide/access.md#api-令牌)。以下 Bash 示例用 `jq` 查看当前权限。请将令牌保存在工具的凭据设置中，避免写入 URL、日志或版本库。
 
 ```sh
 export PICLOOM_URL='https://pic.example.com'
-export PICLOOM_TOKEN='YOUR_API_TOKEN'
+read -rs -p 'API token: ' PICLOOM_TOKEN
+printf '\n'
+curl -fsS "$PICLOOM_URL/api/openapi.json" | jq '.info'
+curl -fsS "$PICLOOM_URL/api/auth/permissions" \
+  -H "Authorization: Bearer $PICLOOM_TOKEN" |
+  jq '{user, kind, scopes, operationIds, expiresAt, profileIds}'
+```
+
+- `GET /api/openapi.json` 公开返回当前版本的 OpenAPI 3.1 文档，不含实例数据。`x-required-scopes` 中满足任一组即可，组内权限必须全部具备。例如「主题管理」或「插件管理」均可访问市场，存储导入则同时需要「存储与处理」和「运行维护」。
+- `GET /api/auth/permissions` 支持会话或令牌。将返回的 `operationIds` 与文档中的 `operationId` 对照即可找到可调用的接口。`scopes` 反映实际权限，因此 `site:files` 还会列出四项个人文件权限。资源归属、状态和上传配置限制仍然生效。需要分片密钥的请求另行认证。
+- 具体的[上传参数](#parameters)和[扩展配置](#packages)由站点当前启用的版本及配置决定，需要在运行时查询。
+
+## 认证方式
+
+| 凭据     | 使用方式                                                                                                            |
+| -------- | ------------------------------------------------------------------------------------------------------------------- |
+| API 令牌 | 携带 `Authorization: Bearer <token>`，按[授予的权限](../guide/access.md#api-令牌)调用。无需 Cookie 或 CSRF 请求头。 |
+| 登录会话 | 携带 `session` Cookie，写操作（包括退出有效会话）还需 `X-CSRF-Token`。                                              |
+| 分片密钥 | 创建分片上传后，用 `X-Upload-Key: <uploadKey>` 操作对应上传会话。                                                   |
+| 公开访问 | 无需凭据即可访问 OpenAPI 文档、公开图片、当前主题、主题资源、客户端设置和已开放的游客上传。                         |
+
+需要认证的请求收到无效令牌会返回 `401`，有效令牌权限不足返回 `403`。上传认证失败不会降级为游客。若请求携带 `Origin` 且已设置 `publicOrigin`，两者须完全一致。
+
+## 上传一张图片
+
+勾选「上传」，按[发现接口与权限](#discovery)中的示例设置 `PICLOOM_URL` 和 `PICLOOM_TOKEN`，再查询可用的上传配置。
+
+```sh
 curl --fail-with-body "$PICLOOM_URL/api/upload-profiles" \
   -H "Authorization: Bearer $PICLOOM_TOKEN"
 ```
 
-选择响应数组中 `available: true` 的条目，将其 `id` 填入变量（也可在后台 **配置 → 上传配置** 复制 ID），上传本地 `photo.jpg`：
+选择响应数组中 `available: true` 的条目。如果 `GET /api/auth/permissions` 返回的 `profileIds` 是数组，上传和替换图片只能使用数组中的配置。具备 `site:configuration` 时，列表还会显示授权上传范围外的配置，便于管理。具备 `site:users` 时，对于只能分配给用户的配置，列表仅返回 `id` 和 `name`。
+
+将选中配置的 `id` 填入变量（也可在后台 **配置 → 上传配置** 复制 ID），上传本地 `photo.jpg`：
 
 ```sh
 export PICLOOM_PROFILE_ID='YOUR_PROFILE_ID'
@@ -69,12 +75,19 @@ multipart 文本字段单项不超过 64 KiB。`organization` 可关联本人已
 
 返回时至少一份副本已完成写入并发布公开路径，其余副本写入与保存后处理链仍在后台异步执行。
 
-## 请求参数的值
+## 请求参数的值 {#parameters}
 
-请求参数由处理插件的 `paramsSchema` 声明，并由管理员在上传处理链或访问处理链步骤中逐项开放。未声明或未开放的参数会被忽略；未传入的参数保持缺失，服务端不补入 Schema `default`。
+使用 `files:upload` 或 `site:configuration` 查询 `GET /api/upload-profiles/:id/parameters`。选择有权使用且 `available: true` 的配置。配置不可用时返回 `404`，未开放参数时返回 `[]`。
 
-- **上传 `params`**：使用真实 JSON 标量（如 `{"w":1600,"enabled":false}`），数值和布尔值不能传成字符串。
-- **访问查询参数**：附加在图片 URL 查询字符串中（如 `?w=1600&enabled=false`），按声明类型解析，布尔值只接受 `true` 或 `false`，同一标量参数不可重复出现。可通过 `GET /api/access-parameters`（登录会话或 `files:read`）查询当前全局访问处理链已开放的参数定义。
+```sh
+curl -fsS "$PICLOOM_URL/api/upload-profiles/$PICLOOM_PROFILE_ID/parameters" \
+  -H "Authorization: Bearer $PICLOOM_TOKEN" |
+  jq '.[] | {stage, stepIndex, fields: .paramsSchema.properties}'
+```
+
+每组参数对应一个处理步骤。结合从零开始的 `stepIndex`、开放的 `paramsSchema.properties`、`defaultLocale` 和 `messages` 生成表单。提交一个扁平的 `params` 对象，保留数字和布尔值等 JSON 原生类型。多个步骤开放同名参数时，同一个值必须满足各步骤的约束。普通上传将对象编码为 JSON 字符串，创建分片会话时直接传对象。URL 上传只使用固定配置。未声明或未开放的参数会被忽略，省略的字段不会被自动填入 Schema 默认值。
+
+为公开图片生成链接时，用 `files:read` 查询 `GET /api/access-parameters` 获取全局访问处理链开放的字段。将值追加到图片 URL 查询字符串。布尔值仅接受 `true` 或 `false`，同一标量参数只能传一次。
 
 ## 从 URL 上传
 
@@ -144,9 +157,9 @@ curl --fail-with-body \
 
 普通上传、URL 上传和创建分片会话省略 `profileId` 时，优先使用用户默认上传配置，未设置用户默认时使用站点默认。未配置任何默认项返回 `DEFAULT_PROFILE_REQUIRED`；已配置的默认项被删除、禁用或超出当前凭证权限时直接报错，不回退到其他配置。分片会话在创建时固定解析结果。
 
-- `GET /api/upload-defaults`：返回 `{ defaultProfileId, userDefaultProfileId, siteDefaultProfileId }`（`siteDefaultProfileId` 仅在当前身份有权使用时非空）。
-- `PUT /api/auth/upload-default`：登录会话设置当前用户的默认配置，JSON `{ "profileId": "..." }`（传 `null` 恢复跟随站点），返回最新 `UploadDefaults`。
-- `PUT /api/site-upload-default`：管理员会话设置站点默认配置，格式同上（传 `null` 清除站点默认）。
+`GET /api/upload-defaults` 返回 `{ defaultProfileId, userDefaultProfileId, siteDefaultProfileId }`。仅当配置了站点默认项且当前身份有权使用或管理该配置时，`siteDefaultProfileId` 才非空。
+
+`PUT /api/auth/upload-default` 设置个人默认项，`PUT /api/site-upload-default` 设置站点默认项。两者均接收 `{ "profileId": "..." }` 并返回更新后的默认配置。ID 传 `null` 时，前者改为跟随站点，后者清除站点默认项。令牌修改默认项需要 `site:configuration`，登录后的普通成员可以设置个人默认项。
 
 ## 登录、账户与用户管理
 
@@ -174,40 +187,39 @@ PICLOOM_CSRF=$(jq -r '.csrfToken' "$PICLOOM_AUTH_DIR/session.json")
 
 ### 会话、令牌与用户接口
 
-除登录和退出外，以下接口均要求有效的登录会话。使用会话执行写操作（包括退出有效会话）须带 `X-CSRF-Token`。
+查询登录会话、修改本人密码以及列出、签发和撤销令牌需要登录会话。会话写入时请携带 `GET /api/auth/session` 返回的 `csrfToken`，请求头名为 `X-CSRF-Token`。Bearer 令牌不能签发新令牌。退出登录会清除会话 Cookie，缺失或过期也可退出。
 
 除退出登录外，校验 `session` Cookie 时发现会话无效或已过期，服务端会返回 `401 UNAUTHORIZED`，将 `error.details.reason` 设为 `SESSION_INVALID`，并通过 `Set-Cookie` 清除旧 Cookie。游客查询会话也会收到 `401`，但没有该标记。如果浏览器已删除 Cookie，仍带 `X-CSRF-Token` 的上传请求也会返回 `401`，避免图片意外归到游客名下。
 
 网页检测到登录过期后会跳转到登录页并提示一次。重新登录可返回原页面，也可直接回到首页，按站点设置使用游客上传。
 
-| 请求                           | 权限     | 输入与结果                                                                                                                                          |
-| ------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/auth/login`         | 公开     | JSON `{ username, password }`；设置 `session` Cookie 并返回 `{ user }`                                                                              |
-| `GET /api/auth/session`        | 登录会话 | 返回 `{ user: { id, username, role }, csrfToken }`                                                                                                  |
-| `POST /api/auth/logout`        | 会话可选 | 撤销有效会话并清除 Cookie，返回 `200` 和 `{ "ok": true }`。会话已失效或不存在时也清除 Cookie 并返回相同结果。                                       |
-| `POST /api/auth/password`      | 登录会话 | JSON `{ oldPassword, password }`（新密码 ≥ 6 字符）；修改密码并使所有会话失效，保留 API 令牌                                                        |
-| `GET /api/tokens`              | 登录会话 | 列出当前用户的令牌（`id`、`name`、`hint`、`expiresAt`、`revokedAt`、`scopes`、`profileIds`）                                                        |
-| `POST /api/tokens`             | 登录会话 | JSON `{ name, expiresAt?, scopes?, profileIds? }`，`expiresAt` 为毫秒时间戳，默认 90 天后，`null` 永不过期。`201` 返回 `{ id, token, expiresAt }`   |
-| `DELETE /api/tokens/:id`       | 登录会话 | 撤销当前用户的指定令牌，返回 `{ "ok": true }`                                                                                                       |
-| `GET /api/users`               | 管理员   | 查询 `limit`（默认 30，1–100）、`offset`（默认 0）、`q`（≤ 64 字符）、`status`（`active` \| `disabled`），返回 `{ items, total }`                   |
-| `POST /api/users`              | 管理员   | JSON `{ username, password, role, status?, profileIds?, maxUploadBytes?, dailyUploadLimit? }`（`role` 为 `admin` \| `member`）；`201` 返回 `{ id }` |
-| `PUT /api/users/:id`           | 管理员   | JSON `{ role, status?, profileIds?, maxUploadBytes?, dailyUploadLimit? }`，返回 `{ id }`；设为 `disabled` 会撤销其全部会话与令牌                    |
-| `POST /api/users/:id/password` | 管理员   | JSON `{ password }`（≥ 6 字符），重置目标用户密码（登录会话失效，API 令牌保留），返回 `{ "ok": true }`                                              |
-| `DELETE /api/users/:id`        | 管理员   | 删除用户账户、凭据、标签与集合，图片和公开链接保留，返回 `{ "ok": true }`                                                                           |
+例如，Owner 会话可以通过 `POST /api/tokens` 签发只管理主题的永久令牌。请立即保存 `201` 响应中的 `token`，列表接口只返回用于辨认令牌的尾号。
 
-创建令牌时，`scopes` 须为非空数组，取值限上表四项权限且不能重复。省略时默认 `["files:upload"]`，旧令牌也仅保留上传权限。`profileIds` 只限制上传配置，可传非空且无重复的配置 ID 数组。未授予上传权限时只能省略该字段或传 `null`。非法组合返回 `400 INVALID_INPUT`。
+```json
+{
+  "name": "Theme manager",
+  "expiresAt": null,
+  "scopes": ["site:themes"]
+}
+```
 
-Owner 可管理 `admin` 与 `member`，Admin 仅可管理 `member`；Owner 账户本身不可通过 `/api/users*` 修改、重置密码或删除。
+`scopes` 为非空且不重复的[权限名](../guide/access.md#api-令牌)数组。默认权限为 `["files:upload"]`，有效期默认 90 天。指定到期时间时传未来的 Unix 毫秒时间戳。传入 `profileIds` 数组时需有 `files:upload`，数组须非空且 ID 不能重复。使用 `site:files` 时省略个人文件权限，`profileIds` 省略或传 `null`。授予 `site:secrets` 时同时传入 `site:configuration`。非法组合返回 `400 INVALID_INPUT`。
+
+`/api/users` 下的用户管理接口接受 `site:users` 令牌。仅有此权限时可查询上传配置 ID 和名称，用于给用户分配配置。停用账户会撤销其会话与令牌。重置密码会使会话失效，保留令牌。删除账户会移除其凭据、标签和集合，保留图片与公开链接。
+
+Owner 可管理 `admin` 与 `member`，Admin 仅可管理 `member`。Owner 账户本身不可通过 `/api/users*` 修改、重置密码或删除。
 
 ## 图片、分类与存储管理
 
-登录会话按角色授权。普通成员仅可管理自己的图片与分类，管理员可管理全站图片与配置。令牌查询不返回 `ownerName`、`guestIp` 或 `processingResults`。
+个人文件权限只能访问签发者的图片、标签和集合。管理员会话或 `site:files` 令牌可管理全站图片，并按需获取归属、游客 IP 和处理记录。
 
 ### 文件列表与删除
 
+使用 `files:read` 或 `site:files` 查询文件列表。
+
 ```sh
 curl --fail-with-body "$PICLOOM_URL/api/files?limit=20&offset=0&status=ready" \
-  -b "$PICLOOM_AUTH_DIR/cookies"
+  -H "Authorization: Bearer $PICLOOM_TOKEN"
 ```
 
 响应体为 `FileView` 数组，总条数位于响应头 `X-Total-Count`：
@@ -218,8 +230,8 @@ curl --fail-with-body "$PICLOOM_URL/api/files?limit=20&offset=0&status=ready" \
 | `status`                        | `preparing`、`ready`、`blocked`、`failed`、`deleting`、`delete_failed`、`deleted`，或 `attention`（已屏蔽、整图删除失败，或存在尚未处理的最终失败后台任务） |
 | `mimeType` / `q`                | 按 MIME 类型或文件 ID／逻辑路径关键词筛选                                                                                                                   |
 | `createdFrom` / `createdBefore` | 上传毫秒时间戳范围（前闭后开）                                                                                                                              |
-| `owner`                         | 管理员会话可按用户 ID、`me` 或 `guest` 筛选。令牌默认查本人，仅可传 `me` 或本人 ID，其他值返回 `403`                                                        |
-| `source`                        | 仅管理员会话可按存储源 ID 筛选存在未终结副本的图片                                                                                                          |
+| `owner`                         | 全站管理可传用户 ID、`me` 或 `guest`。个人令牌默认查本人，仅可传 `me` 或本人 ID。                                                                           |
+| `source`                        | 全站管理可按存储源 ID 筛选存在未终结副本的图片。                                                                                                            |
 | `tag` / `tagMode`               | 标签 ID（可重复传多个），匹配 `all`（默认）或 `any`                                                                                                         |
 | `collection`                    | 集合 ID                                                                                                                                                     |
 | `untagged` / `uncollected`      | `true` 或 `false`，筛选未打标签或未加入集合的图片                                                                                                           |
@@ -231,16 +243,17 @@ curl --fail-with-body "$PICLOOM_URL/api/files?limit=20&offset=0&status=ready" \
 - **列表专有字段**：`replicaIssue`（存在当前副本最终失败）、`postSaveIssue`（存在保存后处理最终失败）；传入 `source` 时额外包含 `backgroundPending`。
 - **详情专有字段**（`GET /api/files/:id` 或 `GET /api/files/by-path?path=公开路径`）：`origin: { kind: "upload" | "import", userId, userName }`、`uploadProfileId`、`backgroundPending`；管理员详情还返回 `processingResults`（记录保存后处理链各已完成步骤的 `pass | replace | block | delete` 及 `details`）。
 
-单图异步删除返回 `202` `{ id, status: "deleting" }`：
+单图删除需要 `files:delete` 或 `site:files`，请求受理后返回 `202` `{ id, status: "deleting" }`。
 
 ```sh
 export PICLOOM_FILE_ID='YOUR_FILE_ID'
 curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
-  -X DELETE -b "$PICLOOM_AUTH_DIR/cookies" \
-  -H "X-CSRF-Token: $PICLOOM_CSRF"
+  -X DELETE -H "Authorization: Bearer $PICLOOM_TOKEN"
 ```
 
 ### 替换图片
+
+替换需要同时具备 `files:upload` 和 `files:delete`，或具备 `site:files`。按路径查询还需读取权限。令牌必须允许使用新图的上传配置。
 
 先上传新图并等待其后台任务全部完成（若新图配置了保存后替换，可用 `GET /api/files/by-path?path=...` 获取最终文件 ID），再调用 `POST /api/files/:id/replace`：
 
@@ -283,7 +296,7 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
 
 ### 存储源清理任务
 
-以下接口要求管理员会话，提交清理前须先从所有存储组中移除该存储源（否则返回 `409 SOURCE_IN_USE`）：
+存储导入与清理需要管理员会话，或同时具备 `site:configuration` 和 `site:operations` 的令牌。清理前请先将存储源从所有存储组中移除，否则返回 `409 SOURCE_IN_USE`。
 
 | 请求                                                  | 参数与结果                                                                                                                               |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -297,39 +310,12 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
 
 ### 其他管理入口
 
-除另有说明外，以下接口要求管理员会话（写操作须携带 `X-CSRF-Token`）：
+完整的请求方法、路径和权限要求见[接口索引](./api-operations.md)。
 
-| 请求                                                                                              | 用途                                                                                                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/client-settings`                                                                        | 公开可读；返回前端所需的站点语言、品牌信息与上传／分片／像素限制                                                                                                                                                                                      |
-| `GET /api/access-parameters`                                                                      | 登录会话或 `files:read` 可读；返回全局访问处理链已开放的参数定义                                                                                                                                                                                      |
-| `GET /api/files/:id/thumbnail`                                                                    | 登录会话或 `files:read` 可读（支持 `HEAD` 与 `If-None-Match`）；返回后台缩略图                                                                                                                                                                        |
-| `GET /api/files/:id/preview`                                                                      | 管理员读取原图内容流（支持 `HEAD`），可查看已屏蔽图片                                                                                                                                                                                                 |
-| `GET /api/files/owners`                                                                           | 查询图片归属筛选项（含仍有图片的已删除用户 ID），支持 `q`（≤ 64 字符）与 `limit`（默认 30，1–100）                                                                                                                                                    |
-| `GET /api/files/:id`、`GET /api/files/by-path?path=...`                                           | 登录会话或 `files:read` 读取文件详情                                                                                                                                                                                                                  |
-| `GET /api/files/:id/operations`                                                                   | 查看文件的副本列表与后台任务详情                                                                                                                                                                                                                      |
-| `DELETE /api/files/:id/replicas/:replicaId`                                                       | 删除单个副本，可选查询参数 `?includeLast=false`（默认 `true`）                                                                                                                                                                                        |
-| `POST /api/files/:id/replicas/:replicaId/terminate`                                               | JSON `{ "confirm": true }`；将无运行中任务的 `delete_failed` 副本人工标记为 `deleted`                                                                                                                                                                 |
-| `POST /api/files/:id/unblock`                                                                     | 解除 `blocked` 图片的访问封禁                                                                                                                                                                                                                         |
-| `POST /api/tasks/:id/retry`                                                                       | 手动重试符合条件的 `failed` 后台任务                                                                                                                                                                                                                  |
-| `GET /api/storage-sources`、`POST /api/storage-sources`                                           | 列出或创建存储源（创建返回 `201`）                                                                                                                                                                                                                    |
-| `GET /api/storage-sources/:id`、`PUT /api/storage-sources/:id`、`DELETE /api/storage-sources/:id` | 读取、更新或删除存储源                                                                                                                                                                                                                                |
-| `POST /api/storage-sources/:id/reinitialize`                                                      | 重新初始化存储源实例，返回最新 `InstanceView`                                                                                                                                                                                                         |
-| `POST /api/storage-sources/:id/import`                                                            | 分页扫描导入已有对象，JSON：`publicPrefix`、`mimeTypes`，可选 `scope`、`cursor`、`stripDirectories`（默认 `0`）、`organization`；返回 `scanned`、`imported`、`skipped`（`= existing + unsupported`）、`conflicts`、`failed`、`issues` 与 `nextCursor` |
-| `GET /api/storage-groups`、`POST /api/storage-groups`、`GET/PUT/DELETE /api/storage-groups/:id`   | 管理存储组（`replicaCount` 为 `1` 至成员数）                                                                                                                                                                                                          |
-| `GET/PUT/DELETE /api/upload-profiles/:id`、`POST /api/upload-profiles`                            | 管理上传配置（编辑接口含内嵌路径插件配置 `path`）                                                                                                                                                                                                     |
-| `GET /api/pipelines`、`POST /api/pipelines`、`GET/PUT/DELETE /api/pipelines/:id`                  | 管理上传、访问与保存后处理链                                                                                                                                                                                                                          |
-| `POST /api/pipelines/:id/duplicate`                                                               | 复制指定处理链（含各步骤配置与密钥），`201` 返回新处理链                                                                                                                                                                                              |
-| `GET /api/settings`、`PUT /api/settings`                                                          | 读取或全量保存运行设置（`PUT` 须提交完整 `DeliverySettings` 对象）                                                                                                                                                                                    |
-| `GET /api/system/statistics`                                                                      | 查看统计概览；重复传 `boundary` 毫秒时间戳（`8`、`31` 或 `91` 个递增边界对应 7/30/90 天）                                                                                                                                                             |
-| `GET /api/system/status`                                                                          | 查看数据库类型、运行时间、本地磁盘／缓存占用与后台任务状态                                                                                                                                                                                            |
-| `POST /api/system/cache/clear`                                                                    | 清空服务端派生缓存，返回 `{ "ok": true }`                                                                                                                                                                                                             |
-| `GET /api/system/backups`、`POST /api/system/backups`                                             | **Owner 专享**，列出或进入维护状态创建内置备份（创建返回 `201`）                                                                                                                                                                                      |
-| `POST /api/system/backups/upload`                                                                 | **Owner 专享**，直传 `.tar.gz` 请求体（上限 5 GiB），`201` 返回 `BackupView`                                                                                                                                                                          |
-| `GET /api/system/backups/:id`、`DELETE /api/system/backups/:id`                                   | **Owner 专享**，下载或删除指定备份包                                                                                                                                                                                                                  |
-| `POST /api/system/backups/:id/restore`                                                            | **Owner 专享**，携带 `X-Confirm-Restore: restore` 进入维护状态恢复备份                                                                                                                                                                                |
-
-整张图片进入 `deleted` 后立即清除文件记录、副本、任务、分片会话、分类关联与源清理明细并释放公开路径，后续查询返回 `404`。存储源、存储组、上传配置与处理链的更新通过 `expectedVersion` 校验乐观锁，冲突返回 `409 CONFLICT`。完整请求与响应类型见 [`shared/config.ts`](https://github.com/llleixx/picloom/blob/main/shared/config.ts)、[`shared/api.ts`](https://github.com/llleixx/picloom/blob/main/shared/api.ts) 与 [`shared/import.ts`](https://github.com/llleixx/picloom/blob/main/shared/import.ts)。
+- 使用 `site:files` 审核图片时，可先通过 `/preview` 查看被屏蔽图片的原图，再决定是否调用 `/unblock`。`site:files` 或 `site:operations` 均可通过 `GET /api/files/:id/operations` 查看副本和任务。重试失败任务需要 `site:operations`，可能再次执行写入、删除或处理步骤。整张图片进入 `deleted` 后会清除相关记录并释放公开路径，后续查询返回 `404`。
+- 更新存储源、存储组、上传配置和处理链前先读取资源，将最新的 `configVersion` 作为 `expectedVersion` 提交。遇到 `409 CONFLICT` 时重新读取并合并修改。复制处理链也会复制其已存密钥。存储导入按 `nextCursor` 翻页，并检查 `issues` 和 `conflicts`。
+- 修改站点设置时，先读取 `GET /api/settings`，调整后以 `PUT` 提交完整对象。站点统计按升序重复传入 `boundary` 参数，查询 7、30 或 90 天分别需要 8、31 或 91 个 Unix 毫秒时间戳。
+- 使用 `site:backups` 调用 `POST /api/system/backups` 创建备份，通过 `GET /api/system/backups/:id` 下载。上传时将 `.tar.gz` 原始字节作为 `POST /api/system/backups/upload` 的请求体，最大 5 GiB。恢复时调用 `POST /api/system/backups/:id/restore`，携带 `X-Confirm-Restore: restore`。创建和恢复期间站点进入维护状态。[恢复也会回滚令牌记录](../operations/data.md)。
 
 ### 插件配置、敏感值与版本升级
 
@@ -341,49 +327,50 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
 - `{ "action": "replace", "value": "..." }`：写入新密钥；
 - `{ "action": "clear" }`：清除已存密钥。
 
-直接在普通 `config` 中传入敏感字段会被忽略；读取响应仅通过 `secretPresence` 标记各敏感路径是否已设置。管理员可通过以下接口管理插件配置引用、查看密钥与升级外部插件版本：
+直接在 `config` 中传入敏感字段会被忽略，普通读取仅返回 `secretPresence`。具备 `site:configuration` 即可保留、替换或清除密钥，无需读取旧值。显式读取密钥和预览配置升级需要同时具备 `site:configuration` 与 `site:secrets`，因为预览结果可能包含待替换的密钥。请勿记录这些响应。
 
-| 请求                                                  | 用途                                                                                                       |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `GET /api/plugins/:id/configurations`                 | 列出该插件在存储源、上传配置路径与处理链步骤中的全部配置引用                                               |
-| `POST /api/plugin-configurations/:id/reveal-secret`   | JSON `{ "path": "/..." }`，解密并返回 `{ "value": ... }`                                                   |
-| `POST /api/plugin-configurations/:id/upgrade-preview` | JSON `{ "version": "目标版本" }`，执行 `migrateConfig` 并校验目标 Schema，返回 `{ configuration, fields }` |
+1. 调用 `GET /api/plugins/:id/configurations` 查找配置引用。以下两项请求的路径 ID 使用返回的配置 `key`。
+2. 如需读取密钥，向 `POST /api/plugin-configurations/:id/reveal-secret` 提交 `{ "path": "/..." }`。已设置的字段会返回 `value`。
+3. 如需预览升级，向 `POST /api/plugin-configurations/:id/upgrade-preview` 提交 `{ "version": "目标版本" }`。保存前先处理 `fields` 中的校验错误。
 
 完成升级预览后，在对应的存储源、上传配置或处理链保存请求中提交返回的 `configuration`（其中包含 `upgrade: { fromVersion, configVersion }`）即可原子完成版本切换。Schema 校验细则见 [配置表单与多语言](../development/schema.md#三类-schema-的边界)，主题配置规则见 [主题开发指南](../development/themes.md)。
 
-## 插件包与主题包管理
+## 插件包与主题包管理 {#packages}
 
-除公开只读接口与管理员可读的 `GET /api/plugins` 外，以下接口均要求 **Owner 会话**（写操作须携带 `X-CSRF-Token`）：
+Owner 可以通过 `site:plugins` 授权安装插件，或通过 `site:themes` 授权安装主题，两者都可调用 `GET /api/marketplace`。全程无需再次登录。可加 `?refresh=1` 刷新市场缓存。
+
+例如，用[发现接口与权限](#discovery)中设置的站点地址和令牌检查主题 ZIP，核对返回的清单。
+
+```sh
+theme=$(curl -fsS "$PICLOOM_URL/api/themes/inspect" \
+  -H "Authorization: Bearer $PICLOOM_TOKEN" -F 'file=@theme.zip')
+jq '.manifest' <<< "$theme"
+```
+
+从市场安装时，改用 `POST /api/themes/inspect-market` 提交 JSON `{ "id": "...", "version": "..." }`，由 Picloom 校验包摘要。两种检查方式都会返回有效期 15 分钟的票据。核实来源和版本并确认可信后再安装。也可以通过 `DELETE /api/themes/staged/:ticket` 取消。
+
+```sh
+jq '{ticket, confirmTrusted: true}' <<< "$theme" |
+  curl -fsS "$PICLOOM_URL/api/themes/install" \
+    -H "Authorization: Bearer $PICLOOM_TOKEN" \
+    -H 'Content-Type: application/json' --data-binary @- |
+  jq '{status, compatible, error}'
+unset theme
+```
 
 ### 插件包
 
-| 方法与路径                                       | 说明                                                                                                              |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `GET /api/marketplace`                           | 获取插件与主题市场目录（内存缓存 15 分钟，`?refresh=1` 重新拉取）                                                 |
-| `GET /api/plugins`                               | 管理员可读；列出内置与外部插件（含 `manifest`、加载状态与存储源实例摘要），`?status=loaded` 仅返回已加载插件      |
-| `POST /api/plugins/inspect`                      | `multipart/form-data`（`file` 为 ZIP），校验并暂存 15 分钟，返回 `{ ticket, manifest, fileCount, expandedBytes }` |
-| `POST /api/plugins/inspect-market`               | JSON `{ "id": "…", "version": "…" }`，按市场索引下载、核对 `sha256` 并暂存 15 分钟，返回同 `/api/plugins/inspect` |
-| `POST /api/plugins/install`                      | JSON `{ "ticket": "…", "confirmTrusted": true }`，`201` 返回已安装插件信息                                        |
-| `DELETE /api/plugins/staged/:ticket`             | 取消暂存安装包，返回 `{ "ok": true }`                                                                             |
-| `POST /api/plugins/:id/versions/:version/reload` | 重新加载指定插件版本                                                                                              |
-| `DELETE /api/plugins/:id/versions/:version`      | 卸载无任何配置引用的外部插件版本，返回 `{ "ok": true }`                                                           |
+插件使用 `/api/plugins` 下对应的检查和安装接口。插件代码以服务器权限运行。收到 `201` 后还需确认 `status` 为 `loaded`。若为 `failed`，根据 `error` 修正问题后调用 `POST /api/plugins/:id/versions/:version/reload`。安装新版本不会切换已有配置。迁移引用后再卸载旧版本。
+
+用 `site:configuration` 查询 `GET /api/plugins?status=loaded`，根据清单中的 `configSchema` 或处理器对应阶段的 Schema 配置存储源、上传路径或处理链。完成后用 `files:upload` 试传。
 
 ### 主题包
 
-`GET /api/theme`（返回当前默认主题，默认 `builtin.default@1.0.0`；携带 `?theme=<id>@<version>` 时返回对应已启用主题）与静态资源 `/assets/themes/:id/:version/...` 公开可读；其余接口限 Owner：
+1. 在 `GET /api/themes` 中找到已加载且兼容的版本，查看清单中的 `configSchema`。向 `PUT /api/themes/:id/versions/:version/config` 提交包含 `config` 对象的请求体来保存该版本的配置，多语言字段按[主题声明](../development/themes.md)处理。
+2. 通过 `GET /api/themes/:id/versions/:version/preview` 核对已保存的配置和预览入口信息。此接口返回 JSON。
+3. 向 `PUT /api/theme` 提交 `{ "id": "...", "version": "..." }` 启用并切换默认主题。用 `GET /api/theme` 核对当前主题 ID 和版本。提交 `{ "id": null }` 可恢复内置默认主题。卸载外部主题前需先禁用该版本。
 
-| 方法与路径                                      | 说明                                                                                                             |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `GET /api/themes`                               | 列出全部已安装主题版本、兼容状态、启用与默认标记及已保存配置                                                     |
-| `POST /api/themes/inspect`                      | `multipart/form-data`（`file` 为 ZIP），暂存 15 分钟，返回 `{ ticket, manifest, fileCount, expandedBytes }`      |
-| `POST /api/themes/inspect-market`               | JSON `{ "id": "…", "version": "…" }`，按市场索引下载、核对 `sha256` 并暂存 15 分钟，返回同 `/api/themes/inspect` |
-| `POST /api/themes/install`                      | JSON `{ "ticket": "…", "confirmTrusted": true }`，`201` 返回已安装主题信息                                       |
-| `DELETE /api/themes/staged/:ticket`             | 取消暂存主题包，返回 `{ "ok": true }`                                                                            |
-| `PUT /api/themes/:id/versions/:version/config`  | JSON `{ "config": { ... } }`，完整校验并保存该版本配置                                                           |
-| `PUT /api/themes/:id/versions/:version/enabled` | JSON `{ "enabled": true \| false }`，切换该版本是否允许公开链接访问                                              |
-| `GET /api/themes/:id/versions/:version/preview` | 读取该版本的已保存配置与预览入口信息                                                                             |
-| `PUT /api/theme`                                | JSON `{ "id": "…", "version": "…" }` 设为默认主题并自动启用；`{ "id": null }` 恢复内置默认主题                   |
-| `DELETE /api/themes/:id/versions/:version`      | 卸载未启用的外部主题版本                                                                                         |
+`GET /api/theme`、通过 `?theme=<id>@<version>` 指定的已启用主题和公开主题资源无需凭据即可访问。
 
 ## 错误响应
 

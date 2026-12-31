@@ -4,7 +4,7 @@ import { t, locale } from "@/lib/i18n";
 import { computed, ref, watch } from "vue";
 import { Button } from "@/components/ui/button";
 import PluginField from "./PluginField.vue";
-import { api, errorText } from "@/lib/api";
+import { callApi, errorText } from "@/lib/api";
 import { createPluginDraft, stageManifestFrom } from "@/lib/plugin-draft";
 import {
   fieldText,
@@ -12,7 +12,6 @@ import {
   type ConfiguredStep,
   type PackageView,
   type PipelineKind,
-  type UpgradePreview,
 } from "../../../shared/config";
 
 const model = defineModel<ConfiguredStep>({ required: true });
@@ -116,13 +115,10 @@ async function previewUpgrade() {
   emit("ready", false);
   error.value = "";
   try {
-    const result = await api<UpgradePreview>(
-      `/api/plugin-configurations/${encodeURIComponent(model.value.key)}/upgrade-preview`,
-      {
-        method: "POST",
-        body: JSON.stringify({ version: targetVersion.value }),
-      },
-    );
+    const result = await callApi("previewPluginUpgrade", {
+      params: { id: model.value.key },
+      body: { version: targetVersion.value },
+    });
     if (model.value !== draft) return;
     beforeUpgrade.value = structuredClone(
       JSON.parse(JSON.stringify(model.value)),

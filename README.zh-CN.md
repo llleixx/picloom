@@ -32,7 +32,7 @@
 - **标签与集合。** 灵活归类图片，支持筛选查找与批量管理。
 - **保留链接替换图片。** 更新图片内容，无需修改已发布的引用链接。
 - **多用户与游客上传。** 支持多用户管理、上传权限控制与游客上传限流。
-- **上传工具与 API 集成。** 支持 PicGo、ShareX，通过 HTTP API 接入自己的应用或工作流。
+- **上传工具与 API 集成。** 支持 PicGo 和 ShareX。通过 OpenAPI 3.1 发现接口，按模块授权应用管理图库、插件和站点。
 - **分片上传。** 支持将文件拆分上传，满足大文件上传需求。
 - **多语言支持。** 提供中英文界面，支持扩展更多语言。
 
@@ -44,7 +44,7 @@
 - [图片管理](https://llleixx.github.io/picloom/zh/guide/files.html)：替换图片并保留链接、导入已有图库。
 - [备份与升级](https://llleixx.github.io/picloom/zh/operations/data.html)：保存和恢复数据。
 - [外部集成](https://llleixx.github.io/picloom/zh/guide/integrations.html)：通过 ShareX 或 PicGo 上传图片。
-- [HTTP API](https://llleixx.github.io/picloom/zh/reference/http-api.html)：接入上传工具。
+- [HTTP API](https://llleixx.github.io/picloom/zh/reference/http-api.html)：接入上传工具，查询令牌权限和管理接口。
 
 通过插件扩展存储与图片处理能力，通过主题自定义网站界面。查看[插件列表](https://llleixx.github.io/picloom/zh/reference/plugins.html)、[插件安装说明](https://llleixx.github.io/picloom/zh/guide/plugins.html)和[主题安装说明](https://llleixx.github.io/picloom/zh/guide/themes.html)。
 

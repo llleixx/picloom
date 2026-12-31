@@ -2,7 +2,7 @@
 import { ref, watch, onUnmounted } from "vue";
 import { Eye, EyeOff, X, LoaderCircle } from "lucide-vue-next";
 import type { Json, SecretEdit } from "../../../shared/config";
-import { api, errorText } from "@/lib/api";
+import { callApi, errorText } from "@/lib/api";
 import { t } from "@/lib/i18n";
 const props = defineProps<{
   path: string;
@@ -84,14 +84,11 @@ async function toggle() {
     loading.value = true;
     error.value = "";
     try {
-      const result = await api<{ value?: Json }>(
-        `/api/plugin-configurations/${encodeURIComponent(props.configurationKey)}/reveal-secret`,
-        {
-          method: "POST",
-          body: JSON.stringify({ path: props.path }),
-          signal: request.signal,
-        },
-      );
+      const result = await callApi("revealPluginSecret", {
+        params: { id: props.configurationKey },
+        body: { path: props.path },
+        signal: request.signal,
+      });
       if (request.signal.aborted) return;
       draft.value = format(result.value);
       visible.value = true;

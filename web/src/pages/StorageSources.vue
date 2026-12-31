@@ -23,7 +23,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { api, errorText, notify, queryClient } from "@/lib/api";
+import { callApi, errorText, notify, queryClient } from "@/lib/api";
 import SourceCleanup from "@/components/SourceCleanup.vue";
 import ImportSheet from "@/components/ImportSheet.vue";
 import { createPluginDraft } from "@/lib/plugin-draft";
@@ -36,12 +36,11 @@ import {
 } from "../../../shared/config";
 const instances = useQuery({
   queryKey: ["sources"],
-  queryFn: ({ signal }) =>
-    api<InstanceView[]>("/api/storage-sources", { signal }),
+  queryFn: ({ signal }) => callApi("listStorageSources", { signal }),
 });
 const plugins = useQuery({
   queryKey: ["plugins"],
-  queryFn: ({ signal }) => api<PackageView[]>("/api/plugins", { signal }),
+  queryFn: ({ signal }) => callApi("listPlugins", { signal }),
   select: computed(() => {
     const language = locale.value;
     return (items: PackageView[]) =>
@@ -132,10 +131,7 @@ const {
     editorReady.value = false;
     if (id)
       return sourceDraft(
-        await api<InstanceView>(
-          "/api/storage-sources/" + encodeURIComponent(id),
-          { signal },
-        ),
+        await callApi("getStorageSource", { params: { id }, signal }),
       );
     const plugin = plugins.data.value?.find(
       (p) => p.id + "@" + p.version === choice,
@@ -144,25 +140,24 @@ const {
   },
   validate: () => editorReady.value,
   async save({ id, instance, name, storage, maxStorageGiB }) {
-    const saved = await api<InstanceView>(
-      "/api/storage-sources" + (id ? "/" + id : ""),
-      {
-        method: id ? "PUT" : "POST",
-        body: JSON.stringify({
-          pluginId: storage.pluginId,
-          version: storage.version,
-          name,
-          maxStorageBytes:
-            maxStorageGiB === ""
-              ? null
-              : Math.round(Number(maxStorageGiB) * 1024 ** 3),
-          config: storage.config,
-          secretEdits: storage.secretEdits,
-          upgrade: storage.upgrade,
-          expectedVersion: instance?.configVersion,
-        }),
-      },
-    );
+    const body = {
+      pluginId: storage.pluginId,
+      version: storage.version,
+      name,
+      maxStorageBytes:
+        maxStorageGiB === ""
+          ? null
+          : Math.round(Number(maxStorageGiB) * 1024 ** 3),
+      config: storage.config,
+      secretEdits: storage.secretEdits,
+      upgrade: storage.upgrade,
+    };
+    const saved = instance
+      ? await callApi("updateStorageSource", {
+          params: { id },
+          body: { ...body, expectedVersion: instance.configVersion },
+        })
+      : await callApi("createStorageSource", { body });
     if (!saved.ready)
       return {
         draft: sourceDraft(saved),
@@ -191,10 +186,9 @@ async function initialize(id: string) {
   initializingId.value = id;
   error.value = "";
   try {
-    const value = await api<InstanceView>(
-      "/api/storage-sources/" + id + "/reinitialize",
-      { method: "POST" },
-    );
+    const value = await callApi("reinitializeStorageSource", {
+      params: { id },
+    });
     await refresh();
     notify(
       value.ready
@@ -212,7 +206,7 @@ async function remove() {
   busy.value = true;
   error.value = "";
   try {
-    await api("/api/storage-sources/" + deleting.value, { method: "DELETE" });
+    await callApi("deleteStorageSource", { params: { id: deleting.value } });
     deleting.value = "";
     await refresh();
     notify({ key: "ui.deleted" });

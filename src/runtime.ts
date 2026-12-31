@@ -1,3 +1,4 @@
+import { authorized, operationFor } from "./http/contracts";
 import {
   bootstrap,
   initializeUploadDefaults,
@@ -206,68 +207,69 @@ export async function startRuntime(
       }
     }
   }
-  async function backupRequest(req: Request, path: string) {
+  async function backupRequest(req: Request, path: string, requestId: string) {
     if (
       app.config.origin &&
       req.headers.has("origin") &&
       req.headers.get("origin") !== app.config.origin
     )
       throw new AppError("ORIGIN", "Origin not allowed", 403);
-    const identity = await app.auth.authenticate(req, true);
-    if (identity.user.role !== "owner")
-      throw new AppError("FORBIDDEN", "Owner required", 403);
-    if (path === "/api/system/backups" && req.method === "GET")
-      return json(await backups.list());
-    if (path === "/api/system/backups" && req.method === "POST")
-      return json(await exclusive((snapshot) => backups.create(snapshot)), 201);
-    if (path === "/api/system/backups/upload" && req.method === "POST")
-      return json(await backups.upload(req), 201);
-    const match = path.match(/^\/api\/system\/backups\/([^/]+)(\/restore)?$/);
-    if (match && !match[2] && req.method === "DELETE") {
-      await backups.delete(match[1]!);
-      return json({ ok: true });
-    }
-    if (match && !match[2] && req.method === "GET") {
-      const path = backups.path(match[1]!);
-      if (!(await Bun.file(path).exists()))
-        throw new AppError("NOT_FOUND", "Backup not found", 404);
-      return new Response(Bun.file(path), {
-        headers: {
-          "content-type": "application/gzip",
-          "cache-control": "no-store",
-          "content-disposition": `attachment; filename="picloom-${match[1]}"`,
-        },
-      });
-    }
-    if (match?.[2] && req.method === "POST") {
-      if (req.headers.get("x-confirm-restore") !== "restore")
-        throw new AppError("INVALID_INPUT", "Restore confirmation required");
-      let rollback: (() => Promise<void>) | undefined;
-      await exclusive(
-        async () => {
-          const { DeliveryConfiguration } =
-            await import("./core/delivery-settings");
-          const restored = await backups.restore(
-            match[1]!,
-            base.encryptionKey,
-            async (root) => {
-              await new DeliveryConfiguration(
-                { ...base, root },
-                () => {},
-              ).load();
-            },
-          );
-          rollback = restored.rollback;
-        },
-        base.databaseUrl
-          ? undefined
-          : async () => {
-              await rollback?.();
-            },
-      );
-      return json({ ok: true });
-    }
-    throw new AppError("NOT_FOUND", "Not found", 404);
+    const op = operationFor(req.method, path);
+    return authorized(app.auth, req, op, requestId, async () => {
+      const id = op.params.id!;
+      if (op.id === "listBackups") return json(await backups.list());
+      if (op.id === "createBackup")
+        return json(
+          await exclusive((snapshot) => backups.create(snapshot)),
+          201,
+        );
+      if (op.id === "uploadBackup") return json(await backups.upload(req), 201);
+      if (op.id === "deleteBackup") {
+        await backups.delete(id);
+        return json({ ok: true });
+      }
+      if (op.id === "downloadBackup") {
+        const path = backups.path(id);
+        if (!(await Bun.file(path).exists()))
+          throw new AppError("NOT_FOUND", "Backup not found", 404);
+        return new Response(Bun.file(path), {
+          headers: {
+            "content-type": "application/gzip",
+            "cache-control": "no-store",
+            "content-disposition": `attachment; filename="picloom-${id}"`,
+          },
+        });
+      }
+      if (op.id === "restoreBackup") {
+        if (req.headers.get("x-confirm-restore") !== "restore")
+          throw new AppError("INVALID_INPUT", "Restore confirmation required");
+        let rollback: (() => Promise<void>) | undefined;
+        await exclusive(
+          async () => {
+            const { DeliveryConfiguration } =
+              await import("./core/delivery-settings");
+            const restored = await backups.restore(
+              id,
+              base.encryptionKey,
+              async (root) => {
+                await new DeliveryConfiguration(
+                  { ...base, root },
+                  () => {},
+                ).load();
+              },
+            );
+            rollback = restored.rollback;
+          },
+          base.databaseUrl
+            ? undefined
+            : async () => {
+                await rollback?.();
+              },
+        );
+        return json({ ok: true });
+      }
+      throw new AppError("NOT_FOUND", "Not found", 404);
+    });
   }
   return {
     get app() {
@@ -289,7 +291,7 @@ export async function startRuntime(
           (path === "/api/system/backups" || path.endsWith("/restore"));
         if (!exclusiveRequest) release = active.enter("requests");
         const result = backup
-          ? await backupRequest(req, path)
+          ? await backupRequest(req, path, requestId)
           : await serve(req, client);
         if (release && result.body) {
           const done = release;

@@ -1,3 +1,5 @@
+import type { Static } from "@sinclair/typebox";
+import type * as schemas from "./contracts/administration-schemas";
 import {
   assetPath,
   assertSchema,
@@ -37,7 +39,6 @@ import {
   type Stage,
   type StageManifest,
   type ThemeManifest,
-  type ThemePage,
 } from "@picloom/package-rules";
 import type { PluginErrorCode } from "@picloom/plugin-sdk";
 
@@ -89,62 +90,20 @@ export interface InitError {
   message?: string;
 }
 
-export interface PackageView extends PackageLocalization {
-  id: string;
-  version: string;
-  kind: PluginKind;
-  author?: string;
-  supportedStages?: PipelineKind[];
-  manifest: PluginManifest;
-  source: "builtin" | "external";
-  status: "loaded" | "failed";
-  error: string | null;
-  canUninstall: boolean;
-  instances: Array<{ id: string; name: string }>;
-}
+export type PackageView = Static<typeof schemas.plugin>;
+export type PluginUsage = Static<typeof schemas.pluginUsages>[number];
+export type ThemeView = Static<typeof schemas.theme>;
+export type InstalledTheme = Static<typeof schemas.installedTheme>;
 
-export interface PluginUsage {
-  key: string;
-  version: string;
-  ownerType: "source" | "profile" | "pipeline";
-  ownerId: string;
-  name: string;
-  stage?: PipelineKind;
-  stepIndex?: number;
-}
-
-export interface ThemeView {
-  manifest: ThemeManifest;
-  config: Config;
-  baseUrl: string;
-  source: "builtin" | "external";
-}
-
-export interface InstalledTheme extends ThemeView {
-  status: "loaded" | "failed";
-  error: string | null;
-  compatible: boolean;
-  enabled: boolean;
-  active: boolean;
-  canUninstall: boolean;
-}
-
-export interface PackageInspection<M = PluginManifest> {
-  ticket: string;
+export type PackageInspection<M = PluginManifest> = Omit<
+  Static<typeof schemas.pluginInspection>,
+  "manifest"
+> & {
   manifest: M;
-  fileCount: number;
-  expandedBytes: number;
-}
+};
 
-export interface SecretEdit {
-  action: "preserve" | "replace" | "clear";
-  value?: Json;
-}
-
-export interface UpgradeIntent {
-  fromVersion: string;
-  configVersion: number;
-}
+export type SecretEdit = Static<typeof schemas.secretEdit>;
+export type UpgradeIntent = Static<typeof schemas.upgrade>;
 
 export interface UpgradePreview {
   configuration: PluginConfiguration;
@@ -192,39 +151,19 @@ export interface Reference {
   name: string;
 }
 
-export interface InstanceView {
-  maxStorageBytes: number | null;
-  usedStorageBytes: number;
-  canImport: boolean;
-  maxFileBytes?: number;
-  replicaCount: number;
-  id: string;
-  pluginId: string;
-  version: string;
+export type InstanceView = Omit<
+  Static<typeof schemas.storageSource>,
+  "kind"
+> & {
   kind: PluginKind;
-  name: string;
-  config: Config;
-  configVersion: number;
-  ready: boolean;
-  error: string | null;
-  errorCode: PluginErrorCode | null;
-  secretPresence: Record<string, boolean>;
-  references: Reference[];
-}
+};
 
 export interface PipelineStep {
   instanceId: string;
   onNotApplicable?: "skip" | "abort";
 }
 
-export interface GroupView {
-  id: string;
-  name: string;
-  selectionStrategy: "priority" | "weighted_random";
-  replicaCount: number;
-  configVersion: number;
-  members: Array<{ instanceId: string; weight: number }>;
-}
+export type GroupView = Static<typeof schemas.storageGroup>;
 
 export interface ProfileView {
   id: string;
@@ -276,36 +215,11 @@ export interface AccessParameterGroup extends PackageLocalization {
   paramsSchema: ParamsSchema;
 }
 
-export interface RegistryPackageBase extends PackageLocalization {
-  type: "plugin" | "theme";
-  id: string;
-  version: string;
-  apiVersion: 1;
-  publisher: "official" | "community";
-  author?: string;
-  repo: string;
-  downloadUrl: string;
-  sha256: string;
-  size: number;
-  publishedAt?: string;
-}
-
-export type RegistryPluginPackage = RegistryPackageBase & {
-  type: "plugin";
-  kind: PluginKind;
-  supportedStages?: Stage[];
-};
-
-export type RegistryThemePackage = RegistryPackageBase & {
-  type: "theme";
-  pages: ThemePage[];
-  previewUrl?: string;
-};
-
-export type RegistryPackage = RegistryPluginPackage | RegistryThemePackage;
-
-export interface RegistryCatalog {
-  format: 1;
-  generatedAt: string;
-  packages: RegistryPackage[];
-}
+export type RegistryCatalog = Static<typeof schemas.catalog>;
+export type RegistryPackage = RegistryCatalog["packages"][number];
+export type RegistryPackageBase = Pick<RegistryPackage, keyof RegistryPackage>;
+export type RegistryPluginPackage = Extract<
+  RegistryPackage,
+  { type: "plugin" }
+>;
+export type RegistryThemePackage = Extract<RegistryPackage, { type: "theme" }>;

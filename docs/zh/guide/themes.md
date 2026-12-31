@@ -2,6 +2,8 @@
 
 主题可替换公开首页、登录页或两者，不影响管理后台。站点名称、站点简介、标志链接、浏览器图标和启用语言在 **管理 → 设置** 的 **「网站」** 分区配置。
 
+Owner 可以为工具勾选「主题管理」权限，允许它通过 [API 令牌安装扩展](../reference/http-api.md#packages)。
+
 ## 安装与配置
 
 以 Owner 登录，打开 **配置 → 主题**。市场提供 [Horizon](https://github.com/llleixx/picloom-extensions/blob/main/themes/horizon/README.md)、[Studio](https://github.com/llleixx/picloom-extensions/blob/main/themes/studio/README.md)、[Terminal](https://github.com/llleixx/picloom-extensions/blob/main/themes/terminal/README.md) 等官方主题和社区主题。

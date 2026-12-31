@@ -4,7 +4,7 @@ import DiscardChangesDialog from "@/components/DiscardChangesDialog.vue";
 import { computed, nextTick, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { t, locale } from "@/lib/i18n";
-import { api, ApiError, errorText, queryClient, notify } from "@/lib/api";
+import { callApi, ApiError, errorText, queryClient, notify } from "@/lib/api";
 import {
   localizePackage,
   type PackageView,
@@ -20,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import PipelineEditor from "./PipelineEditor.vue";
+import { savePipeline } from "@/lib/plugin-draft";
 const open = defineModel<boolean>({ required: true });
 const props = defineProps<{ id?: string; kind?: PipelineKind }>();
 const emit = defineEmits<{ saved: [pipeline: PipelineView] }>();
@@ -31,7 +32,7 @@ const busy = ref(false),
 const guard = useDraftGuard(open, busy, () => form.value);
 const plugins = useQuery({
   queryKey: ["plugins"],
-  queryFn: ({ signal }) => api<PackageView[]>("/api/plugins", { signal }),
+  queryFn: ({ signal }) => callApi("listPlugins", { signal }),
   select: computed(() => {
     const language = locale.value;
     return (items: PackageView[]) =>
@@ -49,7 +50,7 @@ async function load() {
   guard.markClean();
   try {
     form.value = props.id
-      ? await api<PipelineView>("/api/pipelines/" + props.id)
+      ? await callApi("getPipeline", { params: { id: props.id } })
       : {
           id: "",
           name: "",
@@ -76,14 +77,7 @@ async function save() {
   busy.value = true;
   error.value = "";
   try {
-    const p = form.value;
-    const saved = await api<PipelineView>(
-      "/api/pipelines" + (p.id ? "/" + p.id : ""),
-      {
-        method: p.id ? "PUT" : "POST",
-        body: JSON.stringify({ ...p, expectedVersion: p.configVersion }),
-      },
-    );
+    const saved = await savePipeline(form.value);
     form.value = saved;
     await nextTick();
     guard.markClean();

@@ -2,6 +2,8 @@
 
 Built-in plugins require no installation. External plugins must be installed from the Marketplace or uploaded as ZIP packages by an `Owner` before they can be selected under **Configuration → Storage Sources**, **Upload Profiles**, or **Pipelines**. See [Official Plugins](../reference/plugins.md) for available plugins and configuration fields.
 
+Owner can delegate this workflow to a tool with the **Plugins** permission. See [installing packages with an API token](../reference/http-api.md#packages).
+
 ## Install a Plugin
 
 1. Sign in as `Owner` and go to **Configuration → Plugins**:

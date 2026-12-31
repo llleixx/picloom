@@ -40,7 +40,7 @@ For example, suppose an **Image Processing** step in an upload pipeline sets a f
 | Checked (default)    | `800` passed                | `800` (overridden for this upload)   |
 | Unchecked            | Omitted or any value passed | `1600` (`w` from request is ignored) |
 
-On upload, pass parameters via `params` in the [HTTP API](../reference/http-api.md#upload-an-image) (such as `{"w":800}`). On access, append query parameters to the public URL (such as `?w=320`, or build them in the **Access link** section of **Image details**). Upload pipelines and `Access pipeline` manage parameter checkboxes independently; if multiple steps in the same pipeline enable the same parameter name, each receives that value. See [Image Processing](../reference/plugins/sharp.md) and [Watermark](../reference/plugins/watermark.md) for parameter details.
+To discover which fields the current profile exposes, [query its upload parameters](../reference/http-api.md#parameters). On upload, pass parameters via `params` in the [HTTP API](../reference/http-api.md#upload-an-image) (such as `{"w":800}`). On access, append query parameters to the public URL (such as `?w=320`, or build them in the **Access link** section of **Image details**). Upload pipelines and `Access pipeline` manage parameter checkboxes independently; if multiple steps in the same pipeline enable the same parameter name, each receives that value. See [Image Processing](../reference/plugins/sharp.md) and [Watermark](../reference/plugins/watermark.md) for parameter details.
 
 ## Unsupported Behavior and Failures
 

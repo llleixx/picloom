@@ -8,7 +8,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { t } from "@/lib/i18n";
-import { api, ApiError, errorText, notify, queryClient } from "@/lib/api";
+import { callApi, ApiError, errorText, notify, queryClient } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -17,9 +17,9 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import PluginConfigurationEditor from "./PluginConfigurationEditor.vue";
+import { savePipeline } from "@/lib/plugin-draft";
 import type {
   PackageView,
-  UpgradePreview,
   PluginUsage,
   ConfiguredStep,
   InstanceView,
@@ -67,9 +67,9 @@ async function load() {
   draft.value = undefined;
   owner.value = undefined;
   try {
-    usages.value = await api<PluginUsage[]>(
-      `/api/plugins/${encodeURIComponent(props.pluginId)}/configurations`,
-    );
+    usages.value = await callApi("listPluginConfigurations", {
+      params: { id: props.pluginId },
+    });
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -92,7 +92,9 @@ async function select(u: PluginUsage) {
   owner.value = undefined;
   try {
     if (u.ownerType === "source") {
-      const v = await api<InstanceView>("/api/storage-sources/" + u.ownerId);
+      const v = await callApi("getStorageSource", {
+        params: { id: u.ownerId },
+      });
       owner.value = v;
       draft.value = {
         key: v.id,
@@ -104,11 +106,13 @@ async function select(u: PluginUsage) {
         error: v.error,
       };
     } else if (u.ownerType === "profile") {
-      const v = await api<ProfileEditor>("/api/upload-profiles/" + u.ownerId);
+      const v = await callApi("getUploadProfile", {
+        params: { id: u.ownerId },
+      });
       owner.value = v;
       draft.value = v.path;
     } else {
-      const v = await api<PipelineView>("/api/pipelines/" + u.ownerId);
+      const v = await callApi("getPipeline", { params: { id: u.ownerId } });
       owner.value = v;
       draft.value = v.steps.find((s) => s.key === u.key);
     }
@@ -116,13 +120,12 @@ async function select(u: PluginUsage) {
       throw new Error(t("ui.yourDraftIsPreservedReloadBeforeSaving"));
     selected.value = u;
     const target = targets.value[u.key] ?? versions(u)[0]?.version;
-    const preview = await api<UpgradePreview>(
-      `/api/plugin-configurations/${encodeURIComponent(u.key)}/upgrade-preview`,
-      {
-        method: "POST",
-        body: JSON.stringify({ version: target }),
-      },
-    );
+    if (!target)
+      throw new Error(t("ui.yourDraftIsPreservedReloadBeforeSaving"));
+    const preview = await callApi("previewPluginUpgrade", {
+      params: { id: u.key },
+      body: { version: target },
+    });
     draft.value = { ...draft.value, ...preview.configuration, error: null };
     fields.value = preview.fields;
     let removedParams = false;
@@ -160,41 +163,30 @@ async function save() {
   fields.value = [];
   try {
     let initialized: boolean;
-    if (u.ownerType === "source") {
-      const saved = await api<InstanceView>(
-        "/api/storage-sources/" + u.ownerId,
-        {
-          method: "PUT",
-          body: JSON.stringify({
-            ...value,
-            name: savedOwner.name,
-            expectedVersion: savedOwner.configVersion,
-          }),
+    if ("maxStorageBytes" in savedOwner) {
+      const saved = await callApi("updateStorageSource", {
+        params: { id: u.ownerId },
+        body: {
+          ...value,
+          name: savedOwner.name,
+          expectedVersion: savedOwner.configVersion,
         },
-      );
+      });
       initialized = saved.ready;
-    } else if (u.ownerType === "profile") {
-      const saved = await api<ProfileEditor>(
-        "/api/upload-profiles/" + u.ownerId,
-        {
-          method: "PUT",
-          body: JSON.stringify({
-            ...savedOwner,
-            path: value,
-            expectedVersion: savedOwner.configVersion,
-          }),
+    } else if ("path" in savedOwner) {
+      const saved = await callApi("updateUploadProfile", {
+        params: { id: u.ownerId },
+        body: {
+          ...savedOwner,
+          path: value,
+          expectedVersion: savedOwner.configVersion,
         },
-      );
-      initialized = !!saved.path.ready;
+      });
+      initialized = saved.path.ready;
     } else {
-      const pipeline = savedOwner as PipelineView;
-      const saved = await api<PipelineView>("/api/pipelines/" + u.ownerId, {
-        method: "PUT",
-        body: JSON.stringify({
-          ...pipeline,
-          steps: pipeline.steps.map((s) => (s.key === u.key ? value : s)),
-          expectedVersion: pipeline.configVersion,
-        }),
+      const saved = await savePipeline({
+        ...savedOwner,
+        steps: savedOwner.steps.map((s) => (s.key === u.key ? value : s)),
       });
       initialized = !!saved.steps.find((s) => s.key === u.key)?.ready;
     }

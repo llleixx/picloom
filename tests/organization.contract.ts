@@ -1,3 +1,4 @@
+import { operationFor } from "../src/http/contracts";
 import { organizationRequest } from "../src/http/organization";
 import { describe, test, expect } from "bun:test";
 import {
@@ -30,8 +31,7 @@ export function organizationContract(
         const created = await organizationRequest(
           app,
           actor,
-          "/api/tags",
-          "POST",
+          operationFor("POST", "/api/tags"),
           async () => ({ name: "alpha" }),
         );
         expect(created?.status).toBe(201);
@@ -39,8 +39,7 @@ export function organizationContract(
         const listed = await organizationRequest(
           app,
           actor,
-          "/api/tags",
-          "GET",
+          operationFor("GET", "/api/tags"),
           async () => ({}),
           new URLSearchParams("q=alp&limit=1"),
         );
@@ -52,8 +51,7 @@ export function organizationContract(
           organizationRequest(
             app,
             actor,
-            `/api/tags/${tag.id}`,
-            "PATCH",
+            operationFor("PATCH", `/api/tags/${tag.id}`),
             async () => ({ ownerId: null }),
           ),
         ).rejects.toMatchObject({ code: "INVALID_INPUT" });
@@ -61,8 +59,7 @@ export function organizationContract(
           organizationRequest(
             app,
             actor,
-            "/api/tags",
-            "GET",
+            operationFor("GET", "/api/tags"),
             async () => ({}),
             new URLSearchParams("limit="),
           ),

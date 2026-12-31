@@ -21,7 +21,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { api, errorText, notify, queryClient } from "@/lib/api";
+import { callApi, errorText, notify, queryClient } from "@/lib/api";
 import {
   localizePackage,
   type LocalizedPackage,
@@ -39,7 +39,7 @@ const publisherFilter = ref<"" | "official" | "community">("");
 const packages = useQuery({
   queryKey: ["plugins"],
   staleTime: 0,
-  queryFn: ({ signal }) => api<PackageView[]>("/api/plugins", { signal }),
+  queryFn: ({ signal }) => callApi("listPlugins", { signal }),
   select: computed(() => {
     const language = locale.value;
     return (items: PackageView[]) =>
@@ -183,8 +183,6 @@ const groups = computed(() =>
     }))
     .filter((group) => group.items.length),
 );
-const endpoint = (p: PackageView) =>
-  `/api/plugins/${encodeURIComponent(p.id)}/versions/${encodeURIComponent(p.version)}`;
 function loadDiagnostic(value: string | null) {
   return value === "PLUGIN_LOAD_FAILED" ? "" : (value ?? "");
 }
@@ -211,10 +209,7 @@ async function inspect(event: Event) {
   try {
     if (file.size > 200 * 1024 * 1024)
       throw new Error(t("ui.pluginPackageExceeds200Mb"));
-    inspection.value = await upload<PackageInspection>(
-      "/api/plugins/inspect",
-      file,
-    );
+    inspection.value = await upload("inspectPlugin", file);
     trusted.value = false;
   } catch (e) {
     error.value = errorText(e);
@@ -229,13 +224,9 @@ async function inspectMarket(item: RegistryPluginPackage) {
   stagingId.value = `${item.id}@${item.version}`;
   error.value = "";
   try {
-    inspection.value = await api<PackageInspection>(
-      "/api/plugins/inspect-market",
-      {
-        method: "POST",
-        body: JSON.stringify({ id: item.id, version: item.version }),
-      },
-    );
+    inspection.value = await callApi("inspectMarketPlugin", {
+      body: { id: item.id, version: item.version },
+    });
     stagedMarket.value = item;
     trusted.value = false;
   } catch (e) {
@@ -251,7 +242,9 @@ async function cancel() {
   busy.value = true;
   error.value = "";
   try {
-    await api("/api/plugins/staged/" + current.ticket, { method: "DELETE" });
+    await callApi("cancelPluginInspection", {
+      params: { ticket: current.ticket },
+    });
     inspection.value = null;
     stagedMarket.value = null;
   } catch (e) {
@@ -265,12 +258,8 @@ async function install() {
   busy.value = true;
   error.value = "";
   try {
-    const result = await api<PackageView>("/api/plugins/install", {
-      method: "POST",
-      body: JSON.stringify({
-        ticket: inspection.value.ticket,
-        confirmTrusted: true,
-      }),
+    const result = await callApi("installPlugin", {
+      body: { ticket: inspection.value.ticket, confirmTrusted: true },
     });
     inspection.value = null;
     stagedMarket.value = null;
@@ -293,9 +282,7 @@ async function reload(p: PackageView) {
   busy.value = true;
   error.value = "";
   try {
-    const result = await api<PackageView>(endpoint(p) + "/reload", {
-      method: "POST",
-    });
+    const result = await callApi("reloadPlugin", { params: p });
     await refresh();
     if (result.error)
       error.value = [t("plugins.loadError"), loadDiagnostic(result.error)]
@@ -313,7 +300,7 @@ async function uninstall() {
   busy.value = true;
   error.value = "";
   try {
-    await api(endpoint(remove.value), { method: "DELETE" });
+    await callApi("uninstallPlugin", { params: remove.value });
     remove.value = null;
     await refresh();
     notify({ key: "ui.pluginUninstalled" });

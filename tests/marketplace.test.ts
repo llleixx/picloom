@@ -363,6 +363,53 @@ describe("extension marketplace", () => {
             t.manifest.id === "example.theme" && t.manifest.version === "1.2.0",
         ),
       ).toBe(true);
+
+      // Exercise the same marketplace flow with only the corresponding module.
+      for (const [kind, id, version] of [
+        ["plugins", "example.date", "1.0.0"],
+        ["themes", "example.theme", "1.2.0"],
+      ] as const) {
+        const issued = await ownerReq("/api/tokens", "POST", {
+          name: kind,
+          scopes: ["site:" + kind],
+          expiresAt: null,
+        });
+        expect(issued.status).toBe(201);
+        const { token } = await issued.json();
+        const request = (path: string, method = "GET", body?: unknown) =>
+          handle(
+            new Request("http://localhost/api/" + path, {
+              method,
+              headers: {
+                authorization: "Bearer " + token,
+                "content-type": "application/json",
+              },
+              body: JSON.stringify(body),
+            }),
+          );
+        expect((await request("marketplace")).status).toBe(200);
+        const other = kind === "plugins" ? "themes" : "plugins";
+        expect(
+          (await request(other + "/inspect-market", "POST", { id, version }))
+            .status,
+        ).toBe(403);
+        const removed = await request(
+          `${kind}/${id}/versions/${version}`,
+          "DELETE",
+        );
+        expect(removed.status).toBe(200);
+        const stage = await request(kind + "/inspect-market", "POST", {
+          id,
+          version,
+        });
+        expect(stage.status).toBe(200);
+        const installed = await request(kind + "/install", "POST", {
+          ticket: (await stage.json()).ticket,
+          confirmTrusted: true,
+        });
+        expect(installed.status).toBe(201);
+        expect((await installed.json()).status).toBe("loaded");
+      }
     } finally {
       await app.close();
       await rm(root, { recursive: true, force: true });

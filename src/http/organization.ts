@@ -1,3 +1,4 @@
+import type { Route } from "./contracts";
 import type { Organization } from "../core/organization";
 import type { Identity } from "../core/auth";
 import { AppError } from "../core/errors";
@@ -15,16 +16,14 @@ const json = (
 export async function organizationRequest(
   app: { organization: Organization },
   auth: Identity,
-  path: string,
-  method: string,
+  op: Route,
   body: () => Promise<Record<string, unknown>>,
   query = new URLSearchParams(),
 ): Promise<Response | null> {
-  const route = path.match(/^\/api\/(tags|collections)(?:\/([^/]+))?$/);
-  if (route) {
-    const kind = route[1] === "tags" ? "tag" : "collection",
-      id = route[2] ? decodeURIComponent(route[2]) : undefined;
-    if (!id && method === "GET") {
+  const id = op.params.id!;
+  switch (op.id) {
+    case "listTags":
+    case "listCollections": {
       const owner = query.get("owner"),
         ownerId = await app.organization.owner(auth, owner ?? undefined);
       const options: OrganizationQuery = {};
@@ -41,41 +40,47 @@ export async function organizationRequest(
       if (query.has("order"))
         options.order = query.get("order") as OrganizationQuery["order"];
       const page =
-        kind === "tag"
+        op.id === "listTags"
           ? await app.organization.listTags(auth, ownerId, options)
           : await app.organization.listCollections(auth, ownerId, options);
       return json(page.items, 200, { "X-Total-Count": String(page.total) });
     }
-    if (!id && method === "POST")
+    case "createTag":
       return json(
-        kind === "tag"
-          ? await app.organization.createTag(auth, await body())
-          : await app.organization.createCollection(auth, await body()),
-        201,
+        await app.organization.createTag(auth, await body()),
+        op.status,
       );
-    if (id && method === "GET" && kind === "collection")
+    case "createCollection":
+      return json(
+        await app.organization.createCollection(auth, await body()),
+        op.status,
+      );
+    case "getCollection":
       return json(await app.organization.getCollection(auth, id));
-    if (id && method === "PATCH")
+    case "updateTag":
+      return json(await app.organization.updateTag(auth, id, await body()));
+    case "updateCollection":
       return json(
-        kind === "tag"
-          ? await app.organization.updateTag(auth, id, await body())
-          : await app.organization.updateCollection(auth, id, await body()),
+        await app.organization.updateCollection(auth, id, await body()),
       );
-    if (id && method === "DELETE") {
-      await app.organization.delete(auth, kind, id);
-      return json({ ok: true });
-    }
-  }
-  if (
-    method === "POST" &&
-    ["/api/files/batch-tags", "/api/files/batch-collections"].includes(path)
-  )
-    return json(
-      await app.organization.batch(
+    case "deleteTag":
+    case "deleteCollection":
+      await app.organization.delete(
         auth,
-        path.endsWith("batch-tags") ? "tag" : "collection",
-        await body(),
-      ),
-    );
-  return null;
+        op.id === "deleteTag" ? "tag" : "collection",
+        id,
+      );
+      return json({ ok: true });
+    case "batchTags":
+    case "batchCollections":
+      return json(
+        await app.organization.batch(
+          auth,
+          op.id === "batchTags" ? "tag" : "collection",
+          await body(),
+        ),
+      );
+    default:
+      return null;
+  }
 }

@@ -3,14 +3,9 @@ import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { RouterLink } from "vue-router";
 import { Button } from "@/components/ui/button";
-import { api, errorText, errorMessage, queryClient } from "@/lib/api";
+import { callApi, errorText, errorMessage, queryClient } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import DeleteScope from "./DeleteScope.vue";
-import type {
-  CleanupDetail,
-  CleanupPreview,
-  CleanupJobView,
-} from "../../../shared/api";
 const props = defineProps<{ sourceId: string }>();
 const emit = defineEmits<{ remove: [] }>();
 const mode = ref<"delete" | "detach">("delete"),
@@ -24,17 +19,13 @@ const preview = useQuery({
   queryKey: computed(() => ["cleanup-preview", props.sourceId]),
   staleTime: 0,
   queryFn: () =>
-    api<CleanupPreview>(
-      `/api/storage-sources/${props.sourceId}/cleanup-preview`,
-    ),
+    callApi("previewSourceCleanup", { params: { id: props.sourceId } }),
 });
 const latest = useQuery({
   queryKey: computed(() => ["cleanup-latest", props.sourceId]),
   staleTime: 0,
   queryFn: () =>
-    api<CleanupJobView | null>(
-      `/api/storage-sources/${props.sourceId}/cleanups/latest`,
-    ),
+    callApi("getLatestSourceCleanup", { params: { id: props.sourceId } }),
 });
 const jobId = computed(() => selected.value || latest.data.value?.id || "");
 const detail = useQuery({
@@ -46,9 +37,10 @@ const detail = useQuery({
   ]),
   enabled: computed(() => !!jobId.value),
   queryFn: () =>
-    api<CleanupDetail>(
-      `/api/storage-sources/${props.sourceId}/cleanups/${jobId.value}?limit=25&offset=${page.value * 25}`,
-    ),
+    callApi("getSourceCleanup", {
+      params: { id: props.sourceId, jobId: jobId.value },
+      query: { limit: 25, offset: page.value * 25 },
+    }),
   refetchInterval: (query) =>
     query.state.data?.job.status === "active" ? 1500 : false,
 });
@@ -79,16 +71,15 @@ async function act(retry = false) {
   busy.value = true;
   error.value = "";
   try {
-    const job = await api<CleanupJobView>(
-      `/api/storage-sources/${props.sourceId}/cleanups${retry ? `/${jobId.value}/retry` : ""}`,
-      {
-        method: "POST",
-        body: JSON.stringify({
-          mode: mode.value,
-          includeLast: includeLast.value,
-        }),
-      },
-    );
+    const id = props.sourceId;
+    const job = retry
+      ? await callApi("retrySourceCleanup", {
+          params: { id, jobId: jobId.value },
+        })
+      : await callApi("startSourceCleanup", {
+          params: { id },
+          body: { mode: mode.value, includeLast: includeLast.value },
+        });
     selected.value = job.id;
     page.value = 0;
     await Promise.all([

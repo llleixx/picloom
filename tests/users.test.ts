@@ -81,6 +81,35 @@ function transport(
   );
 }
 
+test("null status and profileIds use the user defaults on create and update", async () => {
+  const f = await fixture();
+  try {
+    const options = { role: "member", status: null, profileIds: null };
+    const created = await f.request("/api/users", "POST", {
+      username: "alice",
+      password: "member-password-123",
+      ...options,
+    });
+    expect(created.status).toBe(201);
+    const { id } = await created.json();
+    const list = async () =>
+      (await (await f.request("/api/users?q=alice")).json()).items;
+    const defaults = { id, status: "active", profileIds: [] };
+    expect(await list()).toMatchObject([defaults]);
+    const path = `/api/users/${id}`;
+    const disabled = await f.request(path, "PUT", {
+      role: "member",
+      status: "disabled",
+      profileIds: [f.profileId],
+    });
+    expect(disabled.status).toBe(200);
+    expect((await f.request(path, "PUT", options)).status).toBe(200);
+    expect(await list()).toMatchObject([defaults]);
+  } finally {
+    await f.close();
+  }
+});
+
 test("member ownership scopes list/count/detail/thumbnail/batch deletion and configuration", async () => {
   const f = await fixture();
   try {

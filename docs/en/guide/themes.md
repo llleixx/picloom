@@ -2,6 +2,8 @@
 
 Themes can replace the public homepage, the login page, or both. The admin workspace is unaffected. Configure the site name, short description, logo URL, favicon URL, and enabled homepage languages in **Administration → Settings** under **Website**.
 
+Owner can delegate this workflow to a tool with the **Themes** permission. See [installing packages with an API token](../reference/http-api.md#packages).
+
 ## Install and Configure
 
 Sign in as Owner and open **Configuration → Themes**. The marketplace lists community themes and official themes such as [Horizon](https://github.com/llleixx/picloom-extensions/blob/main/themes/horizon/README.md), [Studio](https://github.com/llleixx/picloom-extensions/blob/main/themes/studio/README.md), and [Terminal](https://github.com/llleixx/picloom-extensions/blob/main/themes/terminal/README.md).

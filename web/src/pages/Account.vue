@@ -5,7 +5,7 @@ import { useRouter } from "vue-router";
 import { LogOut, ShieldCheck } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, clearSession, errorText, notify, session } from "@/lib/api";
+import { callApi, clearSession, errorText, notify, session } from "@/lib/api";
 const signingOut = ref(false);
 const oldPassword = ref(""),
   password = ref(""),
@@ -19,7 +19,7 @@ async function logout() {
   busy.value = true;
   error.value = "";
   try {
-    await api("/api/auth/logout", { method: "POST" }, false);
+    await callApi("logout", {}, false);
     clearSession();
     await router.replace("/");
   } catch (e) {
@@ -38,12 +38,8 @@ async function change() {
   }
   busy.value = true;
   try {
-    await api("/api/auth/password", {
-      method: "POST",
-      body: JSON.stringify({
-        oldPassword: oldPassword.value,
-        password: password.value,
-      }),
+    await callApi("changePassword", {
+      body: { oldPassword: oldPassword.value, password: password.value },
     });
     oldPassword.value = password.value = confirm.value = "";
     clearSession();

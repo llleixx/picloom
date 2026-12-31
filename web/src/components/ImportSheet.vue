@@ -9,7 +9,7 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet";
-import { api, errorText, queryClient } from "@/lib/api";
+import { callApi, errorText, queryClient } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { importMimeTypes, type ImportResult } from "../../../shared/import";
 import {
@@ -30,7 +30,7 @@ const scope = ref(""),
   publicPrefix = ref("/i/"),
   prefixTouched = ref(false),
   stripDirectories = ref(0),
-  types = ref<string[]>([...importMimeTypes]);
+  types = ref<(typeof importMimeTypes)[number][]>([...importMimeTypes]);
 const prefixError = computed(() => {
   if (!prefixTouched.value) return "";
   return publicPrefixMessage(
@@ -192,13 +192,10 @@ async function start() {
   let cursor: string | undefined;
   try {
     do {
-      const result = await api<ImportResult>(
-        `/api/storage-sources/${props.source.id}/import`,
-        {
-          method: "POST",
-          body: JSON.stringify({ ...options, cursor }),
-        },
-      );
+      const result = await callApi("importStorageSource", {
+        params: { id: props.source.id },
+        body: { ...options, cursor },
+      });
       for (const key of Object.keys(totals) as Array<keyof typeof totals>)
         totals[key] += result[key];
       if (result.issues.length) {

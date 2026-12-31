@@ -22,7 +22,7 @@ import {
 } from "reka-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, response, errorText } from "@/lib/api";
+import { callApi, response, errorText } from "@/lib/api";
 import { locale, t } from "@/lib/i18n";
 import {
   fieldText,
@@ -44,8 +44,7 @@ import ImagePreview from "./ImagePreview.vue";
 const props = defineProps<{ url: string }>();
 const query = useQuery({
   queryKey: ["access-parameters"],
-  queryFn: ({ signal }) =>
-    api<AccessParameterGroup[]>("/api/access-parameters", { signal }),
+  queryFn: ({ signal }) => callApi("getAccessParameters", { signal }),
   staleTime: 0,
 });
 const groups = computed(() =>

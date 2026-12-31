@@ -24,11 +24,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import ActionMenu from "@/components/ActionMenu.vue";
 import ActionMenuItem from "@/components/ActionMenuItem.vue";
-import type { FileView, BatchDeleteResult } from "../../../shared/api";
+import type { FileView } from "../../../shared/api";
 import {
-  api,
+  callApi,
   isAdmin,
-  response,
   errorText,
   errorMessage,
   copy,
@@ -65,7 +64,8 @@ import DeleteScope from "@/components/DeleteScope.vue";
 import OrganizationOwner from "@/components/OrganizationOwner.vue";
 import OrganizationPicker from "@/components/OrganizationPicker.vue";
 import OrganizationEditor from "@/components/OrganizationEditor.vue";
-import type { CollectionView } from "../../../shared/organization";
+import { apiPath, type ApiInput } from "@/lib/api-contract";
+import { listPage, removeFiles } from "@/lib/library-api";
 import FileDetail from "@/components/FileDetail.vue";
 const pageSizes = [24, 48, 96] as const;
 type PageSize = (typeof pageSizes)[number];
@@ -87,9 +87,7 @@ const collection = useQuery({
   queryKey: computed(() => ["organization", "collection", collectionId.value]),
   enabled: computed(() => !!collectionId.value),
   queryFn: () =>
-    api<CollectionView>(
-      "/api/collections/" + encodeURIComponent(collectionId.value),
-    ),
+    callApi("getCollection", { params: { id: collectionId.value } }),
 });
 type ImageScope = "mine" | "all";
 const rememberedScope = ref<ImageScope>("mine");
@@ -161,8 +159,7 @@ const tagPicker = ref<InstanceType<typeof OrganizationPicker>>();
 const sources = useQuery({
   queryKey: ["storage-sources"],
   enabled: allImages,
-  queryFn: () =>
-    api<Array<{ id: string; name: string }>>("/api/storage-sources"),
+  queryFn: () => callApi("listStorageSources", {}),
 });
 const sourceId = computed(() =>
   allImages.value && typeof route.query.source === "string"
@@ -231,35 +228,34 @@ function clearSearch() {
   searchForm.value?.querySelector("input")?.focus();
 }
 const params = computed(() => {
-  const p = new URLSearchParams({
-    limit: String(pageSize.value),
-    offset: String((page.value - 1) * pageSize.value),
-  });
+  const query: NonNullable<ApiInput<"listFiles">["query"]> = {
+    limit: pageSize.value,
+    offset: (page.value - 1) * pageSize.value,
+    source: sourceId.value || undefined,
+    status: status.value === "all" ? undefined : status.value,
+    mimeType: mime.value || undefined,
+    q: appliedSearch.value || undefined,
+    tag: tagFilters.value,
+    tagMode: route.query.tagMode === "any" ? "any" : undefined,
+    untagged: route.query.untagged === "true" || undefined,
+    collection: collectionId.value || undefined,
+    uncollected: route.query.uncollected === "true" || undefined,
+    sort: route.query.sort === "size" ? "size" : undefined,
+    order: route.query.order === "asc" ? "asc" : "desc",
+  };
   if (isAdmin.value) {
-    if (!allImages.value) p.set("owner", "me");
+    if (!allImages.value) query.owner = "me";
     else if (typeof route.query.owner === "string" && route.query.owner)
-      p.set("owner", route.query.owner);
+      query.owner = route.query.owner;
   }
-  if (sourceId.value) p.set("source", sourceId.value);
-  if (status.value !== "all") p.set("status", status.value);
-  if (mime.value) p.set("mimeType", mime.value);
   try {
-    const from = dateBoundary(String(route.query.from ?? ""));
-    const before = dateBoundary(String(route.query.to ?? ""), true);
-    if (from !== undefined) p.set("createdFrom", String(from));
-    if (before !== undefined) p.set("createdBefore", String(before));
+    query.createdFrom = dateBoundary(String(route.query.from ?? ""));
+    query.createdBefore = dateBoundary(String(route.query.to ?? ""), true);
   } catch {
-    p.set("createdFrom", "invalid");
+    // Invalid dates must not silently widen the query.
+    query.createdFrom = Number.NaN;
   }
-  if (appliedSearch.value) p.set("q", appliedSearch.value);
-  for (const id of tagFilters.value) p.append("tag", id);
-  if (route.query.tagMode === "any") p.set("tagMode", "any");
-  if (route.query.untagged === "true") p.set("untagged", "true");
-  if (collectionId.value) p.set("collection", collectionId.value);
-  if (route.query.uncollected === "true") p.set("uncollected", "true");
-  if (route.query.sort === "size") p.set("sort", "size");
-  p.set("order", route.query.order === "asc" ? "asc" : "desc");
-  return p.toString();
+  return query;
 });
 const files = useQuery<{ items: FileView[]; total: number }>({
   queryKey: computed(() => ["files", params.value]),
@@ -268,13 +264,7 @@ const files = useQuery<{ items: FileView[]; total: number }>({
     sourceId.value && query.state.data?.items.some((f) => f.backgroundPending)
       ? 2000
       : false,
-  queryFn: async ({ signal }) => {
-    const r = await response("/api/files?" + params.value, { signal });
-    return {
-      items: (await r.json()) as FileView[],
-      total: Number(r.headers.get("X-Total-Count") ?? 0),
-    };
-  },
+  queryFn: ({ signal }) => listPage("listFiles", params.value, signal),
 });
 const emptySearch = computed(
   () =>
@@ -688,24 +678,15 @@ async function deleteSelected() {
     for (let i = 0; i < targets.length; i += 100) {
       const chunk = targets.slice(i, i + 100);
       try {
-        const { results } = await api<BatchDeleteResult>(
-          submission.mode === "detach"
-            ? "/api/files/batch-detach"
-            : "/api/files/batch-delete",
-          {
-            method: "POST",
-            body: JSON.stringify({
-              ids: chunk.map((f) => f.id),
-              confirm: true,
-              ...(submission.sourceId
-                ? {
-                    sourceId: submission.sourceId,
-                    includeLast: submission.includeLast,
-                  }
-                : {}),
-            }),
-          },
-        );
+        const { results } = await removeFiles(submission.mode, {
+          ids: chunk.map((f) => f.id),
+          ...(submission.sourceId
+            ? {
+                sourceId: submission.sourceId,
+                includeLast: submission.includeLast,
+              }
+            : {}),
+        });
         for (const result of results) {
           if (result.accepted) {
             acceptedCount.value++;
@@ -771,9 +752,9 @@ async function navigate(direction: -1 | 1) {
       targetPage = page.value;
     if (!target) {
       targetPage += direction;
-      const p = new URLSearchParams(params.value);
-      p.set("offset", String((targetPage - 1) * pageSize.value));
-      const items = await api<FileView[]>("/api/files?" + p);
+      const items = await callApi("listFiles", {
+        query: { ...params.value, offset: (targetPage - 1) * pageSize.value },
+      });
       target = direction === 1 ? items[0] : items.at(-1);
     }
     if (target && selected.value === originId && params.value === originParams)
@@ -1428,7 +1409,7 @@ async function navigate(direction: -1 | 1) {
             v-if="file.status === 'ready'"
             thumbnail
             :compact="mode === 'list'"
-            :src="`/api/files/${encodeURIComponent(file.id)}/thumbnail`"
+            :src="apiPath('getThumbnail', { id: file.id })"
             alt=""
           />
           <div

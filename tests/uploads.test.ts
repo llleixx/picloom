@@ -44,6 +44,25 @@ const put = (
     }),
   );
 
+test("chunked uploads ignore undeclared params with non-scalar values", async () => {
+  const f = await fixture();
+  try {
+    const upload = await f.request("/api/uploads", "POST", {
+      profileId: f.profileId,
+      size: f.png.length,
+      params: { unused: null, extra: [1] },
+    });
+    expect(upload.status).toBe(201);
+    const { id } = await upload.json();
+    expect((await put(f, id, 0, f.png)).status).toBe(200);
+    expect(
+      (await f.request(`/api/uploads/${id}/complete`, "POST")).status,
+    ).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+
 test("parts can arrive out of order and be replaced; completion and restart never duplicate files", async () => {
   const f = await fixture();
   try {

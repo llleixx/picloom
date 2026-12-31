@@ -13,6 +13,7 @@
   },
   "include": [
     "src/**/*.ts",
+    "scripts/**/*.ts",
     "tests/**/*.ts",
     "shared/**/*.ts",
     "e2e/**/*.ts",

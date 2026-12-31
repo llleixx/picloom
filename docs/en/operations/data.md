@@ -27,9 +27,11 @@ Backup limits: `5 GiB` maximum compressed archive size, `50 GiB` maximum expande
 1. Click **Create Backup**. The service enters maintenance mode, waits for in-flight requests and background tasks to finish, and writes the snapshot.
 2. Once ready, click **Download** in the list to store the `.tar.gz` archive off-server, and keep your deployment config backed up separately. Docker stores backups in `./data/backups` on the host by default.
 
+Owner can also automate backups with a [Backups and restore token](../guide/access.md#api-tokens). This permission includes downloading the archive, which contains secrets, even without **View saved secrets**. See the [HTTP API](../reference/http-api.md#other-management-endpoints).
+
 ## Restore from a Built-in Backup
 
-The backup must match the running Picloom version. Restore checks the database schema and upgrades recognized older schemas automatically. Existing tokens keep their original upload access.
+The backup must match the running Picloom version. Restore checks the database schema and upgrades recognized older schemas automatically.
 
 You can restore between SQLite and PostgreSQL in either direction. The target deployment’s `DATABASE_URL` determines which database receives the data. To migrate, download the source backup, stop the source site, then sign in as Owner on a fresh deployment of the same version.
 
@@ -43,7 +45,9 @@ You can restore between SQLite and PostgreSQL in either direction. The target de
 | Database and application data | Replaced as a complete set with the backup contents; the previous application directory is moved to a sibling `app.before-restore-<random-id>` directory (delete it manually once verified)                  |
 | Local images                  | Migrated into `DATA_DIR/originals/<storage-source-id>` with storage source paths updated automatically; not written back to original external mount paths, and original external directories are not deleted |
 | Plugin credentials            | Decrypted using the key stored in the backup and re-encrypted with the current deployment's `ENCRYPTION_KEY`; no need to edit the target `.env` key                                                          |
-| Accounts and credentials      | Restored to the backed-up accounts and passwords; existing browser sessions are invalidated while API tokens are preserved                                                                                   |
+| Accounts and credentials      | Restores accounts, passwords and API tokens from the snapshot. Browser sessions expire.                                                                                                                      |
+
+**Check tokens after restoring.** Tokens issued after the snapshot disappear, including the token that requested the restore if it was created later. Tokens revoked after the snapshot may work again if still valid. Sign in with the restored account, review **API Tokens** and revoke any token that should no longer work.
 
 ## PostgreSQL & Manual Backups
 

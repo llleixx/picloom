@@ -1,4 +1,11 @@
-import { TOKEN_SCOPES, type TokenScope } from "../../shared/api";
+import {
+  SITE_SCOPES,
+  TOKEN_SCOPES,
+  siteScopesFor,
+  type ApiTokenScope,
+  type SiteScope,
+  type TokenScope,
+} from "../../shared/api";
 import { isSiteAdmin, canManageUser } from "../../shared/roles";
 import {
   randomBytes,
@@ -13,6 +20,7 @@ import {
   type User,
   type Credential,
   type Repositories,
+  type Profile,
   type FileRecord,
 } from "../persistence/port";
 import type { Settings } from "../config";
@@ -27,8 +35,46 @@ export type UploadIdentity =
 export const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 const normalize = (name: string) => name.trim().toLowerCase();
-export const isAdminSession = (identity: Identity | null) =>
-  identity?.kind === "session" && isSiteAdmin(identity.user.role);
+type Principal = Pick<Identity, "kind" | "user" | "credential">;
+
+export function hasSiteAccess(identity: Principal | null, scope: SiteScope) {
+  return (
+    identity !== null &&
+    siteScopesFor(identity.user.role).includes(scope) &&
+    (identity.kind === "session" ||
+      identity.credential.scopes?.includes(scope) === true)
+  );
+}
+
+export function hasFileAccess(identity: Principal | null, scope: TokenScope) {
+  return (
+    identity?.kind === "session" ||
+    identity?.credential.scopes?.includes(scope) === true ||
+    hasSiteAccess(identity, "site:files")
+  );
+}
+
+// Check against the live user both at issuance and when a saved token is reused.
+function checkTokenRole(user: User, credential: Credential) {
+  const allowed: readonly ApiTokenScope[] = [
+    ...TOKEN_SCOPES,
+    ...siteScopesFor(user.role),
+  ];
+  if (
+    !credential.scopes?.length ||
+    credential.scopes.some((scope) => !allowed.includes(scope))
+  )
+    throw new AppError(
+      "FORBIDDEN",
+      "Token scope not allowed for this role",
+      403,
+    );
+}
+
+function requireSiteAccess(identity: Identity, scope: SiteScope) {
+  if (!hasSiteAccess(identity, scope))
+    throw new AppError("FORBIDDEN", "Site permission required", 403);
+}
 
 export class InvalidSession extends AppError {
   constructor() {
@@ -57,9 +103,24 @@ export async function verifyCredential(
     if (kind === "session") throw new InvalidSession();
     throw new AppError("UNAUTHORIZED", "Authentication required", 401);
   }
-  if (kind === "token" && scopes.some((scope) => !cred.scopes?.includes(scope)))
-    throw new AppError("FORBIDDEN", "Token scope required", 403);
-  return { user, credential: cred, kind, hash: digest };
+  const identity = { user, credential: cred, kind, hash: digest };
+  if (kind === "token") {
+    checkTokenRole(user, cred);
+    if (scopes.some((scope) => !hasFileAccess(identity, scope)))
+      throw new AppError("FORBIDDEN", "Token scope required", 403);
+  }
+  return identity;
+}
+
+/** Refresh privileges inside the write transaction, after any queue or I/O wait. */
+export async function verifySiteAccess(
+  r: Repositories,
+  actor: Identity,
+  scope: SiteScope,
+) {
+  const current = await verifyCredential(r, actor.kind, actor.hash);
+  requireSiteAccess(current, scope);
+  return current;
 }
 
 export class Auth {
@@ -224,19 +285,29 @@ export class Auth {
     // An open page can still be uploading as a user after its cookie expires.
     if (req.method === "POST" && req.headers.has("x-csrf-token"))
       return this.authenticate(req, ["files:upload"]);
-    return this.readIdentity(req, ["files:upload"]);
+    return this.readIdentity(
+      req,
+      req.method === "GET" ? false : ["files:upload"],
+    );
   }
-  requireAdmin(identity: Identity) {
-    if (!isAdminSession(identity))
-      throw new AppError("FORBIDDEN", "Administrator session required", 403);
-  }
+  readonly requireAdmin = requireSiteAccess;
   assertFile(identity: Identity, file: FileRecord) {
-    if (file.owner_id !== identity.user.id && !isAdminSession(identity))
+    if (
+      file.owner_id !== identity.user.id &&
+      !hasSiteAccess(identity, "site:files")
+    )
       throw new AppError("NOT_FOUND", "File not found", 404);
   }
-  private async permittedProfiles(r: Repositories, identity: Identity | null) {
+  private async readableProfiles(
+    r: Repositories,
+    identity: Identity | null,
+    profiles: Profile[],
+  ) {
+    // An upload allowlist limits uploads, not configuration management.
+    if (hasSiteAccess(identity, "site:configuration")) return profiles;
+    if (identity && !hasFileAccess(identity, "files:upload")) return [];
     const grants = identity ? await r.userProfiles(identity.user.id) : [];
-    return (await r.profiles()).filter(
+    return profiles.filter(
       (p) =>
         (isSiteAdmin(identity?.user.role) ||
           p.allow_guest_upload ||
@@ -246,23 +317,46 @@ export class Auth {
           identity.credential.allowed_profile_ids.includes(p.id)),
     );
   }
+  private async profileReader(
+    r: Repositories,
+    identity: Identity | null,
+    list: boolean,
+  ) {
+    if (!identity) return null;
+    const current = await this.verify(r, identity.kind, identity.hash);
+    if (
+      !hasFileAccess(current, "files:upload") &&
+      !hasSiteAccess(current, "site:configuration") &&
+      !(list && hasSiteAccess(current, "site:users"))
+    )
+      throw new AppError("FORBIDDEN", "Upload profile access required", 403);
+    return current;
+  }
   async allowedProfiles(identity: Identity | null) {
     return this.db.read(async (r) => {
-      const current = identity
-        ? await this.verify(r, identity.kind, identity.hash, "files:upload")
-        : null;
-      return this.permittedProfiles(r, current);
+      const current = await this.profileReader(r, identity, true);
+      const profiles = await r.profiles();
+      const readable = await this.readableProfiles(r, current, profiles);
+      if (
+        !hasSiteAccess(current, "site:users") ||
+        readable.length === profiles.length
+      )
+        return readable;
+      // User management only needs names for profiles outside the upload grant.
+      const full = new Set(readable);
+      return profiles.map((p) =>
+        full.has(p) ? p : { id: p.id, name: p.name },
+      );
     });
   }
   async uploadDefaults(
     identity: Identity | null,
   ): Promise<import("../../shared/api").UploadDefaults> {
     return this.db.read(async (r) => {
-      const current = identity
-        ? await this.verify(r, identity.kind, identity.hash, "files:upload")
-        : null;
-      const visible = await this.permittedProfiles(r, current);
-      const site = (await r.profiles()).find((p) => p.is_default);
+      const current = await this.profileReader(r, identity, false);
+      const profiles = await r.profiles();
+      const visible = await this.readableProfiles(r, current, profiles);
+      const site = profiles.find((p) => p.is_default);
       const userDefaultProfileId =
         current?.user.default_upload_profile_id ?? null;
       return {
@@ -297,14 +391,15 @@ export class Auth {
       throw new AppError("INVALID_INPUT", "Expected profileId or null");
     await this.db.transaction(async (r) => {
       const current = await this.verify(r, identity.kind, identity.hash);
-      if (current.kind !== "session")
-        throw new AppError("FORBIDDEN", "Session required", 403);
-      if (site) this.requireAdmin(current);
+      if (site || current.kind === "token")
+        this.requireAdmin(current, "site:configuration");
       if (value !== null) {
         const profile = await r.profile(value as string);
         if (!profile?.enabled)
           throw new AppError("INVALID_INPUT", "Upload profile unavailable");
-        await this.authorizeUpload(current, profile.id, r);
+        // A configuration token can select an enabled default without uploading.
+        if (!hasSiteAccess(current, "site:configuration"))
+          await this.authorizeUpload(current, profile.id, r);
       }
       if (site) await r.setSiteDefaultProfile(value as string | null);
       else
@@ -317,9 +412,11 @@ export class Auth {
     repositories?: Repositories,
   ): Promise<void> {
     const check = async (r: Repositories) => {
-      if (identity && "user" in identity)
-        await this.verify(r, identity.kind, identity.hash);
-      const source = this.uploadOwner(identity);
+      const current =
+        identity && "user" in identity
+          ? await this.verify(r, identity.kind, identity.hash, "files:upload")
+          : null;
+      const source = this.uploadOwner(current ?? identity);
       const profile = await r.profile(profileId);
       if (!profile)
         throw new AppError("FORBIDDEN", "Upload profile unavailable", 403);
@@ -328,7 +425,7 @@ export class Auth {
           throw new AppError("FORBIDDEN", "Guest uploads are not allowed", 403);
         return;
       }
-      const user = await r.user(source.ownerId);
+      const user = current?.user ?? (await r.user(source.ownerId));
       if (!user || user.status !== "active")
         throw new AppError("FORBIDDEN", "Account unavailable", 403);
       if (
@@ -338,15 +435,25 @@ export class Auth {
       )
         throw new AppError("FORBIDDEN", "Upload profile not allowed", 403);
       if (source.sourceTokenId !== null) {
-        const token = await r.tokenById(source.sourceTokenId);
-        if (
-          !token ||
-          token.user_id !== user.id ||
-          token.revoked_at !== null ||
-          !token.scopes?.includes("files:upload") ||
-          (token.expires_at !== null && token.expires_at <= Date.now())
-        )
+        // Chunk completion only retains IDs. Apply the same role and file grants
+        // as a live request before accepting more data for this profile.
+        const token =
+          current?.credential ?? (await r.tokenById(source.sourceTokenId));
+        if (!token)
           throw new AppError("FORBIDDEN", "API token unavailable", 403);
+        if (!current) {
+          checkTokenRole(user, token);
+          if (
+            token.user_id !== user.id ||
+            token.revoked_at !== null ||
+            (token.expires_at !== null && token.expires_at <= Date.now()) ||
+            !hasFileAccess(
+              { user, credential: token, kind: "token" },
+              "files:upload",
+            )
+          )
+            throw new AppError("FORBIDDEN", "API token unavailable", 403);
+        }
         if (
           token.allowed_profile_ids !== null &&
           token.allowed_profile_ids !== undefined &&
@@ -463,7 +570,7 @@ export class Auth {
       );
   }
   async saveUser(actor: Identity, input: Record<string, unknown>, id?: string) {
-    this.requireAdmin(actor);
+    this.requireAdmin(actor, "site:users");
     const role = input.role,
       status = input.status ?? "active",
       profiles = input.profileIds ?? [];
@@ -502,8 +609,7 @@ export class Auth {
       });
     }
     return this.db.transaction(async (r) => {
-      const current = await this.verify(r, actor.kind, actor.hash);
-      this.requireAdmin(current);
+      const current = await verifySiteAccess(r, actor, "site:users");
       const previous = id ? requireValue(await r.user(id)) : null;
       this.assertManageUser(current, previous, role as User["role"]);
       for (const profile of profiles)
@@ -541,10 +647,9 @@ export class Auth {
     });
   }
   async deleteUser(actor: Identity, id: string) {
-    this.requireAdmin(actor);
+    this.requireAdmin(actor, "site:users");
     await this.db.transaction(async (r) => {
-      const current = await this.verify(r, actor.kind, actor.hash);
-      this.requireAdmin(current);
+      const current = await verifySiteAccess(r, actor, "site:users");
       const target = requireValue(await r.user(id));
       this.assertManageUser(current, target);
       await r.deleteUser(id);
@@ -573,11 +678,10 @@ export class Auth {
     });
   }
   async resetPassword(actor: Identity, id: string, password: string) {
-    this.requireAdmin(actor);
+    this.requireAdmin(actor, "site:users");
     const encoded = await this.encodePassword(password);
     await this.db.transaction(async (r) => {
-      const current = await this.verify(r, actor.kind, actor.hash);
-      this.requireAdmin(current);
+      const current = await verifySiteAccess(r, actor, "site:users");
       const user = requireValue(await r.user(id));
       this.assertManageUser(current, user);
       await r.changePassword(id, user.auth_version, encoded);
@@ -594,11 +698,27 @@ export class Auth {
       throw new AppError("FORBIDDEN", "Session required", 403);
     if (!Array.isArray(requestedScopes) || !requestedScopes.length)
       throw new AppError("INVALID_INPUT", "Select at least one token scope");
-    const scopes = TOKEN_SCOPES.filter((scope) =>
+    const scopes = [...TOKEN_SCOPES, ...SITE_SCOPES].filter((scope) =>
       requestedScopes.includes(scope),
     );
     if (scopes.length !== requestedScopes.length)
       throw new AppError("INVALID_INPUT", "Unknown or duplicate token scope");
+    if (
+      scopes.includes("site:files") &&
+      TOKEN_SCOPES.some((scope) => scopes.includes(scope))
+    )
+      throw new AppError(
+        "INVALID_INPUT",
+        "Site file management already includes personal file scopes",
+      );
+    if (
+      scopes.includes("site:secrets") &&
+      !scopes.includes("site:configuration")
+    )
+      throw new AppError(
+        "INVALID_INPUT",
+        "Reading secrets requires site:configuration",
+      );
     if (profileIds !== null && !scopes.includes("files:upload"))
       throw new AppError(
         "INVALID_INPUT",
@@ -642,17 +762,20 @@ export class Auth {
       token_hint: secret.slice(-6),
     };
     await this.db.transaction(async (r) => {
-      await this.verify(r, identity.kind, identity.hash);
+      const current = await this.verify(r, identity.kind, identity.hash);
+      checkTokenRole(current.user, value);
       for (const id of value.allowed_profile_ids ?? []) {
         if (!(await r.profile(id)))
           throw new AppError("INVALID_INPUT", "Upload profile not found");
-        await this.authorizeUpload(identity, id, r);
+        await this.authorizeUpload(current, id, r);
       }
       await r.insertCredential("token", value);
     });
     return { id: value.id, token: secret, expiresAt: value.expires_at };
   }
   async password(identity: Identity, oldPassword: string, password: string) {
+    if (identity.kind !== "session")
+      throw new AppError("FORBIDDEN", "Session required", 403);
     const value = await this.encodePassword(password);
     if (!(await Bun.password.verify(oldPassword, identity.user.password_hash)))
       throw new AppError("INCORRECT_PASSWORD", "Incorrect password", 400);

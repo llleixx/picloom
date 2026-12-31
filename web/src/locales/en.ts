@@ -584,7 +584,53 @@ export const en = {
   "tokens.expiryDate": "Expires at (local time)",
   "tokens.futureExpiry": "Choose a future expiration date.",
   "tokens.selectProfiles": "Select at least one upload profile.",
-  "tokens.scopes": "Scopes",
+  "tokens.preset": "Permission preset",
+  "tokens.uploadOnly": "Upload only",
+  "tokens.manageMine": "Manage my files",
+  "tokens.manageSite": "Manage the site",
+  "tokens.customPermissions": "Custom permissions",
+  "tokens.personal": "My files",
+  "tokens.site": "Site management",
+  "tokens.sensitive": "Sensitive information",
+  "tokens.selectModules": "Select all",
+  "tokens.clearModules": "Clear all",
+  "tokens.included":
+    "All personal file permissions and upload profiles are included.",
+  "tokens.ownerGrant":
+    "This token can install plugins, view saved secrets, delete anyone’s files and restore backups.",
+  "tokens.adminGrant":
+    "This token has all admin permissions, including viewing saved secrets and deleting anyone’s files.",
+  "tokens.site:files": "Files and library",
+  "tokens.site:files.hint":
+    "Upload, organize, moderate, replace and delete files for everyone. Manage replicas.",
+  "tokens.site:configuration": "Storage and processing",
+  "tokens.site:configuration.hint":
+    "Manage storage, upload profiles, pipelines and plugin settings, including changes to secrets.",
+  "tokens.site:plugins": "Plugins",
+  "tokens.site:plugins.hint":
+    "Install, reload and remove plugins. Plugins run with server privileges.",
+  "tokens.site:themes": "Themes",
+  "tokens.site:themes.hint":
+    "Install, configure, preview, switch and remove themes.",
+  "tokens.site:users": "Users",
+  "tokens.site:users.hint":
+    "Create, edit, disable and delete accounts within your role. Reset their passwords.",
+  "tokens.site:settings": "Site settings",
+  "tokens.site:settings.hint":
+    "Edit branding, languages, guest uploads, image delivery and proxy settings.",
+  "tokens.site:operations": "Operations",
+  "tokens.site:operations.hint":
+    "View status and statistics, retry tasks and clear caches. Imports and cleanup also require Storage and processing.",
+  "tokens.site:backups": "Backups and restore",
+  "tokens.site:backups.hint":
+    "Create, download, upload, restore and delete backups. Archives include credentials and the decryption key.",
+  "tokens.site:secrets": "View saved secrets",
+  "tokens.site:secrets.hint":
+    "Reveal secrets and preview plugin upgrades. Automatically selects Storage and processing.",
+  "tokens.setup": "Connection details",
+  "tokens.connection":
+    "Site URL  {origin}\n{auth}\nOpenAPI  {openapi}\nPermissions  {permissions}",
+  "tokens.copySetup": "Copy details without token",
   "tokens.files:upload": "Upload",
   "tokens.files:upload.hint": "Upload images and view upload profiles.",
   "tokens.files:read": "Read",
@@ -687,7 +733,8 @@ export const en = {
   "ui.confirmPassword": "Confirm password",
   "ui.signOut": "Sign out",
   "ui.apiTokens": "API Tokens",
-  "tokens.description": "Choose what scripts and apps can do in your library.",
+  "tokens.description":
+    "Choose which actions a script or app can perform on your behalf.",
   "ui.tokenName": "Token name",
   "ui.eGBlogUploader": "e.g. Blog uploader",
   "ui.createToken": "Create token",

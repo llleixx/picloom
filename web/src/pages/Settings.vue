@@ -10,8 +10,8 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { useQuery } from "@tanstack/vue-query";
-import type { DeliverySettings } from "../../../shared/api";
-import { api, ApiError, errorText, notify, queryClient } from "@/lib/api";
+import type { ApiOutput } from "@/lib/api-contract";
+import { callApi, ApiError, errorText, notify, queryClient } from "@/lib/api";
 import { t, type MessageKey } from "@/lib/i18n";
 import {
   runtimeDefaults,
@@ -26,11 +26,12 @@ import {
   type Locale,
 } from "../../../shared/locales";
 import TranslationDialog from "@/components/TranslationDialog.vue";
+type DeliverySettings = ApiOutput<"getSettings">;
 type ContentField = "name" | "description";
 const contentId = useId();
 const query = useQuery({
   queryKey: ["delivery-settings"],
-  queryFn: () => api<DeliverySettings>("/api/settings"),
+  queryFn: ({ signal }) => callApi("getSettings", { signal }),
   refetchOnWindowFocus: false,
 });
 const draft = ref<DeliverySettings>({
@@ -38,6 +39,7 @@ const draft = ref<DeliverySettings>({
   guestMaxUploadBytes: null,
   guestDailyUploadLimit: null,
   ...defaultLocalization(),
+  content: {},
   siteLogoUrl: "",
   siteFaviconUrl: "",
   imageOrigin: null,
@@ -264,9 +266,8 @@ async function save() {
   error.value = "";
   fields.value = {};
   try {
-    const value = await api<DeliverySettings>("/api/settings", {
-      method: "PUT",
-      body: JSON.stringify({
+    const value = await callApi("saveSettings", {
+      body: {
         ...draft.value,
         imageOrigin: draft.value.imageOrigin?.trim() || null,
         trustedProxies: proxies.value
@@ -277,7 +278,7 @@ async function save() {
           .split(/\r?\n/)
           .map((x) => x.trim())
           .filter(Boolean),
-      }),
+      },
     });
     loadDraft(value);
     siteLink.value =

@@ -8,18 +8,8 @@ import {
 } from "../../../shared/config";
 import { appearance, darkMode, setAppearance } from "../lib/appearance";
 import { reactive, watch, type WatchStopHandle } from "vue";
-import type {
-  Config,
-  Page,
-  Snapshot,
-  ThemeContext,
-  OrganizationItem,
-} from "@picloom/theme-sdk";
-import type {
-  ClientSettings,
-  UploadDefaults,
-  UploadProfileView,
-} from "../../../shared/api";
+import type { Config, Page, Snapshot, ThemeContext } from "@picloom/theme-sdk";
+import type { ClientSettings, UploadProfileView } from "../../../shared/api";
 import {
   siteText,
   supportedLocales,
@@ -28,8 +18,7 @@ import {
   type Locale,
 } from "../../../shared/locales";
 import {
-  api,
-  response,
+  callApi,
   ApiError,
   clearPrivateQueries,
   clearSession,
@@ -65,6 +54,7 @@ import {
   copyPreferences,
   type CopyFormat,
 } from "../lib/link-formats";
+import { listPage, listUploadProfiles } from "../lib/library-api";
 import { safeReturn } from "../lib/safe-return";
 
 export function createThemeRuntime(
@@ -140,11 +130,7 @@ export function createThemeRuntime(
     state.loading = true;
     state.error = "";
     try {
-      const settings = await api<ClientSettings>(
-        "/api/client-settings",
-        {},
-        false,
-      );
+      const settings = await callApi("getClientSettings", {}, false);
       if (generation !== refreshGeneration) return;
       state.settings = settings;
       syncLanguages();
@@ -156,8 +142,8 @@ export function createThemeRuntime(
       }
       if (generation !== refreshGeneration) return;
       const [profiles, defaults] = await Promise.allSettled([
-        api<UploadProfileView[]>("/api/upload-profiles"),
-        api<UploadDefaults>("/api/upload-defaults"),
+        listUploadProfiles(),
+        callApi("getUploadDefaults", {}),
       ]);
       if (generation !== refreshGeneration) return;
       if (profiles.status === "rejected") throw profiles.reason;
@@ -335,22 +321,16 @@ export function createThemeRuntime(
       organization: {
         async list(kind, query = {}) {
           if (!session.value) throw new ApiError("UNAUTHORIZED", "");
-          const params = new URLSearchParams({
+          return listPage(kind === "tags" ? "listTags" : "listCollections", {
             q: query.q ?? "",
-            limit: String(query.limit ?? 50),
-            offset: String(query.offset ?? 0),
+            limit: query.limit ?? 50,
+            offset: query.offset ?? 0,
           });
-          const res = await response(`/api/${kind}?${params}`);
-          return {
-            items: (await res.json()) as OrganizationItem[],
-            total: Number(res.headers.get("X-Total-Count") ?? 0),
-          };
         },
         async create(kind, name) {
           if (!session.value) throw new ApiError("UNAUTHORIZED", "");
-          return api<OrganizationItem>(`/api/${kind}`, {
-            method: "POST",
-            body: JSON.stringify({ name }),
+          return callApi(kind === "tags" ? "createTag" : "createCollection", {
+            body: { name },
           });
         },
         select(selection) {
@@ -400,11 +380,7 @@ export function createThemeRuntime(
         state.login.busy = true;
         state.login.error = "";
         try {
-          await api(
-            "/api/auth/login",
-            { method: "POST", body: JSON.stringify({ username, password }) },
-            false,
-          );
+          await callApi("login", { body: { username, password } }, false);
           password = "";
           clearPrivateQueries();
           await getSession();
@@ -427,7 +403,7 @@ export function createThemeRuntime(
         state.login.busy = true;
         state.login.error = "";
         try {
-          await api("/api/auth/logout", { method: "POST" }, false);
+          await callApi("logout", {}, false);
         } catch (e) {
           notify(errorValue(e));
           return;

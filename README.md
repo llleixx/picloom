@@ -32,7 +32,7 @@ A self-hosted image hosting service, woven your way with plugins.
 - **Tags and collections.** Organize images with flexible categorization, filtering and batch management.
 - **Replace images without changing links.** Update image content without editing published references.
 - **Multi-user and guest uploads.** Manage multiple users, control upload permissions and apply rate limits to guest uploads.
-- **Upload tools and API integration.** Upload with PicGo or ShareX, or use the HTTP API to integrate your own applications and workflows.
+- **Upload tools and API integration.** Upload with PicGo or ShareX. Discover operations through OpenAPI 3.1 and grant apps access to your library, plugins, or site by module.
 - **Chunked uploads.** Split files into chunks to support large file uploads.
 - **Multilingual support.** Chinese and English interfaces, with support for adding more languages.
 
@@ -44,7 +44,7 @@ Follow the [Docker quick start](https://llleixx.github.io/picloom/guide/quick-st
 - [Image management](https://llleixx.github.io/picloom/guide/files.html): replace images while keeping links, or import an existing library.
 - [Backups and upgrades](https://llleixx.github.io/picloom/operations/data.html): save and restore data.
 - [External integrations](https://llleixx.github.io/picloom/guide/integrations.html): upload images with ShareX or PicGo.
-- [HTTP API](https://llleixx.github.io/picloom/reference/http-api.html): integrate upload tools.
+- [HTTP API](https://llleixx.github.io/picloom/reference/http-api.html): integrate upload tools and discover token permissions and management operations.
 
 Extend storage and image processing with plugins, and customize the website with themes. See the [plugin list](https://llleixx.github.io/picloom/reference/plugins.html), [plugin installation](https://llleixx.github.io/picloom/guide/plugins.html) and [theme installation](https://llleixx.github.io/picloom/guide/themes.html).
 
