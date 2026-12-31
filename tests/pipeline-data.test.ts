@@ -83,7 +83,7 @@ test("all stages share data within an attempt; failed actions release sources an
     configSchema: schema,
     paramsSchema: {
       type: "object",
-      properties: { run: { type: "boolean" } },
+      properties: { run: { type: "boolean" }, hidden: { type: "integer" } },
     } as const satisfies ParamsSchema<"package.name">,
     async createInstance({ config }: { config: Readonly<Config> }) {
       return {
@@ -185,6 +185,33 @@ test("all stages share data within an attempt; failed actions release sources an
       },
       profile.id,
     );
+    const uploadToken = await (
+      await f.request("/api/tokens", "POST", {
+        name: "parameters",
+        scopes: ["files:upload"],
+        profileIds: [profile.id],
+      })
+    ).json();
+    const groups = await (
+      await f.request(
+        `/api/upload-profiles/${profile.id}/parameters`,
+        "GET",
+        undefined,
+        uploadToken.token,
+      )
+    ).json();
+    expect(groups).toHaveLength(2);
+    for (const [stepIndex, group] of groups.entries()) {
+      expect(group).toMatchObject({
+        stage: "upload",
+        stepIndex,
+        plugin: { id: def.manifest.id },
+      });
+      expect(group.paramsSchema.properties).toEqual({
+        run: { type: "boolean" },
+      });
+      expect(group).not.toHaveProperty("config");
+    }
     const file = await (await f.upload()).json();
     const path = new URL(file.url).pathname;
     await (await f.request(path + "?run=true")).arrayBuffer();

@@ -57,51 +57,76 @@ export class Configuration {
     return this.db.read(async (r) => {
       const pipeline = await r.accessPipeline();
       if (!pipeline) return [];
-      const result: AccessParameterGroup[] = [];
-      for (const step of await r.steps(pipeline.id)) {
-        const instance = requireValue(
-          (await r.instances([step.plugin_instance_id]))[0],
-        );
-        const descriptor = this.plugins.descriptor(instance);
-        const definition = this.plugins.definition(instance);
-        const properties = descriptor.paramsSchema?.properties ?? {};
-        const exposed = Object.fromEntries(
-          step.enabled_params
-            .filter((key) => properties[key])
-            .map((key) => [key, properties[key]!]),
-        );
-        if (!Object.keys(exposed).length) continue;
-        const keys = new Set(
-          Object.values(exposed).flatMap((node) => {
-            const ui = node["x-ui"];
-            return [
-              ui?.labelKey,
-              ui?.descriptionKey,
-              ui?.groupKey,
-              ...(ui?.enumKeys ?? []),
-            ].filter((key): key is string => !!key);
-          }),
-        );
-        keys.add("package.name");
-        result.push({
-          id: instance.id,
-          plugin: {
-            id: definition.id,
-          },
-          defaultLocale: definition.defaultLocale,
-          paramsSchema: { type: "object", properties: exposed },
-          messages: Object.fromEntries(
-            Object.entries(definition.messages).map(([locale, dictionary]) => [
-              locale,
-              Object.fromEntries(
-                Object.entries(dictionary).filter(([key]) => keys.has(key)),
-              ),
-            ]),
-          ),
-        });
-      }
-      return result;
+      return this.parameterGroups(r, pipeline.id);
     });
+  }
+  async uploadParameters(id: string) {
+    return this.db.read(async (r) => {
+      const profile = requireValue(await r.profile(id));
+      if (!profile.enabled)
+        throw new AppError("NOT_FOUND", "Upload profile unavailable", 404);
+      if (!profile.upload_pipeline_id) return [];
+      return this.parameterGroups(r, profile.upload_pipeline_id, true);
+    });
+  }
+  private async parameterGroups(
+    r: Repositories,
+    pipelineId: string,
+    upload = false,
+  ) {
+    const result: (AccessParameterGroup & {
+      stage?: "upload";
+      stepIndex?: number;
+    })[] = [];
+    const steps = await r.steps(pipelineId);
+    if (!steps.length) return result;
+    const instances = new Map(
+      (await r.instances(steps.map((step) => step.plugin_instance_id))).map(
+        (instance) => [instance.id, instance],
+      ),
+    );
+    for (const [stepIndex, step] of steps.entries()) {
+      const instance = requireValue(instances.get(step.plugin_instance_id));
+      const descriptor = this.plugins.descriptor(instance);
+      const definition = this.plugins.definition(instance);
+      const properties = descriptor.paramsSchema?.properties ?? {};
+      const exposed = Object.fromEntries(
+        step.enabled_params
+          .filter((key) => properties[key])
+          .map((key) => [key, properties[key]!]),
+      );
+      if (!Object.keys(exposed).length) continue;
+      const keys = new Set(
+        Object.values(exposed).flatMap((node) => {
+          const ui = node["x-ui"];
+          return [
+            ui?.labelKey,
+            ui?.descriptionKey,
+            ui?.groupKey,
+            ...(ui?.enumKeys ?? []),
+          ].filter((key): key is string => !!key);
+        }),
+      );
+      keys.add("package.name");
+      result.push({
+        ...(upload ? { stage: "upload" as const, stepIndex } : {}),
+        id: instance.id,
+        plugin: {
+          id: definition.id,
+        },
+        defaultLocale: definition.defaultLocale,
+        paramsSchema: { type: "object", properties: exposed },
+        messages: Object.fromEntries(
+          Object.entries(definition.messages).map(([locale, dictionary]) => [
+            locale,
+            Object.fromEntries(
+              Object.entries(dictionary).filter(([key]) => keys.has(key)),
+            ),
+          ]),
+        ),
+      });
+    }
+    return result;
   }
   async pluginUsages(
     pluginId: string,

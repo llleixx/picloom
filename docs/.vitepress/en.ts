@@ -122,6 +122,7 @@ const reference = [
         link: "/reference/settings",
       },
       { text: "HTTP API", link: "/reference/http-api" },
+      { text: "API operations", link: "/reference/api-operations" },
       {
         text: "Official Plugins",
         link: "/reference/plugins",

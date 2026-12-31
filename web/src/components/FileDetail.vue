@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import type { FileView } from "../../../shared/api";
 import {
-  api,
+  callApi,
   ApiError,
   errorMessage,
   errorText,
@@ -34,7 +34,8 @@ import {
 } from "@/lib/api";
 import { date, size, fileStatus } from "@/lib/utils";
 import ImagePreview from "./ImagePreview.vue";
-import type { OperationsView } from "../../../shared/config";
+import { apiPath } from "@/lib/api-contract";
+import { removeFiles } from "@/lib/library-api";
 const props = defineProps<{
     id: string;
     sourceId?: string;
@@ -52,7 +53,7 @@ const props = defineProps<{
 const detail = useQuery({
   queryKey: ["file", props.id],
   queryFn: ({ signal }) =>
-    api<FileView>("/api/files/" + encodeURIComponent(props.id), { signal }),
+    callApi("getFile", { params: { id: props.id }, signal }),
   refetchInterval: (query) =>
     query.state.data?.status === "deleting" ||
     query.state.data?.status === "deleted" ||
@@ -73,9 +74,7 @@ async function restoreAccess() {
   restoring.value = true;
   operationError.value = "";
   try {
-    await api("/api/files/" + encodeURIComponent(props.id) + "/unblock", {
-      method: "POST",
-    });
+    await callApi("unblockFile", { params: { id: props.id } });
     await detail.refetch();
     await queryClient.invalidateQueries({ queryKey: ["files"] });
   } catch (error) {
@@ -89,10 +88,7 @@ const operations = useQuery({
   enabled: isAdmin,
   queryKey: ["operations", props.id],
   queryFn: ({ signal }) =>
-    api<OperationsView>(
-      "/api/files/" + encodeURIComponent(props.id) + "/operations",
-      { signal },
-    ),
+    callApi("getFileOperations", { params: { id: props.id }, signal }),
   refetchInterval: (query) =>
     file.value?.status === "deleting" ||
     query.state.data?.tasks.some((t) =>
@@ -194,7 +190,7 @@ async function retryTask(id: string) {
   retrying.value = id;
   operationError.value = "";
   try {
-    await api("/api/tasks/" + id + "/retry", { method: "POST" });
+    await callApi("retryTask", { params: { id } });
     await operations.refetch();
     await detail.refetch();
     await queryClient.invalidateQueries({ queryKey: ["files"] });
@@ -292,55 +288,34 @@ async function remove() {
   deleting.value = true;
   deleteError.value = "";
   try {
-    const sourceOnly =
-      !replicaTarget.value && props.sourceId && !deleteWhole.value;
+    const id = props.id;
     if (replicaTarget.value) {
-      const target = `/api/files/${encodeURIComponent(props.id)}/replicas/${encodeURIComponent(replicaTarget.value)}`;
-      await api(
-        removalMode.value === "detach"
-          ? `${target}/detach`
-          : `${target}?includeLast=true`,
-        {
-          method: removalMode.value === "detach" ? "POST" : "DELETE",
-          ...(removalMode.value === "detach"
-            ? {
-                body: JSON.stringify({
-                  confirm: true,
-                  includeLast: true,
-                }),
-              }
-            : {}),
-        },
-      );
-    } else if (sourceOnly) {
-      const result = await api<import("../../../shared/api").BatchDeleteResult>(
-        removalMode.value === "detach"
-          ? "/api/files/batch-detach"
-          : "/api/files/batch-delete",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            ids: [props.id],
-            confirm: true,
-            sourceId: props.sourceId,
-            includeLast: true,
-          }),
-        },
-      );
+      const params = { id, replicaId: replicaTarget.value };
+      if (removalMode.value === "detach")
+        await callApi("detachReplica", {
+          params,
+          body: { confirm: true, includeLast: true },
+        });
+      else
+        await callApi("deleteReplica", {
+          params,
+          query: { includeLast: true },
+        });
+    } else if (props.sourceId && !deleteWhole.value) {
+      const result = await removeFiles(removalMode.value, {
+        ids: [id],
+        sourceId: props.sourceId,
+        includeLast: true,
+      });
       if (!result.results[0]?.accepted)
         throw new Error(errorMessage(result.results[0]?.error));
     } else {
-      await api(
-        "/api/files/" +
-          encodeURIComponent(props.id) +
-          (removalMode.value === "detach" ? "/detach" : ""),
-        {
-          method: removalMode.value === "detach" ? "POST" : "DELETE",
-          ...(removalMode.value === "detach"
-            ? { body: JSON.stringify({ confirm: true }) }
-            : {}),
-        },
-      );
+      if (removalMode.value === "detach")
+        await callApi("detachFile", {
+          params: { id },
+          body: { confirm: true },
+        });
+      else await callApi("deleteFile", { params: { id } });
       queryClient.setQueryData<FileView>(["file", props.id], (old) =>
         old
           ? {
@@ -473,7 +448,7 @@ async function remove() {
             <ImagePreview
               :src="
                 file.status === 'blocked'
-                  ? `/api/files/${encodeURIComponent(file.id)}/preview`
+                  ? apiPath('previewFile', { id: file.id })
                   : file.url
               "
               :contain="true"

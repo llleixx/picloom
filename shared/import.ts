@@ -1,3 +1,9 @@
+import type { Static } from "@sinclair/typebox";
+import type {
+  importInput,
+  importResult,
+} from "./contracts/administration-schemas";
+
 export const importMimeTypes = [
   "image/jpeg",
   "image/png",
@@ -7,25 +13,10 @@ export const importMimeTypes = [
   "image/avif",
   "image/tiff",
 ] as const;
-export interface ImportInput {
-  publicPrefix: string;
-  scope?: string;
-  /** Leading storage-key directories omitted from the public path; defaults to 0. */
-  stripDirectories?: number;
-  cursor?: string;
+export type ImportInput = Omit<Static<typeof importInput>, "mimeTypes"> & {
   mimeTypes: string[];
-}
-export interface ImportResult {
-  scanned: number;
-  imported: number;
-  skipped: number;
-  existing: number;
-  unsupported: number;
-  conflicts: number;
-  failed: number;
-  issues: Array<{ logicalKey: string; code: string }>;
-  nextCursor: string | null;
-}
+};
+export type ImportResult = Static<typeof importResult>;
 export function imageMimeFromKey(key: string): string | null {
   const ext = key.split(".").at(-1)?.toLowerCase();
   return (

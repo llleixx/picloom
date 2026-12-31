@@ -5,9 +5,9 @@ import { canManageUser } from "../../../shared/roles";
 import { ref, reactive, computed } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { Plus } from "lucide-vue-next";
-import { api, errorText, queryClient, session, notify } from "@/lib/api";
+import { callApi, errorText, queryClient, session, notify } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import type { UserView, UploadProfileView } from "../../../shared/api";
+import type { UserView } from "../../../shared/api";
 import {
   Dialog,
   DialogContent,
@@ -30,23 +30,20 @@ const canEdit = (user: UserView) =>
   canManageUser(session.value?.user.role, user.role);
 const page = ref(1),
   search = ref(""),
-  status = ref("");
-const query = computed(() =>
-  new URLSearchParams({
-    limit: "30",
-    offset: String((page.value - 1) * 30),
-    q: search.value,
-    status: status.value,
-  }).toString(),
-);
+  status = ref<"" | "active" | "disabled">("");
+const query = computed(() => ({
+  limit: 30,
+  offset: (page.value - 1) * 30,
+  q: search.value,
+  status: status.value,
+}));
 const users = useQuery({
   queryKey: computed(() => ["users", query.value]),
-  queryFn: () =>
-    api<{ items: UserView[]; total: number }>("/api/users?" + query.value),
+  queryFn: ({ signal }) => callApi("listUsers", { query: query.value, signal }),
 });
 const profiles = useQuery({
   queryKey: ["profiles"],
-  queryFn: () => api<UploadProfileView[]>("/api/upload-profiles"),
+  queryFn: ({ signal }) => callApi("listUploadProfiles", { signal }),
 });
 const deleting = ref<UserView | null>(null);
 const open = ref(false),
@@ -98,22 +95,24 @@ async function save() {
   busy.value = true;
   error.value = "";
   try {
-    await api("/api/users" + (draft.id ? "/" + draft.id : ""), {
-      method: draft.id ? "PUT" : "POST",
-      body: JSON.stringify({
-        maxUploadBytes:
-          draft.maxSizeMiB === ""
-            ? null
-            : Math.round(Number(draft.maxSizeMiB) * 1048576),
-        dailyUploadLimit:
-          draft.dailyLimit === "" ? null : Number(draft.dailyLimit),
-        username: draft.username,
-        ...(!draft.id ? { password: draft.password } : {}),
-        role: draft.role,
-        status: draft.status,
-        profileIds: draft.profileIds,
-      }),
-    });
+    const body = {
+      maxUploadBytes:
+        draft.maxSizeMiB === ""
+          ? null
+          : Math.round(Number(draft.maxSizeMiB) * 1048576),
+      dailyUploadLimit:
+        draft.dailyLimit === "" ? null : Number(draft.dailyLimit),
+      role: draft.role,
+      status: draft.status,
+      profileIds: draft.profileIds,
+    };
+    if (draft.id) {
+      await callApi("updateUser", { params: { id: draft.id }, body });
+    } else {
+      await callApi("createUser", {
+        body: { ...body, username: draft.username, password: draft.password },
+      });
+    }
     // Password reset and account details are separate operations.
     if (draft.id && draft.password) {
       guard.markClean({ ...snapshot(), password: false });
@@ -134,7 +133,7 @@ async function remove() {
   busy.value = true;
   error.value = "";
   try {
-    await api(`/api/users/${deleting.value.id}`, { method: "DELETE" });
+    await callApi("deleteUser", { params: deleting.value });
     deleting.value = null;
     if (page.value > 1 && users.data.value?.items.length === 1) page.value--;
     await Promise.all(
@@ -155,9 +154,9 @@ async function resetPassword() {
   resetting.value = true;
   error.value = "";
   try {
-    await api(`/api/users/${draft.id}/password`, {
-      method: "POST",
-      body: JSON.stringify({ password: draft.password }),
+    await callApi("resetPassword", {
+      params: { id: draft.id },
+      body: { password: draft.password },
     });
     draft.password = "";
     if (guard.dirty.value) notify({ key: "ui.saved" });

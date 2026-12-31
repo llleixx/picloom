@@ -6,8 +6,8 @@ import { t } from "@/lib/i18n";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { Button } from "@/components/ui/button";
-import type { UploadProfileView, UploadDefaults } from "../../../shared/api";
-import { session, api, errorMessage, errorText, notify } from "@/lib/api";
+import { listUploadProfiles } from "@/lib/library-api";
+import { session, callApi, errorMessage, errorText, notify } from "@/lib/api";
 import { size } from "@/lib/utils";
 import {
   getUploadQueue,
@@ -52,8 +52,7 @@ watch(
 );
 const profiles = useQuery({
   queryKey: computed(() => ["profiles", session.value?.user.id ?? "guest"]),
-  queryFn: ({ signal }) =>
-    api<UploadProfileView[]>("/api/upload-profiles", { signal }),
+  queryFn: ({ signal }) => listUploadProfiles(signal),
   enabled: open,
 });
 const defaults = useQuery({
@@ -61,8 +60,7 @@ const defaults = useQuery({
     "upload-defaults",
     session.value?.user.id ?? "guest",
   ]),
-  queryFn: ({ signal }) =>
-    api<UploadDefaults>("/api/upload-defaults", { signal }),
+  queryFn: ({ signal }) => callApi("getUploadDefaults", { signal }),
   enabled: open,
 });
 const preferenceKey = computed(

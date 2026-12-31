@@ -1,3 +1,4 @@
+import { assertResponseContract } from "./response-contract";
 import { isolatedPostgres } from "./postgres-fixture";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -51,6 +52,7 @@ export async function fixture(faults: Faults = {}, databaseUrl = "") {
     const result = await handle(
       new Request("http://localhost" + path, { method, headers, body }),
     );
+    await assertResponseContract(method, path, result);
     if (path === "/api/uploads" && method === "POST" && result.ok) {
       const value = await result.clone().json();
       uploadKeys.set(value.id, value.uploadKey);

@@ -16,7 +16,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import {
-  api,
+  callApi,
   copy,
   errorText,
   errorValue,
@@ -28,7 +28,6 @@ import PluginConfigurationEditor from "@/components/PluginConfigurationEditor.vu
 import PipelinePicker from "@/components/PipelinePicker.vue";
 import {
   localizePackage,
-  type GroupView,
   type PackageView,
   type ProfileEditor as ProfileView,
 } from "../../../shared/config";
@@ -37,7 +36,7 @@ import {
   validatePublicPrefix,
 } from "../../../shared/web-routes";
 import { publicPrefixMessage } from "@/lib/utils";
-import type { UploadProfileView, UploadDefaults } from "../../../shared/api";
+import { listUploadProfiles } from "@/lib/library-api";
 const formats = [
   "image/jpeg",
   "image/png",
@@ -49,22 +48,17 @@ const formats = [
 ];
 const profiles = useQuery({
   queryKey: ["profiles"],
-  queryFn: ({ signal }) =>
-    api<UploadProfileView[]>("/api/upload-profiles", { signal }),
+  queryFn: ({ signal }) => listUploadProfiles(signal),
 });
 const defaults = useQuery({
   queryKey: ["upload-defaults"],
-  queryFn: ({ signal }) =>
-    api<UploadDefaults>("/api/upload-defaults", { signal }),
+  queryFn: ({ signal }) => callApi("getUploadDefaults", { signal }),
 });
 const savingDefault = ref(false);
 async function setSiteDefault(profileId: string | null) {
   savingDefault.value = true;
   try {
-    await api("/api/site-upload-default", {
-      method: "PUT",
-      body: JSON.stringify({ profileId }),
-    });
+    await callApi("setSiteUploadDefault", { body: { profileId } });
     await queryClient.invalidateQueries({ queryKey: ["upload-defaults"] });
     await refresh();
   } catch (e) {
@@ -75,11 +69,11 @@ async function setSiteDefault(profileId: string | null) {
 }
 const groups = useQuery({
   queryKey: ["groups"],
-  queryFn: ({ signal }) => api<GroupView[]>("/api/storage-groups", { signal }),
+  queryFn: ({ signal }) => callApi("listStorageGroups", { signal }),
 });
 const plugins = useQuery({
   queryKey: ["plugins"],
-  queryFn: ({ signal }) => api<PackageView[]>("/api/plugins", { signal }),
+  queryFn: ({ signal }) => callApi("listPlugins", { signal }),
   select: computed(() => {
     const language = locale.value;
     return (items: PackageView[]) =>
@@ -142,25 +136,17 @@ const {
 } = useConfigurationEditor<ProfileView>({
   async load(id, signal) {
     prefixTouched.value = false;
-    if (id)
-      return api<ProfileView>(
-        "/api/upload-profiles/" + encodeURIComponent(id),
-        { signal },
-      );
+    if (id) return callApi("getUploadProfile", { params: { id }, signal });
     const available =
       plugins.data.value ?? (await plugins.refetch()).data ?? [];
-    const randomPkg = available.find((p) => p.id === "builtin.random-path");
+    const pathPlugin = available.find((p) => p.kind === "path");
     return {
       id: "",
       name: "",
       publicPrefix: "/i/",
-      path: randomPkg
-        ? createPluginDraft(randomPkg)
-        : {
-            pluginId: "builtin.random-path",
-            version: "1.0.0",
-            config: { directoryDepth: 2 },
-          },
+      path: pathPlugin
+        ? createPluginDraft(pathPlugin)
+        : { pluginId: "", version: "", config: {} },
       storageGroupId: "",
       enabled: true,
       allowGuestUpload: false,
@@ -177,13 +163,12 @@ const {
     return !validatePublicPrefix(p.publicPrefix);
   },
   async save(p) {
-    const saved = await api<ProfileView>(
-      "/api/upload-profiles" + (p.id ? "/" + p.id : ""),
-      {
-        method: p.id ? "PUT" : "POST",
-        body: JSON.stringify({ ...p, expectedVersion: p.configVersion }),
-      },
-    );
+    const saved = p.id
+      ? await callApi("updateUploadProfile", {
+          params: { id: p.id },
+          body: { ...p, expectedVersion: p.configVersion },
+        })
+      : await callApi("createUploadProfile", { body: p });
     if (!saved.path.ready)
       return {
         draft: saved,
@@ -196,7 +181,7 @@ async function remove() {
   busy.value = true;
   error.value = "";
   try {
-    await api("/api/upload-profiles/" + deleting.value, { method: "DELETE" });
+    await callApi("deleteUploadProfile", { params: { id: deleting.value } });
     deleting.value = "";
     await refresh();
     notify({ key: "ui.deleted" });

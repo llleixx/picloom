@@ -8,7 +8,7 @@ import defaultTheme from "../../themes/default/src/index";
 import defaultStyles from "../../themes/default/src/style.css?url";
 import { createThemeRuntime } from "./themes/context";
 import type { Page, ThemeModule } from "@picloom/theme-sdk";
-import { api, ApiError, errorText, session } from "./lib/api";
+import { callApi, ApiError, errorText, session } from "./lib/api";
 import { t } from "./lib/i18n";
 
 const builtinDefaultView: ThemeView = {
@@ -93,15 +93,15 @@ async function render() {
   let warning = "";
   if (!forceDefault) {
     try {
-      view = await api<ThemeView>(
-        preview
-          ? `/api/themes/${encodeURIComponent(previewId)}/versions/${encodeURIComponent(previewVersion)}/preview`
-          : requestedTheme
-            ? `/api/theme?theme=${encodeURIComponent(requestedTheme)}`
-            : "/api/theme",
-        {},
-        preview,
-      );
+      view = preview
+        ? await callApi("previewTheme", {
+            params: { id: previewId, version: previewVersion },
+          })
+        : await callApi(
+            "getTheme",
+            { query: { theme: requestedTheme || undefined } },
+            false,
+          );
     } catch (e) {
       warning =
         errorText(e) +

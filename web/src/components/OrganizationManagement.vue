@@ -27,14 +27,8 @@ import {
 } from "@/components/ui/dialog";
 import OrganizationOwner from "@/components/OrganizationOwner.vue";
 import ImagePreview from "@/components/ImagePreview.vue";
-import {
-  api,
-  response,
-  errorText,
-  copy,
-  queryClient,
-  session,
-} from "@/lib/api";
+import { callApi, errorText, copy, queryClient, session } from "@/lib/api";
+import { listPage } from "@/lib/library-api";
 import { t } from "@/lib/i18n";
 import type { TagView, CollectionView } from "../../../shared/organization";
 const route = useRoute(),
@@ -49,8 +43,8 @@ const ownerId = computed(() =>
 );
 const search = ref(""),
   offset = ref(0),
-  sort = ref("name"),
-  order = ref("asc");
+  sort = ref<"name" | "createdAt">("name"),
+  order = ref<"asc" | "desc">("asc");
 const sortOptions = computed(() => [
   { value: "name.asc", label: t("organization.nameAscending") },
   { value: "name.desc", label: t("organization.nameDescending") },
@@ -60,7 +54,14 @@ const sortOptions = computed(() => [
 const sorting = computed({
   get: () => `${sort.value}.${order.value}`,
   set: (value: string) => {
-    [sort.value, order.value] = value.split(".") as [string, string];
+    const [field, direction] = value.split(".");
+    if (
+      (field === "name" || field === "createdAt") &&
+      (direction === "asc" || direction === "desc")
+    ) {
+      sort.value = field;
+      order.value = direction;
+    }
   },
 });
 const sortLabel = computed(
@@ -90,23 +91,20 @@ const list = useQuery({
     sort.value,
     order.value,
   ]),
-  queryFn: async ({ signal }) => {
-    const p = new URLSearchParams({
-      q: search.value,
-      limit: "24",
-      offset: String(offset.value),
-    });
-    if (owner.value !== "me") p.set("owner", owner.value);
-    if (kind.value === "collections") {
-      p.set("sort", sort.value);
-      p.set("order", order.value);
-    }
-    const res = await response(`/api/${kind.value}?${p}`, { signal });
-    return {
-      items: (await res.json()) as (TagView | CollectionView)[],
-      total: Number(res.headers.get("X-Total-Count") ?? 0),
-    };
-  },
+  queryFn: ({ signal }) =>
+    listPage(
+      kind.value === "tags" ? "listTags" : "listCollections",
+      {
+        q: search.value,
+        limit: 24,
+        offset: offset.value,
+        owner: owner.value === "me" ? undefined : owner.value,
+        ...(kind.value === "collections"
+          ? { sort: sort.value, order: order.value }
+          : {}),
+      },
+      signal,
+    ),
 });
 const editing = ref(false),
   removing = ref(false),
@@ -162,19 +160,22 @@ async function save() {
   busy.value = true;
   error.value = "";
   try {
-    await api(
-      `/api/${kind.value}${target.value ? "/" + target.value.id : ""}`,
-      {
-        method: target.value ? "PATCH" : "POST",
-        body: JSON.stringify({
-          name: name.value,
-          ...(kind.value === "collections"
-            ? { description: description.value }
-            : {}),
-          ...(!target.value ? { ownerId: ownerId.value } : {}),
-        }),
-      },
-    );
+    const body = {
+      name: name.value,
+      ...(kind.value === "collections"
+        ? { description: description.value }
+        : {}),
+    };
+    if (target.value) {
+      await callApi(kind.value === "tags" ? "updateTag" : "updateCollection", {
+        params: target.value,
+        body,
+      });
+    } else {
+      await callApi(kind.value === "tags" ? "createTag" : "createCollection", {
+        body: { ...body, ownerId: ownerId.value },
+      });
+    }
     editing.value = false;
     await queryClient.invalidateQueries({ queryKey: ["organization"] });
   } catch (e) {
@@ -188,7 +189,9 @@ async function remove() {
   busy.value = true;
   error.value = "";
   try {
-    await api(`/api/${kind.value}/${target.value.id}`, { method: "DELETE" });
+    await callApi(kind.value === "tags" ? "deleteTag" : "deleteCollection", {
+      params: target.value,
+    });
     removing.value = false;
     await Promise.all(
       ["organization", "files", "file"].map((key) =>

@@ -1,5 +1,4 @@
-export interface BackupView {
-  id: string;
-  createdAt: number;
-  byteSize: number;
-}
+import type { Static } from "@sinclair/typebox";
+import type { backup } from "./contracts/administration-schemas";
+
+export type BackupView = Static<typeof backup>;

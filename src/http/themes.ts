@@ -1,3 +1,5 @@
+import { defaultThemeManifest } from "../../shared/default-theme";
+import type { Route } from "./contracts";
 import type { Themes } from "../themes/manager";
 import type { Marketplace } from "../core/marketplace";
 import { THEME_PACKAGE_LIMIT } from "../infra/package-staging";
@@ -19,19 +21,16 @@ export async function themeRequest(
   themes: Themes,
   marketplace: Marketplace,
   req: Request,
-  path: string,
+  op: Route,
   body: () => Promise<Record<string, unknown>>,
-): Promise<Response> {
-  const method = req.method;
-  if (path === "/api/themes" && method === "GET") {
+): Promise<Response | null> {
+  if (op.id === "listThemes") {
     return json(themes.list());
   }
-  if (path === "/api/theme" && method === "PUT") {
+  if (op.id === "activateTheme") {
     const b = await body();
     if (b.id === null) {
-      return json(
-        await themes.activate({ id: "builtin.default", version: "1.0.0" }),
-      );
+      return json(await themes.activate(defaultThemeManifest));
     }
     strings(b, ["id", "version"]);
     return json(
@@ -41,7 +40,7 @@ export async function themeRequest(
       }),
     );
   }
-  if (path === "/api/themes/inspect" && method === "POST") {
+  if (op.id === "inspectTheme") {
     return json(
       await themes.inspect(
         await readMultipartPackage(
@@ -52,7 +51,7 @@ export async function themeRequest(
       ),
     );
   }
-  if (path === "/api/themes/inspect-market" && method === "POST") {
+  if (op.id === "inspectMarketTheme") {
     const b = await body();
     strings(b, ["id", "version"]);
     return json(
@@ -63,43 +62,31 @@ export async function themeRequest(
       ),
     );
   }
-  if (path === "/api/themes/install" && method === "POST") {
+  if (op.id === "installTheme") {
     const b = await body();
     strings(b, ["ticket"]);
     return json(
       await themes.install(b.ticket as string, b.confirmTrusted === true),
-      201,
+      op.status,
     );
   }
-  const staged = path.match(/^\/api\/themes\/staged\/([a-f0-9-]+)$/);
-  if (staged && method === "DELETE") {
-    await themes.cancel(staged[1]!);
-    return json({ ok: true });
-  }
-  const route = path.match(
-    /^\/api\/themes\/([^/]+)\/versions\/([^/]+)(?:\/(config|preview|enabled))?$/,
-  );
-  if (route) {
-    const id = decodeURIComponent(route[1]!);
-    const version = decodeURIComponent(route[2]!);
-    const action = route[3];
-    if (action === "config" && method === "PUT") {
-      const b = await body();
-      return json(await themes.configure(id, version, b.config));
-    }
-    if (action === "enabled" && method === "PUT") {
-      const b = await body();
-      if (typeof b.enabled !== "boolean") {
-        throw new AppError("INVALID_INPUT", "Expected enabled");
-      }
-      return json(await themes.setEnabled(id, version, b.enabled));
-    }
-    if (action === "preview" && method === "GET") {
+  const id = op.params.id!,
+    version = op.params.version!;
+  switch (op.id) {
+    case "cancelThemeInspection":
+      await themes.cancel(op.params.ticket!);
+      return json({ ok: true });
+    case "configureTheme":
+      return json(await themes.configure(id, version, (await body()).config));
+    case "setThemeEnabled":
+      return json(
+        await themes.setEnabled(id, version, (await body()).enabled as boolean),
+      );
+    case "previewTheme":
       return json(themes.preview(id, version));
-    }
-    if (!action && method === "DELETE") {
+    case "uninstallTheme":
       return json(await themes.uninstall(id, version));
-    }
+    default:
+      return null;
   }
-  throw new AppError("NOT_FOUND", "Theme endpoint not found", 404);
 }

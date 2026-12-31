@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useDraftGuard } from "@/lib/draft-guard";
+import TokenPermissions from "@/components/TokenPermissions.vue";
 import DiscardChangesDialog from "@/components/DiscardChangesDialog.vue";
 import {
   Sheet,
@@ -19,28 +20,22 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import {
-  TOKEN_SCOPES,
-  type TokenScope,
-  type TokenView,
-  type UploadProfileView,
-  type UploadDefaults,
-} from "../../../shared/api";
-import { api, errorText, copy, queryClient } from "@/lib/api";
+import { type ApiTokenScope } from "../../../shared/api";
+import { listUploadProfiles } from "@/lib/library-api";
+import { callApi, errorText, copy, queryClient } from "@/lib/api";
+import { apiPath } from "@/lib/api-contract";
 import { date } from "@/lib/utils";
 const tokens = useQuery({
   queryKey: ["tokens"],
-  queryFn: ({ signal }) => api<TokenView[]>("/api/tokens", { signal }),
+  queryFn: ({ signal }) => callApi("listTokens", { signal }),
 });
 const profiles = useQuery({
   queryKey: ["profiles"],
-  queryFn: ({ signal }) =>
-    api<UploadProfileView[]>("/api/upload-profiles", { signal }),
+  queryFn: ({ signal }) => listUploadProfiles(signal),
 });
 const defaults = useQuery({
   queryKey: ["upload-defaults"],
-  queryFn: ({ signal }) =>
-    api<UploadDefaults>("/api/upload-defaults", { signal }),
+  queryFn: ({ signal }) => callApi("getUploadDefaults", { signal }),
 });
 const defaultProfile = ref(""),
   savingDefault = ref(false),
@@ -72,9 +67,8 @@ async function saveDefault() {
   defaultError.value = "";
   defaultSaved.value = false;
   try {
-    const value = await api<UploadDefaults>("/api/auth/upload-default", {
-      method: "PUT",
-      body: JSON.stringify({ profileId: defaultProfile.value || null }),
+    const value = await callApi("setUploadDefault", {
+      body: { profileId: defaultProfile.value || null },
     });
     queryClient.setQueryData(["upload-defaults"], value);
     await queryClient.invalidateQueries({ queryKey: ["upload-defaults"] });
@@ -87,7 +81,7 @@ async function saveDefault() {
 }
 const duration = ref("90"),
   customExpiry = ref(""),
-  scopes = ref<TokenScope[]>(["files:upload"]),
+  scopes = ref<ApiTokenScope[]>(["files:upload"]),
   canUpload = computed(() => scopes.value.includes("files:upload")),
   profileScope = ref("all"),
   restrictProfiles = computed(
@@ -99,6 +93,14 @@ const name = ref(""),
   error = ref(""),
   busy = ref(false),
   revokeId = ref("");
+const connection = computed(() =>
+  t("tokens.connection", {
+    origin: location.origin,
+    auth: "Authorization: Bearer <TOKEN>",
+    openapi: location.origin + apiPath("getOpenApi"),
+    permissions: location.origin + apiPath("getPermissions"),
+  }),
+);
 const revokeName = computed(() => {
   const token = tokens.data.value?.find((item) => item.id === revokeId.value);
   return token ? token.name + " · ••••" + token.hint : revokeId.value;
@@ -153,14 +155,13 @@ async function create() {
       error.value = t("tokens.selectProfiles");
       return;
     }
-    const value = await api<{ token: string }>("/api/tokens", {
-      method: "POST",
-      body: JSON.stringify({
+    const value = await callApi("createToken", {
+      body: {
         name: name.value,
         expiresAt,
         scopes: scopes.value,
         profileIds: restrictProfiles.value ? profileIds.value : null,
-      }),
+      },
     });
     open.value = false;
     secret.value = value.token;
@@ -176,7 +177,7 @@ async function revoke() {
   busy.value = true;
   error.value = "";
   try {
-    await api("/api/tokens/" + revokeId.value, { method: "DELETE" });
+    await callApi("revokeToken", { params: { id: revokeId.value } });
     revokeId.value = "";
     await tokens.refetch();
   } catch (e) {
@@ -299,78 +300,57 @@ async function revoke() {
                     required
                 /></label>
               </div>
-              <fieldset>
-                <legend class="mb-2 text-sm font-medium">
-                  {{ t("tokens.scopes") }}
-                </legend>
-                <div class="grid gap-3 sm:grid-cols-2">
+              <TokenPermissions v-model="scopes">
+                <label v-if="canUpload" class="field"
+                  >{{ t("tokens.profileScope") }}
+                  <select v-model="profileScope" class="native-select">
+                    <option value="all">{{ t("tokens.allProfiles") }}</option>
+                    <option value="selected">
+                      {{ t("tokens.selectedProfiles") }}
+                    </option>
+                  </select>
+                </label>
+                <fieldset v-if="restrictProfiles" class="space-y-2">
+                  <legend class="mb-2 text-sm">
+                    {{ t("tokens.allowedProfiles") }}
+                  </legend>
+                  <p
+                    v-if="profiles.isPending.value"
+                    role="status"
+                    class="subtle"
+                  >
+                    {{ t("ui.loading") }}
+                  </p>
+                  <div
+                    v-else-if="profiles.error.value"
+                    role="alert"
+                    class="error-box flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <span>{{ errorText(profiles.error.value) }}</span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      @click="profiles.refetch()"
+                      >{{ t("ui.retry") }}</Button
+                    >
+                  </div>
+                  <p v-else-if="!profiles.data.value?.length" class="subtle">
+                    {{ t("configuration.empty") }}
+                  </p>
                   <label
-                    v-for="scope in TOKEN_SCOPES"
-                    :key="scope"
-                    class="flex cursor-pointer items-start gap-2 text-sm"
+                    v-for="profile in profiles.data.value"
+                    :key="profile.id"
+                    class="flex items-center gap-2 text-sm"
                   >
                     <input
-                      v-model="scopes"
+                      v-model="profileIds"
                       type="checkbox"
-                      class="mt-1"
-                      :value="scope"
-                    />
-                    <span>
-                      <span class="font-medium">{{
-                        t(`tokens.${scope}`)
-                      }}</span>
-                      <span class="block text-xs text-muted-foreground">{{
-                        t(`tokens.${scope}.hint`)
-                      }}</span>
-                    </span>
+                      :value="profile.id"
+                    />{{ profile.name }}
                   </label>
-                </div>
-              </fieldset>
-              <label v-if="canUpload" class="field"
-                >{{ t("tokens.profileScope") }}
-                <select v-model="profileScope" class="native-select">
-                  <option value="all">{{ t("tokens.allProfiles") }}</option>
-                  <option value="selected">
-                    {{ t("tokens.selectedProfiles") }}
-                  </option>
-                </select>
-              </label>
-              <fieldset v-if="restrictProfiles" class="space-y-2">
-                <legend class="mb-2 text-sm">
-                  {{ t("tokens.allowedProfiles") }}
-                </legend>
-                <p v-if="profiles.isPending.value" role="status" class="subtle">
-                  {{ t("ui.loading") }}
-                </p>
-                <div
-                  v-else-if="profiles.error.value"
-                  role="alert"
-                  class="error-box flex flex-wrap items-center justify-between gap-3"
-                >
-                  <span>{{ errorText(profiles.error.value) }}</span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    @click="profiles.refetch()"
-                    >{{ t("ui.retry") }}</Button
-                  >
-                </div>
-                <p v-else-if="!profiles.data.value?.length" class="subtle">
-                  {{ t("configuration.empty") }}
-                </p>
-                <label
-                  v-for="profile in profiles.data.value"
-                  :key="profile.id"
-                  class="flex items-center gap-2 text-sm"
-                >
-                  <input
-                    v-model="profileIds"
-                    type="checkbox"
-                    :value="profile.id"
-                  />{{ profile.name }}
-                </label>
-              </fieldset>
+                </fieldset>
+              </TokenPermissions>
             </fieldset>
             <p v-if="error" role="alert" class="error-box">{{ error }}</p>
           </div>
@@ -485,11 +465,18 @@ async function revoke() {
           :model-value="secret"
           readonly
           :aria-label="t('ui.newToken')"
-        /><Button @click="copy(secret)"
-          ><Copy />{{ t("ui.copyToken") }}</Button
-        ></DialogContent
-      ></Dialog
-    >
+        /><Button @click="copy(secret)"><Copy />{{ t("ui.copyToken") }}</Button>
+        <div class="min-w-0 space-y-3 border-t pt-4">
+          <p class="text-sm font-medium">{{ t("tokens.setup") }}</p>
+          <pre
+            class="rounded-md bg-muted p-3 text-xs leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]"
+            >{{ connection }}</pre>
+          <Button class="w-full" variant="outline" @click="copy(connection)">
+            <Copy />{{ t("tokens.copySetup") }}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
     <Dialog
       :open="!!revokeId"
       @update:open="

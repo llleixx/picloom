@@ -6,8 +6,7 @@ import AdminTabList from "@/components/AdminTabList.vue";
 import StatisticsPanel from "@/components/StatisticsPanel.vue";
 import BackupPanel from "@/components/BackupPanel.vue";
 import { useQuery } from "@tanstack/vue-query";
-import type { SystemStatus } from "../../../shared/api";
-import { api, errorText, errorMessage, notify } from "@/lib/api";
+import { callApi, errorText, errorMessage, notify } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { date, size } from "@/lib/utils";
 import {
@@ -29,7 +28,7 @@ function selectTab(view: string) {
 }
 const query = useQuery({
   queryKey: ["system-status"],
-  queryFn: () => api<SystemStatus>("/api/system/status"),
+  queryFn: ({ signal }) => callApi("getStatus", { signal }),
   staleTime: 0,
   refetchInterval: (q) => (q.state.data?.local.calculating ? 1500 : 60000),
 });
@@ -41,7 +40,7 @@ async function clearCache() {
   clearing.value = true;
   clearError.value = "";
   try {
-    await api("/api/system/cache/clear", { method: "POST" });
+    await callApi("clearCache", {});
     confirmClear.value = false;
     notify({ key: "system.cacheCleared" });
     await query.refetch();

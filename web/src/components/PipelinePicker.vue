@@ -1,25 +1,21 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useQuery } from "@tanstack/vue-query";
-import { api, errorText } from "@/lib/api";
+import { callApi, errorText } from "@/lib/api";
 import { t, locale } from "@/lib/i18n";
 import { Plus } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
 import PipelineSheet from "./PipelineSheet.vue";
-import {
-  localizePackage,
-  type PackageView,
-  type PipelineView,
-} from "../../../shared/config";
+import { localizePackage, type PackageView } from "../../../shared/config";
 const model = defineModel<string | null>({ required: true });
 const props = defineProps<{ kind: "upload" | "post_save" }>();
 const pipelines = useQuery({
   queryKey: ["pipelines"],
-  queryFn: ({ signal }) => api<PipelineView[]>("/api/pipelines", { signal }),
+  queryFn: ({ signal }) => callApi("listPipelines", { signal }),
 });
 const plugins = useQuery({
   queryKey: ["plugins"],
-  queryFn: ({ signal }) => api<PackageView[]>("/api/plugins", { signal }),
+  queryFn: ({ signal }) => callApi("listPlugins", { signal }),
   select: computed(() => {
     const language = locale.value;
     return (items: PackageView[]) =>

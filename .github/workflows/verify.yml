@@ -25,6 +25,7 @@ jobs:
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
+      - run: bun run api:check
       - run: bun run fmt:check
       - run: bun run lint
       - run: bun run typecheck
@@ -64,7 +65,7 @@ jobs:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - run: bun run test:postgres
-      - run: bun test --parallel=4 --no-orphans tests/import.test.ts tests/replacement.test.ts tests/concurrent-uploads.test.ts tests/user-deletion.test.ts
+      - run: bun test --parallel=4 --no-orphans tests/import.test.ts tests/replacement.test.ts tests/concurrent-uploads.test.ts tests/user-deletion.test.ts tests/site-access.test.ts tests/extension-access.test.ts tests/management-api.test.ts
         env:
           TEST_FIXTURE_POSTGRES_URL: ${{ env.TEST_POSTGRES_URL }}
 

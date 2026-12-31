@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useQuery } from "@tanstack/vue-query";
-import { api, errorText, queryClient, notify } from "@/lib/api";
+import { callApi, errorText, queryClient, notify } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { Plus } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import PipelineSheet from "@/components/PipelineSheet.vue";
 import type { PipelineView } from "../../../shared/config";
 const pipelines = useQuery({
   queryKey: ["pipelines"],
-  queryFn: ({ signal }) => api<PipelineView[]>("/api/pipelines", { signal }),
+  queryFn: ({ signal }) => callApi("listPipelines", { signal }),
 });
 const groups = computed(() =>
   (["access", "upload", "post_save"] as const)
@@ -43,9 +43,7 @@ async function duplicate(p: PipelineView) {
   busy.value = true;
   error.value = "";
   try {
-    const copy = await api<PipelineView>(`/api/pipelines/${p.id}/duplicate`, {
-      method: "POST",
-    });
+    const copy = await callApi("duplicatePipeline", { params: p });
     await queryClient.invalidateQueries({ queryKey: ["pipelines"] });
     edit(copy.id);
   } catch (e) {
@@ -59,7 +57,7 @@ async function remove() {
   busy.value = true;
   error.value = "";
   try {
-    await api("/api/pipelines/" + deleting.value.id, { method: "DELETE" });
+    await callApi("deletePipeline", { params: deleting.value });
     deleting.value = undefined;
     await queryClient.invalidateQueries({ queryKey: ["pipelines"] });
     notify({ key: "ui.deleted" });

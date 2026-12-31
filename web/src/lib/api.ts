@@ -1,3 +1,9 @@
+import {
+  apiRequest,
+  type ApiInput,
+  type ApiOutput,
+  type JsonOperation,
+} from "./api-contract";
 import { mimeLabels } from "../../../shared/upload-messages";
 import { isSiteAdmin } from "../../../shared/roles";
 import { t, formatNumber, type MessageKey } from "./i18n";
@@ -360,7 +366,7 @@ export async function getSession() {
   const value = await queryClient.fetchQuery({
     queryKey: ["session"],
     staleTime: 0,
-    queryFn: () => api<SessionView>("/api/auth/session", undefined, false),
+    queryFn: () => callApi("getSession", {}, false),
   });
   setSession(value);
   return value;
@@ -375,4 +381,12 @@ export async function copy(text: string, onCopied?: () => void) {
   }
   notify({ key: "ui.copied" });
   onCopied?.();
+}
+
+export function callApi<K extends JsonOperation>(
+  key: K,
+  options: ApiInput<K>,
+  expire = true,
+): Promise<ApiOutput<K>> {
+  return api<ApiOutput<K>>(...apiRequest(key, options), expire);
 }

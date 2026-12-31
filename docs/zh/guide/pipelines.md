@@ -40,7 +40,7 @@
 | 已勾选（默认）        | 传入 `800`           | `800`，本次覆盖固定配置     |
 | 取消勾选              | 不传或传入任意值     | `1600`，请求中的 `w` 被忽略 |
 
-上传时通过 [HTTP API](../reference/http-api.md#上传一张图片) 的 `params` 传入参数（如 `{"w":800}`）；访问时追加在公开链接查询字符串后（如 `?w=320`，也可在图片详情的「访问链接」分区拼接）。上传处理链与 `Access pipeline` 的参数勾选相互独立；同一处理链中多个步骤勾选同名参数时各自接收该值。参数说明见 [图片处理](../reference/plugins/sharp.md) 与 [水印](../reference/plugins/watermark.md)。
+可以[查询上传参数](../reference/http-api.md#parameters)获知当前配置开放了哪些字段。上传时通过 [HTTP API](../reference/http-api.md#上传一张图片) 的 `params` 传入参数（如 `{"w":800}`）；访问时追加在公开链接查询字符串后（如 `?w=320`，也可在图片详情的「访问链接」分区拼接）。上传处理链与 `Access pipeline` 的参数勾选相互独立；同一处理链中多个步骤勾选同名参数时各自接收该值。参数说明见 [图片处理](../reference/plugins/sharp.md) 与 [水印](../reference/plugins/watermark.md)。
 
 ## 不支持与执行失败
 

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
-import { api, response, errorText, queryClient } from "@/lib/api";
+import { listPage } from "@/lib/library-api";
+import { callApi, errorText, queryClient } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
-import type { OrganizationItem, TagView } from "../../../shared/organization";
+import type { OrganizationItem } from "../../../shared/organization";
 import { useOrganizationSearch } from "../../../themes/default/src/useOrganizationSearch";
 const props = withDefaults(
   defineProps<{
@@ -66,19 +67,12 @@ const list = useQuery({
     query.value,
     offset.value,
   ]),
-  queryFn: async ({ signal }) => {
-    const p = new URLSearchParams({
-      q: query.value,
-      limit: "50",
-      offset: String(offset.value),
-    });
-    if (props.owner !== undefined) p.set("owner", props.owner);
-    const res = await response(`/api/${props.kind}?${p}`, { signal });
-    return {
-      items: (await res.json()) as TagView[],
-      total: Number(res.headers.get("X-Total-Count") ?? 0),
-    };
-  },
+  queryFn: ({ signal }) =>
+    listPage(
+      props.kind === "tags" ? "listTags" : "listCollections",
+      { q: query.value, limit: 50, offset: offset.value, owner: props.owner },
+      signal,
+    ),
 });
 const loading = computed(
   () => pending.value || list.isPending.value || list.isFetching.value,
@@ -112,13 +106,12 @@ async function create() {
   busy.value = true;
   error.value = "";
   try {
-    const item = await api<TagView>(`/api/${props.kind}`, {
-      method: "POST",
-      body: JSON.stringify({
-        name: query.value,
-        ...(props.owner !== undefined ? { ownerId: props.owner } : {}),
-      }),
-    });
+    const item = await callApi(
+      props.kind === "tags" ? "createTag" : "createCollection",
+      {
+        body: { name: query.value, ownerId: props.owner },
+      },
+    );
     known.value.set(item.id, item);
     if (!model.value.includes(item.id)) toggle(item.id);
     search.value = "";

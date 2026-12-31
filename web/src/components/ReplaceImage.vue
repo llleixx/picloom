@@ -2,8 +2,9 @@
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
-import type { FileView, UploadProfileView } from "../../../shared/api";
-import { api, errorText, session, messageText } from "@/lib/api";
+import { listUploadProfiles } from "@/lib/library-api";
+import type { FileView } from "../../../shared/api";
+import { errorText, session, messageText } from "@/lib/api";
 import {
   dismissUpload,
   enqueue,
@@ -45,7 +46,7 @@ function choose() {
 }
 const profiles = useQuery({
   queryKey: computed(() => ["profiles", session.value?.user.id ?? "guest"]),
-  queryFn: () => api<UploadProfileView[]>("/api/upload-profiles"),
+  queryFn: ({ signal }) => listUploadProfiles(signal),
   enabled: open,
 });
 const profile = computed(() =>

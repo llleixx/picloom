@@ -56,7 +56,8 @@ import { identify } from "../infra/images";
 import { cacheKey, ImageCache } from "./cache";
 import type { UploadProfileView } from "../../shared/api";
 import {
-  isAdminSession,
+  hasSiteAccess,
+  verifySiteAccess,
   type Auth,
   type Identity,
   type UploadIdentity,
@@ -484,17 +485,21 @@ export class Files {
     return plan;
   }
   async owners(identity: Identity, limit: number, q: string) {
-    this.auth.requireAdmin(identity);
+    this.auth.requireAdmin(identity, "site:files");
     return this.db.read((r) => r.fileOwners(limit, q));
   }
   async uploadProfiles(
     identity: Identity | null,
-  ): Promise<UploadProfileView[]> {
-    const admin = isAdminSession(identity);
-    const profiles = await this.auth.allowedProfiles(identity);
+    onlyId?: string,
+  ): Promise<(UploadProfileView | Pick<UploadProfileView, "id" | "name">)[]> {
+    const admin = hasSiteAccess(identity, "site:configuration");
+    const profiles = (await this.auth.allowedProfiles(identity)).filter(
+      (p) => onlyId === undefined || p.id === onlyId,
+    );
     const limits = await this.auth.uploadLimits(identity);
     return Promise.all(
       profiles.map(async (p) => {
+        if (!("enabled" in p)) return p;
         let reason: string | null = null;
         let reasonCode: string | null = null;
         try {
@@ -1065,8 +1070,9 @@ export class Files {
       if (!transferred) release();
     }
   }
-  async unblock(id: string) {
+  async unblock(id: string, identity?: Identity) {
     await this.db.transaction(async (r) => {
+      if (identity) await verifySiteAccess(r, identity, "site:files");
       const file = requireValue(await r.file(id));
       if (file.status !== "blocked")
         throw new AppError("CONFLICT", "File is not blocked", 409);
@@ -1257,7 +1263,7 @@ export class Files {
     for (const id of ids) {
       try {
         if (scope) {
-          if (identity) this.auth.requireAdmin(identity);
+          if (identity) this.auth.requireAdmin(identity, "site:files");
           const replica = (await this.db.read((r) => r.replicas(id))).find(
             (r) => r.storage_instance_id === scope.sourceId,
           );
@@ -1265,6 +1271,7 @@ export class Files {
             id,
             requireValue(replica).id,
             scope.includeLast,
+            identity,
           );
         } else await this.delete(id, identity);
         results.push({ id, accepted: true });
@@ -1278,19 +1285,28 @@ export class Files {
     }
     return { results };
   }
-  async terminateReplica(fileId: string, replicaId: string) {
-    await this.tasks.terminateReplica(fileId, replicaId);
+  async terminateReplica(
+    fileId: string,
+    replicaId: string,
+    identity?: Identity,
+  ) {
+    await this.tasks.terminateReplica(fileId, replicaId, identity);
   }
 
-  async detach(id: string, replicaId?: string, includeLast = true) {
-    return this.tasks.detach(id, replicaId, includeLast);
+  async detach(
+    id: string,
+    replicaId?: string,
+    includeLast = true,
+    identity?: Identity,
+  ) {
+    return this.tasks.detach(id, replicaId, includeLast, identity);
   }
   async detachMany(
     ids: string[],
     identity?: Identity,
     scope?: { sourceId: string; includeLast: boolean },
   ) {
-    if (identity) this.auth.requireAdmin(identity);
+    if (identity) this.auth.requireAdmin(identity, "site:files");
     const results: import("../../shared/api").BatchDeleteResult["results"] = [];
     for (const id of ids) {
       try {
@@ -1301,7 +1317,7 @@ export class Files {
               ),
             )
           : undefined;
-        await this.detach(id, replica?.id, scope?.includeLast);
+        await this.detach(id, replica?.id, scope?.includeLast, identity);
         results.push({ id, accepted: true });
       } catch (error) {
         results.push({
@@ -1313,9 +1329,15 @@ export class Files {
     }
     return { results };
   }
-  async deleteReplica(fileId: string, replicaId: string, includeLast = true) {
+  async deleteReplica(
+    fileId: string,
+    replicaId: string,
+    includeLast = true,
+    identity?: Identity,
+  ) {
     let deletingFile = false;
     await this.tasks.manage(fileId, async (r) => {
+      if (identity) await verifySiteAccess(r, identity, "site:files");
       const file = requireValue(await r.file(fileId));
       const replica = requireValue(await r.replica(replicaId));
       if (replica.file_id !== fileId)

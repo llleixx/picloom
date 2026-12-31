@@ -103,7 +103,7 @@ export class PackageStageManager<M extends { id: string; version: string }> {
         this.staged.delete(ticket);
       } catch {
         console.error(
-          JSON.stringify({ event: "package_stage_cleanup_failed", ticket }),
+          JSON.stringify({ event: "package_stage_cleanup_failed" }),
         );
       }
     }

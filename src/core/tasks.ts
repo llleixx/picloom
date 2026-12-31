@@ -1,6 +1,7 @@
 import type { FileContext, Metadata } from "@picloom/plugin-sdk";
 import type { OrganizationUpdate } from "../../shared/organization";
 import type { Organization } from "./organization";
+import { verifySiteAccess, type Identity } from "./auth";
 import { messageText } from "../../shared/config";
 import { pluginErrorCode } from "./errors";
 import type { TemporarySpace } from "../infra/temporary-space";
@@ -159,8 +160,14 @@ export class TaskExecutor {
       }),
     );
   }
-  async detach(fileId: string, replicaId?: string, includeLast = true) {
+  async detach(
+    fileId: string,
+    replicaId?: string,
+    includeLast = true,
+    identity?: Identity,
+  ) {
     const whole = await this.manage(fileId, async (r) => {
+      if (identity) await verifySiteAccess(r, identity, "site:files");
       const file = requireValue(await r.file(fileId));
       const replicas = await r.replicas(fileId);
       const target = replicaId
@@ -208,10 +215,15 @@ export class TaskExecutor {
     }
     return { whole };
   }
-  async terminateReplica(fileId: string, replicaId: string) {
+  async terminateReplica(
+    fileId: string,
+    replicaId: string,
+    identity?: Identity,
+  ) {
     const deleted = await this.cleanupMutex.run(() =>
       this.mutex.run(() =>
         this.db.transaction(async (r) => {
+          if (identity) await verifySiteAccess(r, identity, "site:files");
           const replica = requireValue(await r.replica(replicaId));
           if (replica.file_id !== fileId)
             throw new AppError("NOT_FOUND", "Replica not found", 404);
@@ -289,10 +301,11 @@ export class TaskExecutor {
     }
     return null;
   }
-  async retry(id: string) {
+  async retry(id: string, identity?: Identity) {
     await this.cleanupMutex.run(() =>
       this.mutex.run(async () => {
         await this.db.transaction(async (r) => {
+          if (identity) await verifySiteAccess(r, identity, "site:operations");
           const task = requireValue(await r.task(id));
           const file = requireValue(await r.file(task.file_id));
           const problem = await this.retryError(r, task, file);

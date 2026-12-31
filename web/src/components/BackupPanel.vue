@@ -2,7 +2,15 @@
 import { computed, ref } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import type { BackupView } from "../../../shared/backup";
-import { api, errorText, notify, session, clearSession } from "@/lib/api";
+import { apiPath, type ApiOutput } from "@/lib/api-contract";
+import {
+  api,
+  callApi,
+  errorText,
+  notify,
+  session,
+  clearSession,
+} from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { date, size } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -17,7 +25,7 @@ const owner = computed(() => session.value?.user.role === "owner");
 const query = useQuery({
   queryKey: ["backups"],
   enabled: owner,
-  queryFn: () => api<BackupView[]>("/api/system/backups"),
+  queryFn: () => callApi("listBackups", {}),
 });
 const busy = ref(false),
   creating = ref(false),
@@ -41,7 +49,7 @@ async function run(action: () => Promise<unknown>) {
 function create() {
   action.value = "restore";
   creating.value = true;
-  return run(() => api("/api/system/backups", { method: "POST" })).finally(
+  return run(() => callApi("createBackup", {})).finally(
     () => (creating.value = false),
   );
 }
@@ -56,7 +64,7 @@ async function upload(event: Event) {
     return;
   }
   await run(async () => {
-    await api("/api/system/backups/upload", {
+    await api<ApiOutput<"uploadBackup">>(apiPath("uploadBackup"), {
       method: "POST",
       body: file,
       headers: { "content-type": "application/gzip" },
@@ -68,7 +76,7 @@ async function deleteBackup() {
   if (!selected.value) return;
   const id = selected.value.id;
   await run(async () => {
-    await api(`/api/system/backups/${id}`, { method: "DELETE" });
+    await callApi("deleteBackup", { params: { id } });
     selected.value = null;
   });
 }
@@ -77,9 +85,9 @@ async function restore() {
   busy.value = true;
   error.value = "";
   try {
-    await api(`/api/system/backups/${selected.value.id}/restore`, {
-      method: "POST",
-      headers: { "x-confirm-restore": "restore" },
+    await callApi("restoreBackup", {
+      params: { id: selected.value.id },
+      headers: { "X-Confirm-Restore": "restore" },
     });
     clearSession();
     window.location.assign("/login");
@@ -146,7 +154,7 @@ async function restore() {
         </div>
         <div class="flex gap-2">
           <Button variant="outline" size="sm" :disabled="busy" as-child
-            ><a :href="`/api/system/backups/${item.id}`" download>{{
+            ><a :href="apiPath('downloadBackup', { id: item.id })" download>{{
               t("backup.download")
             }}</a></Button
           >

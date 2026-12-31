@@ -1,3 +1,4 @@
+import { assertResponseContract } from "./response-contract";
 import { isolatedPostgres } from "./postgres-fixture";
 import { themePackage } from "./theme-fixtures";
 import { test, expect, spyOn } from "bun:test";
@@ -45,11 +46,13 @@ async function setup(
     value?: unknown,
     extra: Record<string, string> = {},
   ) {
-    const headers: Record<string, string> = {
-      cookie,
-      "x-csrf-token": csrf,
-      ...extra,
-    };
+    const headers: Record<string, string> = extra.authorization
+      ? extra
+      : {
+          cookie,
+          "x-csrf-token": csrf,
+          ...extra,
+        };
     let body: BodyInit | undefined;
     if (value instanceof FormData || value instanceof Blob) body = value;
     else if (value !== undefined) {
@@ -59,6 +62,7 @@ async function setup(
     const response = await runtime.fetch(
       new Request("http://localhost" + path, { method, headers, body }),
     );
+    await assertResponseContract(method, path, response);
     const bytes = new Uint8Array(await response.arrayBuffer());
     return {
       status: response.status,
@@ -271,26 +275,87 @@ async function restoreSite(sourceUrl?: string, targetUrl?: string) {
     await source.runtime.app.themes.configure("example.theme", "1.0.0", {
       heading: "Configured",
     });
-    const backup = await source.request("/api/system/backups", "POST");
+    const issue = async (
+      site: Awaited<ReturnType<typeof setup>>,
+      scope: string,
+    ) => {
+      const result = await site.request("/api/tokens", "POST", {
+        name: "backup client",
+        scopes: [scope],
+        expiresAt: null,
+      });
+      expect(result.status).toBe(201);
+      return { authorization: "Bearer " + result.json().token };
+    };
+    const other = await issue(source, "site:operations");
+    const sourceToken = await issue(source, "site:backups");
+    expect(
+      (await source.request("/api/system/backups", "GET", undefined, other))
+        .status,
+    ).toBe(403);
+    const backup = await source.request(
+      "/api/system/backups",
+      "POST",
+      undefined,
+      sourceToken,
+    );
     expect(backup.status).toBe(201);
     const id = backup.json().id;
     expect((await source.request("/api/auth/session")).status).toBe(200);
-    const download = await source.request("/api/system/backups/" + id);
+    const download = await source.request(
+      "/api/system/backups/" + id,
+      "GET",
+      undefined,
+      sourceToken,
+    );
     expect(download.status).toBe(200);
     target = await setup(parent, "target", "cd".repeat(32), targetUrl);
+    const targetToken = await issue(target, "site:backups");
     const added = await target.request(
       "/api/system/backups/upload",
       "POST",
       new Blob([download.bytes]),
+      targetToken,
     );
     expect(added.status).toBe(201);
+    expect(
+      (
+        await target.request(
+          `/api/system/backups/${added.json().id}/restore`,
+          "POST",
+          undefined,
+          targetToken,
+        )
+      ).status,
+    ).toBe(400);
     const restore = await target.request(
       `/api/system/backups/${added.json().id}/restore`,
       "POST",
       undefined,
-      { "x-confirm-restore": "restore" },
+      { ...targetToken, "x-confirm-restore": "restore" },
     );
     expect(restore.status).toBe(200);
+    // The restored snapshot replaces users and credentials, including token state.
+    expect(
+      (
+        await target.request(
+          "/api/system/backups",
+          "GET",
+          undefined,
+          targetToken,
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await target.request(
+          "/api/system/backups",
+          "GET",
+          undefined,
+          sourceToken,
+        )
+      ).status,
+    ).toBe(200);
     expect(await Bun.file(join(target.root, "database.sqlite")).exists()).toBe(
       !targetUrl,
     );

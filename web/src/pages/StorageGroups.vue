@@ -16,16 +16,15 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { api, errorText, notify, queryClient } from "@/lib/api";
-import type { InstanceView, GroupView } from "../../../shared/config";
+import { callApi, errorText, notify, queryClient } from "@/lib/api";
+import type { GroupView } from "../../../shared/config";
 const instances = useQuery({
   queryKey: ["sources"],
-  queryFn: ({ signal }) =>
-    api<InstanceView[]>("/api/storage-sources", { signal }),
+  queryFn: ({ signal }) => callApi("listStorageSources", { signal }),
 });
 const groups = useQuery({
   queryKey: ["groups"],
-  queryFn: ({ signal }) => api<GroupView[]>("/api/storage-groups", { signal }),
+  queryFn: ({ signal }) => callApi("listStorageGroups", { signal }),
 });
 const busy = ref(false),
   error = ref(""),
@@ -53,9 +52,7 @@ const {
   load(id, signal) {
     member.value = "";
     return id
-      ? api<GroupView>("/api/storage-groups/" + encodeURIComponent(id), {
-          signal,
-        })
+      ? callApi("getStorageGroup", { params: { id }, signal })
       : {
           id: "",
           name: "",
@@ -66,10 +63,12 @@ const {
         };
   },
   async save(g) {
-    await api("/api/storage-groups" + (g.id ? "/" + g.id : ""), {
-      method: g.id ? "PUT" : "POST",
-      body: JSON.stringify({ ...g, expectedVersion: g.configVersion }),
-    });
+    if (g.id)
+      await callApi("updateStorageGroup", {
+        params: { id: g.id },
+        body: { ...g, expectedVersion: g.configVersion },
+      });
+    else await callApi("createStorageGroup", { body: g });
   },
   refresh,
 });
@@ -92,7 +91,7 @@ async function remove() {
   busy.value = true;
   error.value = "";
   try {
-    await api("/api/storage-groups/" + deleting.value, { method: "DELETE" });
+    await callApi("deleteStorageGroup", { params: { id: deleting.value } });
     deleting.value = "";
     await refresh();
     notify({ key: "ui.deleted" });

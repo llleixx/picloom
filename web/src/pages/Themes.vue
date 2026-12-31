@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, shallowRef, onMounted, computed } from "vue";
-import { api, ApiError, errorText, notify } from "../lib/api";
+import { callApi, ApiError, errorText, notify } from "../lib/api";
 import { useDraftGuard } from "@/lib/draft-guard";
 import DiscardChangesDialog from "@/components/DiscardChangesDialog.vue";
 import defaultPreview from "@/assets/theme-default.jpg";
@@ -205,7 +205,7 @@ function themePath(theme: InstalledTheme, page: ThemePage) {
 
 async function load() {
   failedPreviews.value = {};
-  themes.value = await api<InstalledTheme[]>("/api/themes");
+  themes.value = await callApi("listThemes", {});
 }
 
 async function reloadThemes() {
@@ -283,9 +283,6 @@ function edit(theme: InstalledTheme) {
   open.value = true;
 }
 
-const versionPath = (m: Pick<ThemeManifest, "id" | "version">) =>
-  `/api/themes/${encodeURIComponent(m.id)}/versions/${encodeURIComponent(m.version)}`;
-
 async function inspect(file?: File) {
   if (!file || busy.value) return;
   inspected.value = null;
@@ -295,10 +292,7 @@ async function inspect(file?: File) {
     if (file.size > 20 * 1024 * 1024) {
       throw new Error(t("ui.packageExceeds20Mb"));
     }
-    inspected.value = await upload<PackageInspection<ThemeManifest>>(
-      "/api/themes/inspect",
-      file,
-    );
+    inspected.value = await upload("inspectTheme", file);
   });
 }
 
@@ -310,13 +304,9 @@ async function inspectMarket(item: RegistryThemePackage) {
   stagingId.value = `${item.id}@${item.version}`;
   try {
     await run("stage", async () => {
-      inspected.value = await api<PackageInspection<ThemeManifest>>(
-        "/api/themes/inspect-market",
-        {
-          method: "POST",
-          body: JSON.stringify({ id: item.id, version: item.version }),
-        },
-      );
+      inspected.value = await callApi("inspectMarketTheme", {
+        body: { id: item.id, version: item.version },
+      });
       stagedMarket.value = item;
     });
   } finally {
@@ -328,7 +318,9 @@ async function cancelInspect() {
   const current = inspected.value;
   if (!current) return;
   await run("cancel", async () => {
-    await api(`/api/themes/staged/${current.ticket}`, { method: "DELETE" });
+    await callApi("cancelThemeInspection", {
+      params: { ticket: current.ticket },
+    });
     inspected.value = null;
     stagedMarket.value = null;
     confirmed.value = false;
@@ -338,12 +330,8 @@ async function cancelInspect() {
 async function install() {
   if (!inspected.value || !confirmed.value) return;
   await run("install", async () => {
-    await api("/api/themes/install", {
-      method: "POST",
-      body: JSON.stringify({
-        ticket: inspected.value!.ticket,
-        confirmTrusted: true,
-      }),
+    await callApi("installTheme", {
+      body: { ticket: inspected.value!.ticket, confirmTrusted: true },
     });
     inspected.value = null;
     stagedMarket.value = null;
@@ -357,7 +345,7 @@ async function uninstall() {
   const target = removeTarget.value;
   if (!target) return;
   await run("uninstall", async () => {
-    await api(versionPath(target.manifest), { method: "DELETE" });
+    await callApi("uninstallTheme", { params: target.manifest });
     removeTarget.value = null;
     if (
       selected.value?.manifest.id === target.manifest.id &&
@@ -374,14 +362,14 @@ async function uninstall() {
 async function save() {
   const current = selected.value;
   if (!current) return;
-  await api(versionPath(current.manifest) + "/config", {
-    method: "PUT",
-    body: JSON.stringify({ config: config.value }),
+  await callApi("configureTheme", {
+    params: current.manifest,
+    body: { config: config.value },
   });
   if (draftEnabled.value !== current.enabled) {
-    await api(versionPath(current.manifest) + "/enabled", {
-      method: "PUT",
-      body: JSON.stringify({ enabled: draftEnabled.value }),
+    await callApi("setThemeEnabled", {
+      params: current.manifest,
+      body: { enabled: draftEnabled.value },
     });
   }
   await load();
@@ -391,9 +379,9 @@ async function save() {
 
 function toggleEnabled(theme: InstalledTheme, enabled: boolean) {
   return run("toggle", async () => {
-    await api(versionPath(theme.manifest) + "/enabled", {
-      method: "PUT",
-      body: JSON.stringify({ enabled }),
+    await callApi("setThemeEnabled", {
+      params: theme.manifest,
+      body: { enabled },
     });
     await load();
     syncSelected(theme.manifest);
@@ -403,17 +391,13 @@ function toggleEnabled(theme: InstalledTheme, enabled: boolean) {
 function makeDefault(theme: InstalledTheme, fromDrawer = false) {
   return run("default", async () => {
     if (fromDrawer && dirty.value) {
-      await api(versionPath(theme.manifest) + "/config", {
-        method: "PUT",
-        body: JSON.stringify({ config: config.value }),
+      await callApi("configureTheme", {
+        params: theme.manifest,
+        body: { config: config.value },
       });
     }
-    await api("/api/theme", {
-      method: "PUT",
-      body: JSON.stringify({
-        id: theme.manifest.id,
-        version: theme.manifest.version,
-      }),
+    await callApi("activateTheme", {
+      body: { id: theme.manifest.id, version: theme.manifest.version },
     });
     await load();
     syncSelected(theme.manifest);

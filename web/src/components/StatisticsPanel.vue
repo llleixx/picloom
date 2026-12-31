@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
-import type { SystemStatistics } from "../../../shared/api";
-import { api, errorText } from "@/lib/api";
+import type { ApiOutput } from "@/lib/api-contract";
+import { callApi, errorText } from "@/lib/api";
 import { t, formatNumber, locale } from "@/lib/i18n";
 import { localDayBoundaries, localDate } from "@/lib/date-range";
 import { date, size } from "@/lib/utils";
@@ -13,12 +13,11 @@ const composition = ref<"count" | "bytes">("bytes");
 const selectedDay = ref<number | null>(null);
 const query = useQuery({
   queryKey: computed(() => ["system-statistics", days.value]),
-  queryFn: () => {
-    const params = new URLSearchParams();
-    for (const boundary of localDayBoundaries(days.value))
-      params.append("boundary", String(boundary));
-    return api<SystemStatistics>(`/api/system/statistics?${params}`);
-  },
+  queryFn: ({ signal }) =>
+    callApi("getStatistics", {
+      signal,
+      query: { boundary: localDayBoundaries(days.value) },
+    }),
   refetchInterval: 60000,
 });
 const stats = computed(() => query.data.value);
@@ -37,7 +36,7 @@ const total = computed(
     ) ?? { count: 0, bytes: 0, unknown: 0 },
 );
 const value = (
-  d: SystemStatistics["trend"][number],
+  d: ApiOutput<"getStatistics">["trend"][number],
   origin: "upload" | "import",
 ) =>
   measure.value === "count"

@@ -12,9 +12,8 @@ import {
   ComboboxItem,
   ComboboxItemIndicator,
 } from "reka-ui";
-import { api, errorText, isAdmin, session } from "@/lib/api";
+import { callApi, errorText, isAdmin, session } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import type { UserView } from "../../../shared/api";
 const props = defineProps<{
   mineLabel: string;
   allLabel?: string;
@@ -35,15 +34,10 @@ const users = useQuery({
   ]),
   enabled: isAdmin,
   queryFn: async ({ signal }) => {
+    const query = { limit: 30, q: search.value };
     if (props.includeDeleted)
-      return api<Array<{ id: string; name: string }>>(
-        "/api/files/owners?limit=30&q=" + encodeURIComponent(search.value),
-        { signal },
-      );
-    const result = await api<{ items: UserView[] }>(
-      "/api/users?limit=30&q=" + encodeURIComponent(search.value),
-      { signal },
-    );
+      return callApi("listFileOwners", { query, signal });
+    const result = await callApi("listUsers", { query, signal });
     return result.items.map((user) => ({ id: user.id, name: user.username }));
   },
 });
