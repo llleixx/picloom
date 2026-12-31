@@ -1,5 +1,5 @@
 import { defaultThemeManifest } from "../../shared/default-theme";
-import type { Route } from "./contracts";
+import type { RequestRoute } from "./contracts";
 import type { Themes } from "../themes/manager";
 import type { Marketplace } from "../core/marketplace";
 import { THEME_PACKAGE_LIMIT } from "../infra/package-staging";
@@ -21,22 +21,21 @@ export async function themeRequest(
   themes: Themes,
   marketplace: Marketplace,
   req: Request,
-  op: Route,
-  body: () => Promise<Record<string, unknown>>,
+  op: RequestRoute,
 ): Promise<Response | null> {
   if (op.id === "listThemes") {
     return json(themes.list());
   }
   if (op.id === "activateTheme") {
-    const b = await body();
+    const b = await op.readBody();
     if (b.id === null) {
       return json(await themes.activate(defaultThemeManifest));
     }
     strings(b, ["id", "version"]);
     return json(
       await themes.activate({
-        id: b.id as string,
-        version: b.version as string,
+        id: b.id,
+        version: b.version,
       }),
     );
   }
@@ -52,18 +51,12 @@ export async function themeRequest(
     );
   }
   if (op.id === "inspectMarketTheme") {
-    const b = await body();
+    const b = await op.readBody();
     strings(b, ["id", "version"]);
-    return json(
-      await marketplace.stageTheme(
-        b.id as string,
-        b.version as string,
-        req.signal,
-      ),
-    );
+    return json(await marketplace.stageTheme(b.id, b.version, req.signal));
   }
   if (op.id === "installTheme") {
-    const b = await body();
+    const b = await op.readBody();
     strings(b, ["ticket"]);
     return json(
       await themes.install(b.ticket as string, b.confirmTrusted === true),
@@ -77,10 +70,12 @@ export async function themeRequest(
       await themes.cancel(op.params.ticket!);
       return json({ ok: true });
     case "configureTheme":
-      return json(await themes.configure(id, version, (await body()).config));
+      return json(
+        await themes.configure(id, version, (await op.readBody()).config),
+      );
     case "setThemeEnabled":
       return json(
-        await themes.setEnabled(id, version, (await body()).enabled as boolean),
+        await themes.setEnabled(id, version, (await op.readBody()).enabled),
       );
     case "previewTheme":
       return json(themes.preview(id, version));

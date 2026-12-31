@@ -1,11 +1,15 @@
 import { expect, test, spyOn } from "bun:test";
 import SwaggerParser from "@apidevtools/swagger-parser";
+import { PluginError } from "@picloom/plugin-sdk";
 import { SITE_SCOPES, TOKEN_SCOPES, type ApiTokenScope } from "../shared/api";
 import { account } from "../shared/contracts/account";
 import { administration } from "../shared/contracts/administration";
 import { library } from "../shared/contracts/library";
+import { Conflict } from "../src/core/errors";
 import { operations, operationFor } from "../src/http/contracts";
 import { handler } from "../src/http/app";
+import { Backups } from "../src/infra/backup";
+import { startRuntime } from "../src/runtime";
 import { fixture } from "./helpers";
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -53,9 +57,9 @@ test("public OpenAPI 3.1, route resolution and role requirements stay aligned", 
         for (const group of access) expect(group.length).toBeGreaterThan(0);
       }
       expect(spec.responses[String(operation.status ?? 200)]).toBeDefined();
-      if (operation.domainValidation === "expectedVersion") {
+      if (operation.validation === "versioned") {
         const body = spec.requestBody.content["application/json"].schema;
-        for (const variant of body.anyOf ?? [body])
+        for (const variant of body.oneOf ?? [body])
           expect(variant.required).toContain("expectedVersion");
         expect(spec.responses["409"]).toBeDefined();
       }
@@ -306,6 +310,65 @@ test("delegated writes log identifiers and outcome without request data", async 
       expect(JSON.stringify(events)).not.toContain(sensitive);
   } finally {
     info.mockRestore();
+    await f.close();
+  }
+});
+
+test("failed writes audit the HTTP status without logging exception messages", async () => {
+  const f = await fixture();
+  const { token, id } = await (
+    await f.request("/api/tokens", "POST", {
+      name: "audit",
+      scopes: ["site:operations", "site:backups"],
+    })
+  ).json();
+  await f.app.close();
+  const runtime = await startRuntime(f.overrides, { sweep: false });
+  const info = spyOn(console, "info").mockImplementation(() => {});
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  const clear = spyOn(runtime.app.files.cache, "clear");
+  const remove = spyOn(Backups.prototype, "delete");
+  const privateMessage = "private downstream error";
+  try {
+    for (const [operationId, method, path, action, fallback] of [
+      ["clearCache", "POST", "/cache/clear", clear, "INTERNAL"],
+      ["deleteBackup", "DELETE", "/backups/test", remove, "BACKUP_FAILED"],
+    ] as const) {
+      for (const [error, code, status] of [
+        [new Conflict(), "CONFLICT", 409],
+        [new PluginError("NETWORK", privateMessage), "PLUGIN_NETWORK", 502],
+        [new Error(privateMessage), fallback, 500],
+      ] as const) {
+        action.mockRejectedValueOnce(error);
+        const response = await runtime.fetch(
+          new Request("http://localhost/api/system" + path, {
+            method,
+            headers: { authorization: "Bearer " + token },
+          }),
+        );
+        const body = await response.json();
+        expect(response.status).toBe(status);
+        expect(body.error.code).toBe(code);
+        expect(JSON.stringify(body)).not.toContain(privateMessage);
+        expect(JSON.parse(String(info.mock.calls.at(-1)?.[0]))).toMatchObject({
+          event: "management_write",
+          operationId,
+          requestId: body.error.requestId,
+          tokenId: id,
+          status: response.status,
+        });
+      }
+    }
+    for (const sensitive of [token, privateMessage])
+      expect(JSON.stringify([info.mock.calls, log.mock.calls])).not.toContain(
+        sensitive,
+      );
+  } finally {
+    remove.mockRestore();
+    clear.mockRestore();
+    info.mockRestore();
+    log.mockRestore();
+    await runtime.close();
     await f.close();
   }
 });

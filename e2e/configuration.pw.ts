@@ -198,6 +198,41 @@ test("manage instances, groups, profiles and chains, then upload multiple copies
   expect(errors).toEqual([]);
 });
 
+test("new profiles reuse only the site default path plugin and version", async ({
+  page,
+  service,
+}) => {
+  await login(page, service.url);
+  await page.goto(service.url + "/app/config/profiles");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const plugin = page.getByLabel("Path plugin", { exact: true });
+  const details = page.getByLabel("Show details", { exact: true });
+  await button("Edit").click();
+  await plugin.selectOption("test.form@1.0.0");
+  await details.selectOption("true");
+  await page.getByLabel("Details", { exact: true }).fill("Site settings");
+  await page
+    .getByLabel("Secret items", { exact: true })
+    .fill('[{"token":"site-only"}]');
+  await button("Save").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await button("Create").click();
+  await expect(plugin).toHaveValue("test.form@1.0.0");
+  await expect(details).toHaveValue("false");
+  await expect(page.getByText("Saved value kept unless edited.")).toHaveCount(
+    0,
+  );
+  await button("Cancel").click();
+
+  await page.getByRole("button", { name: /^More actions for / }).click();
+  await page.getByRole("menuitem", { name: "Clear site default" }).click();
+  await expect(page.getByText("Site default", { exact: true })).toHaveCount(0);
+  await button("Create").click();
+  await expect(plugin).toHaveValue("");
+});
+
 test("schema form supports nested arrays, sensitive arrays and conditions, and keeps drafts on conflicts", async ({
   page,
   service,

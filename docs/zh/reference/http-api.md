@@ -62,7 +62,7 @@ curl --fail-with-body "$PICLOOM_URL/api/files" \
 | `organization` | 否   | 初始归类 JSON 字符串，如 `{"tagIds":["TAG_ID"],"collectionIds":["COLLECTION_ID"]}` |
 | `params`       | 否   | 请求参数 JSON 字符串（≤ 8192 字符），对应参数须已在上传处理链步骤中勾选开放        |
 
-multipart 文本字段单项不超过 64 KiB。`organization` 可关联本人已有的标签和集合，令牌仅需 `files:upload`。访客上传不支持归类；上传处理链与保存后处理链可继续调整注册用户图片的归类。若分片传输或导入期间某个目标分类被删除，发布时跳过该关联；初始提交无效或越权分类直接报错。
+multipart 文本字段单项不超过 64 KiB。`organization` 可关联本人已有的标签和集合，令牌仅需 `files:upload`。上传和存储源导入会分别对标签和集合 ID 去重，每类最多 100 个不同的 ID。访客上传不支持归类。上传处理链与保存后处理链可继续调整注册用户图片的归类。若分片传输或导入期间某个目标分类被删除，发布时跳过该关联；初始提交无效或越权分类直接报错。
 
 上传成功返回 HTTP `201`：
 
@@ -206,6 +206,20 @@ PICLOOM_CSRF=$(jq -r '.csrfToken' "$PICLOOM_AUTH_DIR/session.json")
 `scopes` 为非空且不重复的[权限名](../guide/access.md#api-令牌)数组。默认权限为 `["files:upload"]`，有效期默认 90 天。指定到期时间时传未来的 Unix 毫秒时间戳。传入 `profileIds` 数组时需有 `files:upload`，数组须非空且 ID 不能重复。使用 `site:files` 时省略个人文件权限，`profileIds` 省略或传 `null`。授予 `site:secrets` 时同时传入 `site:configuration`。非法组合返回 `400 INVALID_INPUT`。
 
 `/api/users` 下的用户管理接口接受 `site:users` 令牌。仅有此权限时可查询上传配置 ID 和名称，用于给用户分配配置。停用账户会撤销其会话与令牌。重置密码会使会话失效，保留令牌。删除账户会移除其凭据、标签和集合，保留图片与公开链接。
+
+`PUT /api/users/:id` 全量替换用户设置。先从 `GET /api/users` 读取目标用户，再提交以下五个字段，保留无需更改的值。缺少任何一项会返回 `400 INVALID_INPUT`，用户设置保持不变。
+
+```json
+{
+  "role": "member",
+  "status": "active",
+  "profileIds": ["PROFILE_ID"],
+  "maxUploadBytes": null,
+  "dailyUploadLimit": 8
+}
+```
+
+`profileIds: []` 清空显式分配，公开配置仍可使用。设为 `admin` 时传空数组。两个限额字段传 `null` 可取消对应的个人限制，站点和上传配置限制仍然生效。`dailyUploadLimit: 0` 禁止上传。创建用户时，除用户名、密码和角色外，其余字段可省略，默认启用账户、无显式分配、无个人限额。
 
 Owner 可管理 `admin` 与 `member`，Admin 仅可管理 `member`。Owner 账户本身不可通过 `/api/users*` 修改、重置密码或删除。
 

@@ -1,4 +1,5 @@
 import { Type as T, type TSchema } from "@sinclair/typebox";
+import { ORGANIZATION_LIMIT } from "../organization";
 
 export const str = T.String();
 export const int = T.Integer();
@@ -9,6 +10,13 @@ export const nullable = <S extends TSchema>(value: S) =>
   T.Union([value, T.Null()]);
 export const choices = <const A extends readonly string[]>(values: A) =>
   T.Unsafe<A[number]>({ type: "string", enum: [...values] });
+const organizationIds = T.Array(T.String({ minLength: 1 }), {
+  description: `Duplicate IDs are ignored. Supply at most ${ORGANIZATION_LIMIT} distinct IDs.`,
+});
+export const organization = T.Object(
+  { tagIds: opt(organizationIds), collectionIds: opt(organizationIds) },
+  { additionalProperties: false },
+);
 export const ok = T.Object({ ok: T.Literal(true) });
 export const id = T.Object({ id: str });
 export const page = {

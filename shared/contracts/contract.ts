@@ -19,8 +19,8 @@ export interface Contract {
   query?: TObject;
   headers?: TObject;
   body?: TSchema;
-  /** Leave these checks to the service to preserve its protocol-specific errors. */
-  domainValidation?: "body" | "expectedVersion";
+  /** Default to schema validation. Services may own all checks, or report version errors as conflicts. */
+  validation?: "service" | "versioned";
   consumes?: string;
   status?: number;
   produces?: string;

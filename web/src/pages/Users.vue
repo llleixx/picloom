@@ -104,7 +104,7 @@ async function save() {
         draft.dailyLimit === "" ? null : Number(draft.dailyLimit),
       role: draft.role,
       status: draft.status,
-      profileIds: draft.profileIds,
+      profileIds: draft.role === "member" ? draft.profileIds : [],
     };
     if (draft.id) {
       await callApi("updateUser", { params: { id: draft.id }, body });

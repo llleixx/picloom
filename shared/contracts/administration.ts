@@ -63,7 +63,7 @@ export const administration = {
     summary: ["Install a trusted staged plugin", "安装已暂存且受信任的插件"],
     description:
       "Installation runs plugin code on the server. Check the returned status for load failures. Existing configurations keep their current version until upgraded.",
-    domainValidation: "body",
+    validation: "service",
     body: schema.install,
     status: 201,
     response: schema.plugin,
@@ -180,7 +180,7 @@ export const administration = {
     path: "/api/themes/install",
     access: themes,
     summary: ["Install a trusted staged theme", "安装已暂存且受信任的主题"],
-    domainValidation: "body",
+    validation: "service",
     body: schema.install,
     status: 201,
     response: schema.installedTheme,
@@ -253,7 +253,7 @@ export const administration = {
     response: schema.storageSource,
   },
   updateStorageSource: {
-    domainValidation: "expectedVersion",
+    validation: "versioned",
     method: "PUT",
     path: "/api/storage-sources/{id}",
     access: configuration,
@@ -302,7 +302,7 @@ export const administration = {
     response: schema.storageGroup,
   },
   updateStorageGroup: {
-    domainValidation: "expectedVersion",
+    validation: "versioned",
     method: "PUT",
     path: "/api/storage-groups/{id}",
     access: configuration,
@@ -340,7 +340,7 @@ export const administration = {
     response: schema.uploadProfile,
   },
   updateUploadProfile: {
-    domainValidation: "expectedVersion",
+    validation: "versioned",
     method: "PUT",
     path: "/api/upload-profiles/{id}",
     access: configuration,
@@ -385,7 +385,7 @@ export const administration = {
     response: schema.pipeline,
   },
   updatePipeline: {
-    domainValidation: "expectedVersion",
+    validation: "versioned",
     method: "PUT",
     path: "/api/pipelines/{id}",
     access: configuration,
@@ -448,7 +448,7 @@ export const administration = {
       "启动清理或返回正在执行的任务",
     ],
     description:
-      "The default mode deletes remote replicas. Use detach to leave stored objects intact. Set includeLast to false to keep the last ready replica.",
+      "Remove the source from storage groups first (409 SOURCE_IN_USE). The default mode deletes stored objects. Use detach to keep them. Set includeLast to false to keep the last ready replica. A 202 returns the new or already active job. Poll getSourceCleanup with its id until job.status is finished, then check counts.failed.",
     body: schema.cleanupInput,
     status: 202,
     response: schema.cleanupJob,
@@ -479,6 +479,8 @@ export const administration = {
     path: "/api/storage-sources/{id}/cleanups/{jobId}/retry",
     access: maintenance,
     summary: ["Retry failed cleanup items", "重试清理失败的项目"],
+    description:
+      "A 202 requeues failed items. Poll getSourceCleanup for results. If another cleanup is active for this source, wait for it to finish before retrying.",
     status: 202,
     response: schema.cleanupJob,
   },
@@ -497,6 +499,8 @@ export const administration = {
     path: "/api/tasks/{id}/retry",
     access: [["site:operations"]],
     summary: ["Retry a failed background task", "重试失败的后台任务"],
+    description:
+      "A successful response schedules a retry. Check getFileOperations for the outcome.",
     response: ok,
   },
 

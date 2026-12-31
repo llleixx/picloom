@@ -5,15 +5,14 @@ import {
   permissionView,
   validateInput,
   type Operation,
+  type RequestRoute,
 } from "./contracts";
 import { serveOpenApi } from "./openapi";
 import blockedImagePath from "./assets/blocked.webp" with { type: "file" };
 import { organizationRequest } from "./organization";
 import { themeRequest } from "./themes";
-import { pluginErrorCode } from "../core/errors";
 import { receiveMultipart } from "./multipart";
 import { normalizeGuestIp } from "./guest-ip";
-import { isPluginError } from "@picloom/plugin-sdk";
 import { downloadImage } from "../infra/remote-image";
 import { isWebRequest } from "../../shared/web-routes";
 import { InvalidSession, hasSiteAccess } from "../core/auth";
@@ -21,7 +20,7 @@ import { imageHeaders } from "../core/image-response";
 import { checkHotlink } from "./hotlink";
 import { resolveRequestOrigin } from "./origin";
 import type { Application } from "../bootstrap";
-import { AppError, requireValue } from "../core/errors";
+import { AppError, requestError, requireValue } from "../core/errors";
 import { parseQuery, parseUploadParams } from "../core/request-params";
 import type { FileRecord } from "../persistence/port";
 import type { FileFilter } from "../persistence/port";
@@ -63,18 +62,14 @@ async function readBody(req: Request, op: Operation) {
     const value = JSON.parse(text);
     if (!value || Array.isArray(value) || typeof value !== "object")
       throw new Error();
-    if (op.inputSchema) validateInput(op.inputSchema, value);
+    if (op.body && op.validation !== "service")
+      validateInput(op.body, value, op.validation);
     return value as Record<string, unknown>;
   } catch (e) {
     if (e instanceof AppError) throw e;
     throw new AppError("INVALID_INPUT", "Expected JSON object");
   }
 }
-const field = (obj: Record<string, unknown>, key: string) => {
-  if (typeof obj[key] !== "string")
-    throw new AppError("INVALID_INPUT", `Expected ${key}`);
-  return obj[key] as string;
-};
 const view = (f: FileRecord, origin: string): FileView => ({
   id: f.id,
   ownerId: f.owner_id,
@@ -124,8 +119,10 @@ export function handler(app: Application) {
           themeAsset[2]!,
           decodeURIComponent(themeAsset[3]!),
         );
-      const op = path.startsWith("/api/") ? operationFor(method, path) : null;
-      if (op?.id === "getTheme") {
+      const route = path.startsWith("/api/")
+        ? operationFor(method, path)
+        : null;
+      if (route?.id === "getTheme") {
         const requested = url.searchParams.get("theme")?.trim();
         return json(
           requested ? app.themes.resolve(requested) : app.themes.active(),
@@ -134,14 +131,18 @@ export function handler(app: Application) {
       if (!app.webConflict && isWebRequest(path))
         return await webPage(req, app.config.webRoot);
       if (
-        op &&
+        route &&
         app.config.origin &&
         req.headers.has("origin") &&
         req.headers.get("origin") !== app.config.origin
       )
         throw new AppError("ORIGIN", "Origin not allowed", 403);
-      if (op) {
-        const body = () => readBody(req, op);
+      if (route) {
+        // readBody validates against this exact route before exposing typed JSON.
+        const op = {
+          ...route,
+          readBody: () => readBody(req, route),
+        } as RequestRoute;
         const uploadActor = async () => {
           const actor = await app.auth.optionalUpload(req);
           if (actor) checkAccess(actor, op);
@@ -153,12 +154,8 @@ export function handler(app: Application) {
         if (op.id === "login") {
           if (req.headers.get("authorization")?.startsWith("Bearer "))
             throw new AppError("FORBIDDEN", "Login requires a password", 403);
-          const b = await body();
-          const result = await app.auth.login(
-            field(b, "username"),
-            field(b, "password"),
-            client,
-          );
+          const b = await op.readBody();
+          const result = await app.auth.login(b.username, b.password, client);
           return json(
             {
               user: {
@@ -186,7 +183,7 @@ export function handler(app: Application) {
         if (op.id === "uploadFromUrl") {
           const auth = await uploadActor();
           const guestIp = auth ? null : normalizeGuestIp(client);
-          const input = await body();
+          const input = await op.readBody();
           if (typeof input.url !== "string" || input.url.length > 8192)
             throw new AppError("INVALID_INPUT", "Expected url");
           const profileId = await app.auth.resolveUploadProfile(
@@ -274,7 +271,7 @@ export function handler(app: Application) {
           const guestIp = auth ? null : normalizeGuestIp(client);
           if (op.id === "createUpload")
             return json(
-              await app.uploads.create(await body(), auth, guestIp),
+              await app.uploads.create(await op.readBody(), auth, guestIp),
               201,
             );
           if (op.id === "uploadFile") {
@@ -389,7 +386,6 @@ export function handler(app: Application) {
             app.marketplace,
             req,
             op,
-            body,
           );
           if (theme) return theme;
           if (op.id === "getMarketplace") {
@@ -408,7 +404,7 @@ export function handler(app: Application) {
           ) {
             await app.auth.setDefaultProfile(
               auth,
-              (await body()).profileId,
+              (await op.readBody()).profileId,
               op.id === "setSiteUploadDefault",
             );
             return json(await app.auth.uploadDefaults(auth));
@@ -417,7 +413,7 @@ export function handler(app: Application) {
             app,
             auth,
             op,
-            body,
+            op.readBody,
             url.searchParams,
           );
           if (organizationResponse) return organizationResponse;
@@ -439,10 +435,13 @@ export function handler(app: Application) {
             return json(await app.auth.listUsers(limit, offset, q, status));
           }
           if (op.id === "createUser")
-            return json(await app.auth.saveUser(auth, await body()), 201);
+            return json(
+              await app.auth.saveUser(auth, await op.readBody()),
+              201,
+            );
           if (op.id === "updateUser")
             return json(
-              await app.auth.saveUser(auth, await body(), op.params.id),
+              await app.auth.saveUser(auth, await op.readBody(), op.params.id),
             );
           if (op.id === "deleteUser") {
             await app.auth.deleteUser(auth, op.params.id!);
@@ -455,7 +454,7 @@ export function handler(app: Application) {
             await app.auth.resetPassword(
               auth,
               op.params.id!,
-              field(await body(), "password"),
+              (await op.readBody()).password,
             );
             return json({ ok: true });
           }
@@ -467,20 +466,16 @@ export function handler(app: Application) {
             );
           }
           if (op.id === "inspectMarketPlugin") {
-            const b = await body();
+            const b = await op.readBody();
             return json(
-              await app.marketplace.stagePlugin(
-                field(b, "id"),
-                field(b, "version"),
-                req.signal,
-              ),
+              await app.marketplace.stagePlugin(b.id, b.version, req.signal),
             );
           }
           if (op.id === "importStorageSource")
             return json(
               await app.imports.page(
                 op.params.id!,
-                await body(),
+                await op.readBody(),
                 auth.user.id,
                 {
                   signal: req.signal,
@@ -493,7 +488,6 @@ export function handler(app: Application) {
             app,
             auth,
             op,
-            body,
             url.searchParams,
           );
           if (configuration) return configuration;
@@ -522,7 +516,7 @@ export function handler(app: Application) {
           if (op.id === "getStatus") return json(await app.system.get());
           if (op.id === "getSettings") return json(app.delivery.get());
           if (op.id === "saveSettings")
-            return json(await app.delivery.save(await body()));
+            return json(await app.delivery.save(await op.readBody()));
           if (op.id === "clearCache") {
             await app.files.cache.clear();
             await app.system.invalidateUsage();
@@ -538,22 +532,18 @@ export function handler(app: Application) {
               csrfToken: app.auth.csrf(auth.hash),
             });
           if (op.id === "changePassword") {
-            const b = await body();
-            await app.auth.password(
-              auth,
-              field(b, "oldPassword"),
-              field(b, "password"),
-            );
+            const b = await op.readBody();
+            await app.auth.password(auth, b.oldPassword, b.password);
             return json({ ok: true }, 200, {
               "set-cookie": app.auth.cookie("", true, requestOrigin),
             });
           }
           if (op.id === "createToken") {
-            const b = await body();
+            const b = await op.readBody();
             return json(
               await app.auth.token(
                 auth,
-                field(b, "name"),
+                b.name,
                 b.expiresAt,
                 b.profileIds,
                 b.scopes,
@@ -782,16 +772,9 @@ export function handler(app: Application) {
           }
           if (op.id === "batchDeleteFiles" || op.id === "batchDetachFiles") {
             const detach = op.id === "batchDetachFiles";
-            const { ids, sourceId, includeLast, confirm } = await body();
+            const { ids, sourceId, includeLast } = await op.readBody();
             if (detach || sourceId !== undefined)
               app.auth.requireAdmin(auth, "site:files");
-            if (detach) {
-              if (confirm !== true)
-                throw new AppError(
-                  "INVALID_INPUT",
-                  "Detach confirmation required",
-                );
-            }
             if (
               !Array.isArray(ids) ||
               !ids.length ||
@@ -817,11 +800,11 @@ export function handler(app: Application) {
                   ? app.files.detachMany.bind(app.files)
                   : app.files.deleteMany.bind(app.files)
               )(
-                ids as string[],
+                ids,
                 auth,
                 sourceId
                   ? {
-                      sourceId: sourceId as string,
+                      sourceId,
                       includeLast: includeLast !== false,
                     }
                   : undefined,
@@ -829,7 +812,7 @@ export function handler(app: Application) {
             );
           }
           if (op.id === "detachFile" || op.id === "detachReplica") {
-            const value = await body();
+            const value = await op.readBody();
             await app.files.detach(
               op.params.id!,
               op.params.replicaId,
@@ -839,7 +822,7 @@ export function handler(app: Application) {
             return json({ ok: true });
           }
           if (op.id === "terminateReplica") {
-            await body();
+            await op.readBody();
             await app.files.terminateReplica(
               op.params.id!,
               op.params.replicaId!,
@@ -871,15 +854,7 @@ export function handler(app: Application) {
             return json({ ok: true });
           }
           if (op.id === "replaceFile") {
-            const input = await body();
-            if (
-              typeof input.replacementId !== "string" ||
-              typeof input.replacementPath !== "string"
-            )
-              throw new AppError(
-                "INVALID_INPUT",
-                "Replacement ID and path are required",
-              );
+            const input = await op.readBody();
             const result = await app.files.replace(
               op.params.id!,
               input.replacementId,
@@ -983,26 +958,15 @@ export function handler(app: Application) {
         method,
         ifNoneMatch: req.headers.get("if-none-match"),
       });
-    } catch (error) {
-      const known = error instanceof AppError;
-      const code = known
-        ? error.code
-        : isPluginError(error)
-          ? pluginErrorCode(error.code)
-          : "INTERNAL";
-      const status = known ? error.status : isPluginError(error) ? 502 : 500;
+    } catch (e) {
+      const error = requestError(e);
+      const { code, message, status, details, fields } = error;
       console.error(
         JSON.stringify({ event: "request_error", requestId, code }),
       );
       const response = json(
         {
-          error: {
-            code,
-            message: known ? error.message : "Operation failed",
-            requestId,
-            ...(known && error.details ? { details: error.details } : {}),
-            ...(known && error.fields ? { fields: error.fields } : {}),
-          },
+          error: { code, message, requestId, details, fields },
         },
         status,
       );

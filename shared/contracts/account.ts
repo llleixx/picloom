@@ -18,21 +18,35 @@ import {
 } from "./common";
 
 const scopeList = T.Array(choices([...TOKEN_SCOPES, ...SITE_SCOPES]), {
+  minItems: 1,
   uniqueItems: true,
 });
 const credentials = { username: str, password: str };
 const expiry = nullable(int);
+const editableRole = choices(["admin", "member"]);
 const userStatus = choices(["active", "disabled"]);
-const userLimits = T.Object({
-  maxUploadBytes: nullable(int),
-  dailyUploadLimit: nullable(int),
+const assignedProfiles = T.Array(str, {
+  maxItems: 1000,
+  uniqueItems: true,
+  description:
+    "Explicit upload profile grants for a member. Send [] to clear grants or when assigning the admin role. Public profiles remain available.",
 });
-const userOptions = {
-  role: choices(["admin", "member"]),
-  status: opt(nullable(userStatus)),
-  profileIds: opt(nullable(strings)),
-  ...T.Partial(userLimits).properties,
-};
+const userLimits = T.Object({
+  maxUploadBytes: T.Union(
+    [T.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }), T.Null()],
+    {
+      description:
+        "Maximum bytes per upload. Set to null to remove the user limit. Site and profile limits still apply.",
+    },
+  ),
+  dailyUploadLimit: T.Union(
+    [T.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }), T.Null()],
+    {
+      description:
+        "Maximum successful uploads per UTC day. Set to null to remove this limit or 0 to block uploads.",
+    },
+  ),
+});
 const locale = choices(supportedLocales);
 const site = {
   enabledLocales: T.Array(locale),
@@ -196,7 +210,16 @@ export const account = {
       name: str,
       scopes: opt(scopeList),
       expiresAt: opt(expiry),
-      profileIds: opt(nullable(strings)),
+      profileIds: opt(
+        nullable(
+          T.Array(str, {
+            minItems: 1,
+            uniqueItems: true,
+            description:
+              "Limit files:upload to these profiles. Omit or send null for all profiles the account may use.",
+          }),
+        ),
+      ),
     }),
     status: 201,
     response: T.Object({ id: str, token: str, expiresAt: expiry }),
@@ -242,7 +265,15 @@ export const account = {
     path: "/api/users",
     access: users,
     summary: ["Create a user", "创建用户"],
-    body: T.Object({ ...credentials, ...userOptions }),
+    description:
+      "Omit optional settings or send null for active status, no explicit profile grants and no user-specific limits.",
+    body: T.Object({
+      ...credentials,
+      role: editableRole,
+      status: opt(nullable(userStatus)),
+      profileIds: opt(nullable(assignedProfiles)),
+      ...T.Partial(userLimits).properties,
+    }),
     status: 201,
     response: id,
   },
@@ -251,7 +282,14 @@ export const account = {
     path: "/api/users/{id}",
     access: users,
     summary: ["Update a user", "修改用户"],
-    body: T.Object(userOptions),
+    description:
+      "Replace all user settings. Copy unchanged values from listUsers. Disabling a user revokes their sessions and tokens.",
+    body: T.Object({
+      role: editableRole,
+      status: userStatus,
+      profileIds: assignedProfiles,
+      ...userLimits.properties,
+    }),
     response: id,
   },
   deleteUser: {
@@ -299,7 +337,7 @@ export const account = {
     path: "/api/settings",
     access: [["site:settings"]],
     summary: ["Save delivery and site settings", "保存站点和分发设置"],
-    domainValidation: "body",
+    validation: "service",
     body: T.Object({
       ...settings.properties,
       siteLogoUrl: opt(str),

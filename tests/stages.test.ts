@@ -17,6 +17,69 @@ const plugin = {
   onNotApplicable: "abort" as const,
 };
 
+test("pipeline validation reports fields for the requested stage on create and update", async () => {
+  const f = await fixture();
+  try {
+    f.app.plugins.register(postSaveFixture, { source: "external" });
+    const step = {
+      pluginId: postSaveFixture.manifest.id,
+      version: postSaveFixture.manifest.version,
+      config: {},
+    };
+    const input = { name: "Metadata", kind: "post_save" };
+    let path = "/api/pipelines";
+    let expectedVersion: number | undefined;
+    for (const method of ["POST", "PUT"]) {
+      const save = (options: Record<string, unknown>) =>
+        f.request(path, method, {
+          ...input,
+          expectedVersion,
+          steps: [{ ...step, ...options }],
+        });
+      for (const [options, field, reason] of [
+        [{ enabledParams: ["w"] }, "enabledParams", /empty/],
+        [
+          { enabledParams: ["w"], onNotApplicable: "skip" },
+          "enabledParams",
+          /empty/,
+        ],
+        [{ onNotApplicable: "skip" }, "onNotApplicable", /not allowed/],
+      ] as const) {
+        const response = await save(options);
+        expect(response.status).toBe(400);
+        const { error } = await response.json();
+        expect(error.fields[0].path).toBe("/steps/0/" + field);
+        expect(error.fields[0].message).toMatch(reason);
+      }
+      const success = await save(
+        method === "POST" ? { enabledParams: [] } : {},
+      );
+      expect(success.status).toBe(method === "POST" ? 201 : 200);
+      const pipeline = await success.json();
+      path = "/api/pipelines/" + pipeline.id;
+      expectedVersion = pipeline.configVersion;
+    }
+    const invalid = await f.request("/api/pipelines", "POST", {
+      ...input,
+      kind: "upload",
+      steps: [step],
+    });
+    expect(invalid.status).toBe(400);
+    expect((await invalid.json()).error.fields[0].path).toBe(
+      "/steps/0/onNotApplicable",
+    );
+    const unknown = await f.request("/api/pipelines", "POST", {
+      ...input,
+      kind: "access",
+      steps: [],
+    });
+    expect(unknown.status).toBe(400);
+    expect((await unknown.json()).error.fields[0].path).toBe("/kind");
+  } finally {
+    await f.close();
+  }
+});
+
 test("stage definitions filter support; upload Sharp transforms the stored original", async () => {
   const f = await fixture();
   try {

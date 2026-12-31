@@ -1,4 +1,9 @@
-import { Type as T, type TSchema } from "@sinclair/typebox";
+import {
+  Type as T,
+  type TSchema,
+  type TObject,
+  type Static,
+} from "@sinclair/typebox";
 import { pluginErrorCodes } from "@picloom/plugin-sdk";
 import type {
   ConfigSchema,
@@ -7,8 +12,16 @@ import type {
   ThemeManifest,
 } from "@picloom/package-rules";
 import { importMimeTypes } from "../import";
-import { ORGANIZATION_LIMIT } from "../organization";
-import { str, strings, choices, opt, bool, int, nullable } from "./common";
+import {
+  str,
+  strings,
+  choices,
+  opt,
+  bool,
+  int,
+  nullable,
+  organization,
+} from "./common";
 
 const nullableText = nullable(str);
 const sizeLimit = nullable(T.Integer({ minimum: 1 }));
@@ -18,7 +31,7 @@ const reference = T.Object({ type: str, id: str, name: str });
 const versioned = { id: str, configVersion: int };
 export const expectedVersion = T.Integer({
   description:
-    "Use configVersion from the last read. Refresh after a 409 conflict.",
+    "Use configVersion from the last read. On 409 CONFLICT, read the resource again and reapply the intended changes before retrying.",
 });
 
 // The package protocol owns the recursive schemas and the host validates
@@ -191,7 +204,7 @@ export const secretEdit = T.Object(
 );
 const secretEdits = T.Record(str, secretEdit, {
   description:
-    "Use JSON Pointer paths for sensitive fields. Omitted edits preserve existing values.",
+    "Use JSON Pointer paths for sensitive fields. Omitted edits preserve stored secrets on the same instance. Use clear to remove a secret or replace with a value to update it. Sensitive values in config are ignored.",
 });
 const pluginConfig = { pluginId: str, version: str, config };
 const pluginInput = {
@@ -293,24 +306,38 @@ const postSave = {
   steps: T.Array(
     T.Object({
       ...stepInput,
-      enabledParams: opt(T.Array(str, { maxItems: 0 })),
+      enabledParams: opt(
+        T.Array(str, {
+          maxItems: 0,
+          description:
+            "Post-save steps accept no request parameters. Omit this field or send an empty array.",
+        }),
+      ),
       onNotApplicable: opt(T.Never()),
     }),
     stepLimit,
   ),
 };
-export const createPipeline = T.Union([
+// TypeBox's Union produces anyOf. The discriminator lets Ajv validate the
+// selected kind alone, so a failing step never picks up another kind's errors.
+const byKind = <V extends TObject[]>(...oneOf: V) =>
+  T.Unsafe<Static<V[number]>>({
+    type: "object",
+    oneOf,
+    discriminator: { propertyName: "kind" },
+  });
+export const createPipeline = byKind(
   T.Object({ ...processing, kind: T.Literal("upload") }),
   T.Object(postSave),
-]);
-export const updatePipeline = T.Union([
+);
+export const updatePipeline = byKind(
   T.Object({
     ...processing,
     kind: choices(["upload", "access"]),
     expectedVersion,
   }),
   T.Object({ ...postSave, expectedVersion }),
-]);
+);
 export const pipeline = T.Object({
   ...versioned,
   name: str,
@@ -326,14 +353,13 @@ export const pipeline = T.Object({
   references: T.Array(reference),
 });
 
-const ids = T.Array(str, { maxItems: ORGANIZATION_LIMIT, uniqueItems: true });
 export const importInput = T.Object({
   publicPrefix: str,
   mimeTypes: T.Array(choices(importMimeTypes), { minItems: 1 }),
   scope: opt(T.String({ maxLength: 2048 })),
   cursor: opt(T.String({ maxLength: 32768 })),
   stripDirectories: opt(T.Integer({ minimum: 0, default: 0 })),
-  organization: opt(T.Object({ tagIds: opt(ids), collectionIds: opt(ids) })),
+  organization: opt(organization),
 });
 export const importResult = T.Object({
   scanned: count,

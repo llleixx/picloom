@@ -102,7 +102,7 @@ function describe(op: Operation) {
             403: failure("Forbidden"),
           }
         : {}),
-      ...(op.domainValidation === "expectedVersion"
+      ...(op.validation === "versioned"
         ? { 409: failure("VersionConflict") }
         : {}),
       default: failure("ApiError"),

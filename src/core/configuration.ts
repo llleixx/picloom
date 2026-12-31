@@ -280,8 +280,8 @@ export class Configuration {
     return prepared;
   }
   async saveProfileEditor(
-    input: import("../../shared/config").ProfileEditor & {
-      expectedVersion?: number;
+    input: Omit<ProfileInput, "pathInstanceId"> & {
+      path: import("../../shared/config").PluginConfiguration;
     },
     id?: string,
   ) {
