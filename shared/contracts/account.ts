@@ -1,5 +1,10 @@
 import { Type as T } from "@sinclair/typebox";
-import { SITE_SCOPES, TOKEN_SCOPES } from "../api";
+import {
+  SITE_SCOPES,
+  TOKEN_PROFILE_LIMIT,
+  TOKEN_SCOPES,
+  USER_PROFILE_LIMIT,
+} from "../api";
 import { runtimeKeys } from "../runtime-settings";
 import { supportedLocales } from "../locales";
 import type { Contract } from "./contract";
@@ -26,7 +31,7 @@ const expiry = nullable(int);
 const editableRole = choices(["admin", "member"]);
 const userStatus = choices(["active", "disabled"]);
 const assignedProfiles = T.Array(str, {
-  maxItems: 1000,
+  maxItems: USER_PROFILE_LIMIT,
   uniqueItems: true,
   description:
     "Explicit upload profile grants for a member. Send [] to clear grants or when assigning the admin role. Public profiles remain available.",
@@ -214,6 +219,7 @@ export const account = {
         nullable(
           T.Array(str, {
             minItems: 1,
+            maxItems: TOKEN_PROFILE_LIMIT,
             uniqueItems: true,
             description:
               "Limit files:upload to these profiles. Omit or send null for all profiles the account may use.",

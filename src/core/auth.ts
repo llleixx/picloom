@@ -1,6 +1,8 @@
 import {
   SITE_SCOPES,
+  TOKEN_PROFILE_LIMIT,
   TOKEN_SCOPES,
+  USER_PROFILE_LIMIT,
   siteScopesFor,
   type ApiTokenScope,
   type SiteScope,
@@ -583,7 +585,7 @@ export class Auth {
       (role !== "admin" && role !== "member") ||
       (status !== "active" && status !== "disabled") ||
       !Array.isArray(profileIds) ||
-      profileIds.length > 1000 ||
+      profileIds.length > USER_PROFILE_LIMIT ||
       profileIds.some((x) => typeof x !== "string") ||
       new Set(profileIds).size !== profileIds.length
     )
@@ -734,7 +736,7 @@ export class Auth {
       profileIds !== null &&
       (!Array.isArray(profileIds) ||
         !profileIds.length ||
-        profileIds.length > 100 ||
+        profileIds.length > TOKEN_PROFILE_LIMIT ||
         profileIds.some((id) => typeof id !== "string") ||
         new Set(profileIds).size !== profileIds.length)
     )

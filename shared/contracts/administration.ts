@@ -286,6 +286,7 @@ export const administration = {
     response: T.Array(schema.storageGroup),
   },
   createStorageGroup: {
+    checksInstanceReadiness: true,
     method: "POST",
     path: "/api/storage-groups",
     access: configuration,
@@ -302,6 +303,7 @@ export const administration = {
     response: schema.storageGroup,
   },
   updateStorageGroup: {
+    checksInstanceReadiness: true,
     validation: "versioned",
     method: "PUT",
     path: "/api/storage-groups/{id}",
@@ -321,6 +323,7 @@ export const administration = {
     response: ok,
   },
   createUploadProfile: {
+    checksInstanceReadiness: true,
     method: "POST",
     path: "/api/upload-profiles",
     access: configuration,
@@ -340,6 +343,7 @@ export const administration = {
     response: schema.uploadProfile,
   },
   updateUploadProfile: {
+    checksInstanceReadiness: true,
     validation: "versioned",
     method: "PUT",
     path: "/api/upload-profiles/{id}",

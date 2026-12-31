@@ -11,6 +11,7 @@ import { handler } from "../src/http/app";
 import { Backups } from "../src/infra/backup";
 import { startRuntime } from "../src/runtime";
 import { fixture } from "./helpers";
+import { entity } from "../src/persistence/port";
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 async function grant(
@@ -41,7 +42,20 @@ test("public OpenAPI 3.1, route resolution and role requirements stay aligned", 
       expect(text).not.toContain(literal);
     const doc = JSON.parse(text);
     expect(doc.openapi).toBe("3.1.0");
-    await SwaggerParser.validate(JSON.parse(text));
+    // Validation resolves response references so clients see the actual guidance.
+    await SwaggerParser.validate(doc);
+    const token =
+      doc.paths["/api/tokens"].post.requestBody.content["application/json"]
+        .schema;
+    expect(token.properties.profileIds.anyOf).toContainEqual(
+      expect.objectContaining({ type: "array", minItems: 1, maxItems: 100 }),
+    );
+    for (const path of ["/api/storage-groups", "/api/upload-profiles"]) {
+      for (const spec of [doc.paths[path].post, doc.paths[path + "/{id}"].put])
+        expect(spec.responses[409].description).toContain(
+          "INSTANCE_UNAVAILABLE",
+        );
+    }
     const ids = new Set<string>();
     for (const operation of operations) {
       const { method, path, id, access } = operation;
@@ -61,7 +75,8 @@ test("public OpenAPI 3.1, route resolution and role requirements stay aligned", 
         const body = spec.requestBody.content["application/json"].schema;
         for (const variant of body.oneOf ?? [body])
           expect(variant.required).toContain("expectedVersion");
-        expect(spec.responses["409"]).toBeDefined();
+        expect(spec.responses[409].description).toContain("error.code");
+        expect(spec.responses[409].description).toContain("CONFLICT");
       }
     }
     expect(ids.size).toBe(
@@ -224,6 +239,28 @@ test("configuration updates preserve conflict responses for missing or stale ver
         current.configVersion,
       );
     }
+  } finally {
+    await f.close();
+  }
+});
+
+test("a current group version can still conflict with an unready new member", async () => {
+  const f = await fixture();
+  try {
+    const edit = await grant(f, ["site:configuration"]);
+    const group = (await f.app.configuration.groups())[0]!;
+    const source = await f.app.db.read((r) =>
+      r.instance(group.members[0]!.instanceId),
+    );
+    const pending = { ...source!, ...entity(), name: "Pending" };
+    await f.app.db.transaction((r) => r.saveInstance(pending));
+    const result = await edit("/storage-groups/" + group.id, "PUT", {
+      ...group,
+      expectedVersion: group.configVersion,
+      members: [...group.members, { instanceId: pending.id, weight: 1 }],
+    });
+    expect(result.status).toBe(409);
+    expect((await result.json()).error.code).toBe("INSTANCE_UNAVAILABLE");
   } finally {
     await f.close();
   }

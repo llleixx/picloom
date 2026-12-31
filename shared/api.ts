@@ -21,6 +21,8 @@ export interface SiteSettings extends SiteLocalization {
 }
 export type ClientSettings = Static<typeof account.getClientSettings.response>;
 export type SessionView = Static<typeof account.getSession.response>;
+export const TOKEN_PROFILE_LIMIT = 100;
+export const USER_PROFILE_LIMIT = 1000;
 export const TOKEN_SCOPES = [
   "files:upload",
   "files:read",

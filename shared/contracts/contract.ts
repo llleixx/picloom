@@ -21,6 +21,7 @@ export interface Contract {
   body?: TSchema;
   /** Default to schema validation. Services may own all checks, or report version errors as conflicts. */
   validation?: "service" | "versioned";
+  checksInstanceReadiness?: boolean;
   consumes?: string;
   status?: number;
   produces?: string;

@@ -31,7 +31,7 @@ const reference = T.Object({ type: str, id: str, name: str });
 const versioned = { id: str, configVersion: int };
 export const expectedVersion = T.Integer({
   description:
-    "Use configVersion from the last read. On 409 CONFLICT, read the resource again and reapply the intended changes before retrying.",
+    "Use configVersion from the last read. On HTTP 409, check error.code before retrying.",
 });
 
 // The package protocol owns the recursive schemas and the host validates

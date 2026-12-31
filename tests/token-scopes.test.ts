@@ -1,9 +1,11 @@
 import { expect, spyOn, test } from "bun:test";
 import { TOKEN_SCOPES, type TokenScope } from "../shared/api";
+import { account } from "../shared/contracts/account";
 import { fixture } from "./helpers";
 import { hash } from "../src/core/auth";
 import * as remote from "../src/infra/remote-image";
 import { handler } from "../src/http/app";
+import { validateInput } from "../src/http/contracts";
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 async function issue(
@@ -40,6 +42,22 @@ async function enableGuests(f: Fixture) {
     );
   });
 }
+
+test("upload profile limits differ for token allowlists and user grants", () => {
+  for (const [schema, body, limit] of [
+    [account.createToken.body, { name: "client" }, 100],
+    [
+      account.createUser.body,
+      { username: "member", password: "test-password", role: "member" },
+      1000,
+    ],
+  ] as const) {
+    const profileIds = Array.from({ length: limit }, (_, i) => String(i));
+    expect(() => validateInput(schema, { ...body, profileIds })).not.toThrow();
+    profileIds.push("extra");
+    expect(() => validateInput(schema, { ...body, profileIds })).toThrow();
+  }
+});
 
 test("API tokens default to upload, validate scopes and recheck the source of chunked uploads", async () => {
   const f = await fixture();
