@@ -205,6 +205,24 @@ async function restoreSite(sourceUrl?: string, targetUrl?: string) {
     const uploaded = await source.request("/api/files", "POST", form);
     expect(uploaded.status).toBe(201);
     const image = uploaded.json();
+    await source.runtime.app.files.sweep();
+    const preset = await source.request("/api/processing-presets", "POST", {
+      name: "Small images",
+      plugin: { pluginId: "builtin.sharp", version: "1.0.0", config: {} },
+      enabled: true,
+      allowMembers: true,
+      dailyLimit: 10,
+      enabledParams: ["w"],
+      defaultParams: { w: 5 },
+    });
+    expect(preset.status).toBe(201);
+    const run = await source.request("/api/processing-runs", "POST", {
+      source: { type: "preset", presetId: preset.json().id, configVersion: 1 },
+      fileIds: [image.id],
+      requestId: "before-backup",
+    });
+    expect(run.status).toBe(202);
+    await source.runtime.app.files.sweep();
     const external = join(parent, "external");
     await mkdir(external);
     await writeFile(join(external, "sample.txt"), "external original");
@@ -382,6 +400,17 @@ async function restoreSite(sourceUrl?: string, targetUrl?: string) {
       (await target.request(`/api/system/backups/${added.json().id}`, "DELETE"))
         .status,
     ).toBe(200);
+    expect(
+      (
+        await target.request("/api/processing-presets/" + preset.json().id)
+      ).json(),
+    ).toEqual(preset.json());
+    expect(
+      (await target.request("/api/processing-runs/" + run.json().id)).json()
+        .items,
+    ).toMatchObject([
+      { fileId: image.id, status: "skipped", error: "PLUGIN_UNSUPPORTED" },
+    ]);
     const original = await target.request(new URL(image.url).pathname);
     expect(original.status).toBe(200);
     expect(new TextDecoder().decode(original.bytes)).toContain("<svg");

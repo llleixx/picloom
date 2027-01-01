@@ -10,8 +10,44 @@ Click any image to open **Image details**:
 
 - **Access link**: Copy the original URL or Markdown, or append request parameters enabled in `Access pipeline` to preview and copy processed URLs.
 - **Tags & collections**: View or update the image's tags and collections.
-- **Storage** (administrators): View replica status across storage sources, or act on individual replicas.
-- **Processing** (administrators): View replica write/delete tasks and post-save pipeline step results, retry failed tasks, or click **Restore access** on blocked images.
+- In **Storage**, administrators can check writes and deletions for each replica, retry failed storage tasks, or manage individual replicas.
+- **Processing history** shows the runs you started for this image. For a batch, the status applies to this image. Select **View batch** to see all results. Administrators can also inspect the post-save pipeline and its step results, even if deleting the image failed.
+
+If the post-save pipeline fails, Picloom discards intermediate replacements. When the image is ready, administrators can select **Retry task** in **Processing history**. If the pipeline was deleted or the source file is unavailable, a message next to the button explains why the task cannot run.
+
+A completed pipeline can block public access to an image. Administrators can select **Restore access** in image details. The original moderation result remains available.
+
+## Process existing images {#process-images}
+
+Wait for the image to reach **Ready** and for background tasks to finish. Administrators can run supported plugins directly. Members can use [shared presets](./pipelines.md#processing-presets) on their own images.
+
+### Preview, download, or replace an image
+
+1. Open **Library → Images**. Select an image and choose **Process image**.
+2. Choose a plugin or preset. For example, select **Image Processing** and set **Width** to `1280` and **Output format** to `webp`.
+3. Select **Generate preview**. Compare the original and processed images, dimensions, file sizes, and formats. To try another value, select **Adjust settings**.
+4. Within 15 minutes of generating the preview, choose how to use the result.
+   - Select **Download result** to save the processed file to your device. The original stays unchanged. You can still adjust the settings or confirm replacement.
+   - **Confirm replacement** permanently replaces the original with the previewed file. The new image keeps the public link, owner, tags, and collections. Image details open under the new file ID.
+
+To keep the original, close the panel and let the preview expire. You can also discard it in **Processing history**. To reuse your settings as an administrator, select **Save as preset** before you generate the preview.
+
+### Organize images with a plugin
+
+Select an organization preset to update tags or collections. Check which images you selected before you choose **Start processing**. Organization starts immediately and leaves the image content unchanged. Guest uploads do not support organization.
+
+An external service can receive image data and charge for each call. Review the number of selected images before you agree to send data. A new preview or a retry can incur another charge.
+
+### Process a batch and check results
+
+1. Select images in **Library → Images** and choose **Process images**. On narrow screens, open the selection menu. The panel shows how many images are unavailable.
+2. For a transformation, choose a **Preview image** that represents the batch. **Download sample** saves only that processed image. Before you confirm, check the sample, the eligible image count and the reasons for any exclusions. The panel lists unsent images separately. After confirmation, Picloom reuses the sample output and applies the same settings to the rest.
+3. For more than 100 images, keep the panel open until Picloom submits all batches. If submission stops, select **Resume submission**.
+4. Select **My processing tasks** at the top right of **Library → Images** to see runs your account started in the browser or through the API. You can reopen and download an unexpired preview, check batch progress or inspect individual results. Close the panel to return to your gallery or image details.
+
+**Cancel pending** stops work that has yet to start. Work in progress can finish. To retry a subset, select **Show only failures** and check the items to retry. If an external call was interrupted, check with the provider before you retry to avoid duplicate charges.
+
+For scripts, see the [processing API](../reference/http-api.md#processing-runs).
 
 ## Tags & Collections
 

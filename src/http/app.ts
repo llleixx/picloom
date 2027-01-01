@@ -27,6 +27,7 @@ import type { FileFilter } from "../persistence/port";
 import type { FileView, ClientSettings } from "../../shared/api";
 import { publicPath, publicPathKey } from "../infra/files";
 import { webPage } from "./static";
+import { processingRequest } from "./processing";
 import { configurationRequest } from "./configuration";
 import { readMultipartPackage } from "./package-upload";
 import { createStructuredLogger } from "../plugins/manager";
@@ -381,6 +382,13 @@ export function handler(app: Application) {
             return json(await app.configuration.uploadParameters(id));
           }
           const canManageFiles = hasSiteAccess(auth, "site:files");
+          const processing = await processingRequest(
+            app,
+            auth,
+            op,
+            url.searchParams,
+          );
+          if (processing) return processing;
           const theme = await themeRequest(
             app.themes,
             app.marketplace,

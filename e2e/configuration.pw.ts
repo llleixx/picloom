@@ -176,19 +176,24 @@ test("manage instances, groups, profiles and chains, then upload multiple copies
     .getByRole("textbox", { name: "Access link", exact: true })
     .inputValue();
   expect(url).toContain("/managed/");
-  await expandDetails(page, "file-processing");
+  await expandDetails(page, "file-storage");
+  const storage = page.getByTestId("file-storage");
+  await expect(storage.getByTestId("replica-row")).toHaveCount(2);
+  await expect(storage.getByText("Replication · Completed")).toHaveCount(2);
+  await expect(storage).not.toContainText("Post-Save Pipeline");
+  await page.getByRole("link", { name: "Processing history" }).click();
+  const history = page.getByRole("dialog", { name: "Processing history" });
   await expect(
-    page.getByText("Replication · Completed", { exact: true }),
-  ).toHaveCount(2);
-  await expect(
-    page.getByText("Post-Save Pipeline · Completed", { exact: true }),
+    history.getByText("Post-Save Pipeline", { exact: true }),
   ).toBeVisible();
+  await expect(history.getByText("Completed", { exact: true })).toBeVisible();
+  await expect(history).not.toContainText("Replication");
   await mkdir("outputs", { recursive: true });
   await page.getByRole("dialog").evaluate(async (el) => {
     await Promise.all(el.getAnimations().map((a) => a.finished));
   });
-  await page.getByTestId("file-processing").scrollIntoViewIfNeeded();
   await page.screenshot({ path: "outputs/configuration-operations.png" });
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Delete image", exact: true }).click();
   await page
     .getByRole("button", { name: "Confirm delete", exact: true })

@@ -2,6 +2,140 @@ import { uploadMessages } from "../../../shared/upload-messages";
 // UI copy lives here. Keep keys stable when editing English wording.
 export const en = {
   ...uploadMessages["en-US"],
+  "manual.title": "Image processing",
+  "manual.process": "Process image",
+  "manual.batch": "Process images",
+  "manual.history": "Processing history",
+  "manual.tasks": "My processing tasks",
+  "manual.tasksHint": "Processing tasks you started.",
+  "manual.independent": "Independent processing",
+  "manual.independentHint":
+    "These are your tasks. Each status applies to this image only.",
+  "manual.all": "View all tasks",
+  "manual.batchSize": "Batch of {count} images",
+  "manual.viewBatch": "View batch",
+  "manual.backTasks": "Back to tasks",
+  "manual.emptyTasks": "No processing tasks yet.",
+  "manual.empty": "You haven’t started any tasks for this image yet.",
+  "manual.recent":
+    "My processing tasks · In progress, partially completed or failed ({count} of the latest {total})",
+  "manual.presets": "Processing presets",
+  "manual.createPreset": "Create processing preset",
+  "manual.editPreset": "Edit processing preset",
+  "manual.fromStep": "Copy from pipeline",
+  "manual.presetName": "Preset name",
+  "manual.presetHint":
+    "Configure a plugin for existing images. You can share the preset with members and choose which parameters they can change.",
+  "manual.noPresets":
+    "No processing presets yet. Create one or copy a saved post-save step.",
+  "manual.noSteps": "No saved post-save steps support independent processing.",
+  "manual.step": "Post-save step",
+  "manual.copyHint":
+    "This copies the saved settings and secrets into a separate, disabled preset. Edit and enable it when ready.",
+  "manual.deletePreset": "Delete preset “{name}”?",
+  "manual.deleteHint":
+    "This deletes the preset and its settings. Processing that depends on it may stop.",
+  "manual.defaults": "Run parameters",
+  "manual.defaultsHint":
+    "Enter defaults to use each time this preset runs. Allow changes to let users override a value for one run.",
+  "manual.allowChanges": "Allow changes",
+  "manual.enableParameter": "Allow changes to {name}",
+  "manual.noParameters": "This plugin has no adjustable parameters.",
+  "manual.removeUnknown": "Remove obsolete parameters",
+  "manual.availability": "Access",
+  "manual.enablePreset": "Enable this preset",
+  "manual.allowMembers": "Let members use this preset on their own images",
+  "manual.externalPreset":
+    "This plugin sends data to an external service. Charges may apply.",
+  "manual.dailyLimit": "Daily calls per member",
+  "manual.limitRequired":
+    "Required for external services. Each image counts as one call.",
+  "manual.limitOptional": "Leave blank for no daily limit.",
+  "manual.limitReached": "You’ve reached the daily limit for this preset.",
+  "manual.adminOnly": "Admins only",
+  "manual.shared": "Available to members",
+  "manual.choose": "Plugin or preset",
+  "manual.placeholder": "Choose a plugin or preset",
+  "manual.noPlugins":
+    "No plugins are available to run directly. Check installed plugins or configure a preset.",
+  "manual.noAccess":
+    "No processing presets are available to you. Ask an administrator to enable one for members.",
+  "manual.count": "Images: {count}",
+  "manual.unavailable": "Unavailable images will be excluded ({count}).",
+  "manual.sample": "Preview image",
+  "manual.previewHint":
+    "Check the result before replacing any images. The preview does not change the original.",
+  "manual.organizeHint":
+    "Running this plugin can change the tags and collections of the selected images.",
+  "manual.acknowledge":
+    "I agree to send data for all selected images ({count}) to the configured external service. Charges may apply.",
+  "manual.saveAs": "Save as preset",
+  "manual.start": "Start processing",
+  "manual.preview": "Generate preview",
+  "manual.original": "Original",
+  "manual.after": "Processed",
+  "manual.expires": "Preview expires {time}.",
+  "manual.replaceWarning":
+    "Replacing the original keeps its public link. The previous image cannot be restored.",
+  "manual.batchWarning":
+    "This preview shows one sample. Confirm to permanently replace all {count} images using the same settings. Their public links will stay the same.",
+  "manual.changed":
+    "The image or its processing settings changed. Start a new run.",
+  "manual.expired":
+    "This preview has expired. Generate another preview to continue.",
+  "manual.interrupted":
+    "Processing was interrupted. If an external service was used, check its result before retrying to avoid duplicate charges.",
+  "manual.replaced": "Image replaced. The public link is unchanged.",
+  "manual.confirm": "Confirm replacement",
+  "manual.eligible": "Ready for replacement: {count}",
+  "manual.excluded": "Excluded from replacement: {count}",
+  "manual.confirmOne": "Replace 1 image",
+  "manual.confirmAndSubmit": "Replace and submit remaining images",
+  "manual.confirmBatch": "Replace {count} images",
+  "manual.adjust": "Adjust settings",
+  "manual.downloadResult": "Download result",
+  "manual.downloadSample": "Download sample",
+  "manual.discard": "Discard preview",
+  "manual.progress": "Processing progress",
+  "manual.rendering": "Generating preview…",
+  "manual.running": "Processing images…",
+  "manual.results": "Results",
+  "manual.summary": "Succeeded {success} · Skipped {skipped} · Failed {failed}",
+  "manual.background":
+    "Submitted tasks continue in the background. Check My processing tasks for updates.",
+  "manual.notSent":
+    "Images still to submit: {count}. Resume to send the remaining images.",
+  "manual.failedOnly": "Show only failures",
+  "manual.retryItem": "Retry {name}",
+  "manual.retrySelected": "Retry selected ({count})",
+  "manual.additional":
+    "Keep this window open. After confirmation, the remaining images ({count}) will also be submitted and replaced if eligible.",
+  "manual.confirmRetry":
+    "Retrying the selected images ({count}) may incur another charge. I agree to retry the external calls.",
+  "manual.cancelPending": "Cancel pending",
+  "manual.resume": "Resume submission",
+  "manual.retry": "Retry failed items",
+  "manual.back": "Back to history",
+  "manual.review": "Review preview",
+  "manual.view": "View results",
+  "manual.status.waiting": "Waiting for confirmation",
+  "manual.status.pending": "Queued",
+  "manual.status.running": "Running",
+  "manual.status.preview": "Preview ready",
+  "manual.status.success": "Completed",
+  "manual.allSkipped": "All images skipped",
+  "manual.status.skipped": "Skipped",
+  "manual.status.partial": "Partially completed",
+  "manual.status.failed": "Failed",
+  "manual.status.cancelled": "Cancelled",
+  "manual.status.expired": "Expired",
+  "plugins.owner.preset": "Processing preset",
+  "tokens.files:process": "Process images",
+  "tokens.files:process.hint":
+    "Use shared presets on your images. Requires Read and either Organize for tags or Upload and Delete for replacements.",
+  "tokens.site:processing": "Image processing",
+  "tokens.site:processing.hint":
+    "Run processing plugins on anyone’s images. Automatically selects Files and library.",
   "organization.title": "Tags & collections",
   "organization.tags": "Tags",
   "organization.collections": "Collections",
@@ -235,10 +369,10 @@ export const en = {
   "linkBuilder.sharedWith": "Also used by: {plugins}",
   "linkBuilder.parameters": "Link parameters",
   "images.fileInformation": "File information",
-  "images.processing": "Processing",
+  "images.historyUnavailable":
+    "This image is no longer available. Check the gallery for the current version.",
+  "images.storageFailures": "Storage · Failed tasks ({count})",
   "images.replicaCount": "{count} replicas",
-  "images.failedTasks": "{count} failed tasks",
-  "images.activeTasks": "{count} active tasks",
   "linkBuilder.title": "Access link",
   "linkBuilder.clear": "Clear all parameters",
   "linkBuilder.remove": "Remove parameter",
@@ -324,7 +458,7 @@ export const en = {
 
   "processingResults.title": "Processing Results",
   "processingResults.hint":
-    "Completed step results, including partial runs. Replacement results describe intermediate processing; restoring access does not change these records.",
+    "Each step shows its result at the time it ran. If the pipeline fails, intermediate replacements are never published. Restoring access preserves the original moderation record.",
   "processingResults.pass": "Pass",
   "processingResults.block": "Block",
   "processingResults.delete": "Delete",
@@ -595,7 +729,7 @@ export const en = {
   "tokens.selectModules": "Select all",
   "tokens.clearModules": "Clear all",
   "tokens.included":
-    "All personal file permissions and upload profiles are included.",
+    "Site file access includes all upload profiles. To run plugins, also select Image processing.",
   "tokens.ownerGrant":
     "This token can install plugins, view saved secrets, delete anyone’s files and restore backups.",
   "tokens.adminGrant":
@@ -712,6 +846,7 @@ export const en = {
   "configuration.replicaCount": "Copies: {count}",
   "plugins.usageCount": "References: {count}",
   "plugins.archiveSize": "Files: {count} · {size} unpacked",
+  "tasks.failedStep": "Failed step · {name}",
   "tasks.attempts": "Attempts: {count}",
   "fields.showSecret": "Show {label}",
   "fields.hideSecret": "Hide {label}",

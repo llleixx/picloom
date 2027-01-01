@@ -19,6 +19,7 @@ import { pipelineData } from "./pipeline-data";
 import type { AccessPlugin, Parameters } from "../plugins/api";
 import { requestParameters } from "./request-params";
 import { TaskExecutor } from "./tasks";
+import { Processing } from "./processing";
 import { selectStorage } from "./storage-selection";
 import { join } from "node:path";
 import { readdir } from "node:fs/promises";
@@ -73,6 +74,7 @@ export class Files {
   readonly profileInFlight = new InFlight();
   readonly profileClosing = new Set<string>();
   readonly tasks: TaskExecutor;
+  readonly processing: Processing;
   readonly organization: Organization;
   random: () => number = Math.random;
   private limit: Limiter;
@@ -88,6 +90,7 @@ export class Files {
   ) {
     this.organization = new Organization(db);
     this.temporary = new TemporarySpace(config);
+    this.processing = new Processing(db, plugins, config, this.temporary);
     this.limit = new Limiter(
       config.processingConcurrency,
       config.processingQueue,
@@ -116,6 +119,7 @@ export class Files {
       this.cache,
       this.temporary,
       this.organization,
+      this.processing,
       (file, path, signal) => this.download(file, path, signal),
       faults.beforeDelete,
       faults,
@@ -1496,6 +1500,7 @@ export class Files {
   }
   async recover() {
     await this.temporary.recover();
+    const retainedPreviews = await this.processing.recover();
     await this.db.transaction(async (r) => {
       await r.recoverTasks(this.config.retryLimit);
       for (const f of await r.filesInStates(["preparing"])) {
@@ -1522,6 +1527,7 @@ export class Files {
         )
       ).map((f) => f.temp_path),
     );
+    for (const name of retainedPreviews) known.add(name);
     for (const name of await readdir(join(this.config.root, "temp")))
       if (!known.has(name))
         await this.temporary.remove(join(this.config.root, "temp", name));

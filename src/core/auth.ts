@@ -52,7 +52,8 @@ export function hasFileAccess(identity: Principal | null, scope: TokenScope) {
   return (
     identity?.kind === "session" ||
     identity?.credential.scopes?.includes(scope) === true ||
-    hasSiteAccess(identity, "site:files")
+    (hasSiteAccess(identity, "site:files") &&
+      (scope !== "files:process" || hasSiteAccess(identity, "site:processing")))
   );
 }
 

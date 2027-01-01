@@ -27,7 +27,7 @@ In a post-save pipeline, differing step decisions accumulate by strictest outcom
 
 ## Fixed Config and Request Parameters {#fixed-config-and-request-parameters}
 
-Upload and access steps combine admin-saved **fixed configuration** with per-request **request parameters** (post-save steps do not accept request parameters):
+Upload and access steps combine saved settings with request parameters. Automatic post-save steps use saved settings only. To supply values for an existing image, [run the plugin manually](./files.md#process-images).
 
 - When adding an upload or access step, all **Request parameters** supported by that plugin are **enabled by default**.
 - If a caller supplies an enabled parameter, it overrides the corresponding fixed setting for that request only. **Uncheck any parameters you do not want clients to override before saving.**
@@ -42,6 +42,19 @@ For example, suppose an **Image Processing** step in an upload pipeline sets a f
 
 To discover which fields the current profile exposes, [query its upload parameters](../reference/http-api.md#parameters). On upload, pass parameters via `params` in the [HTTP API](../reference/http-api.md#upload-an-image) (such as `{"w":800}`). On access, append query parameters to the public URL (such as `?w=320`, or build them in the **Access link** section of **Image details**). Upload pipelines and `Access pipeline` manage parameter checkboxes independently; if multiple steps in the same pipeline enable the same parameter name, each receives that value. See [Image Processing](../reference/plugins/sharp.md) and [Watermark](../reference/plugins/watermark.md) for parameter details.
 
+## Create a processing preset {#processing-presets}
+
+As an Owner or Admin, save settings for a plugin that supports [manual processing](./concepts.md#manual-processing). You can create a preset without an upload profile or pipeline.
+
+1. Open **Configuration → Processing presets**. Select **Create**, enter a name, and choose a plugin. Enter the fixed settings and any required credentials.
+2. Under **Run parameters**, enter defaults. Select **Allow changes** next to each parameter users can override. For example, set **Width** to `1280` and allow changes only to **Quality**.
+3. To share the preset, select **Let members use this preset on their own images**. Set **Daily calls per member**. The limit is optional for local plugins and required for external services shared with members.
+4. Select **Enable this preset** and save. Open **Process image** in [image details](./files.md#process-images) to try the preset.
+
+For an existing post-save step, choose **Copy from pipeline** instead of **Create**. Select the saved step and name the copy. The copy includes the saved credentials. It starts disabled, with member access and parameter changes turned off. Review the copy before you enable it. Future edits to the step and preset are independent.
+
+Picloom counts plugin calls per member and preset. The limit resets at midnight UTC. Generating a preview counts as one call. Publishing the same preview reuses its output. A retry counts again if it calls the plugin. Administrators with site permissions bypass the member limit. External providers can still charge for those calls.
+
 ## Unsupported Behavior and Failures
 
 When an image's format or attributes are unsupported by a plugin (for instance, resizing or watermarking an animated GIF or SVG), upload and access steps follow **Unsupported behavior**:
@@ -55,6 +68,6 @@ Runtime errors such as network failures or out-of-range parameters are execution
 
 - **Upload Pipeline**: The upload fails and no image is published.
 - **Access Pipeline**: The access request fails; the stored original is unaffected.
-- **Post-Save Pipeline**: Intermediate replacements are not published; any existing block or delete decision still takes effect without automatic retries, while other retryable errors retry up to the maximum task attempts. Check step status and results in the **Processing** section of **Image details**.
+- If a **Post-Save Pipeline** fails, Picloom discards intermediate replacements. An earlier decision to block or delete the image still takes effect and stops automatic retries. For other retryable errors, Picloom retries up to the task attempt limit. Administrators can open **Processing history** in **Image details** to see the completed steps and the failure.
 
 When an upload or post-save pipeline is shared by multiple upload profiles, edits apply to future uploads across all linked profiles (queued or retrying post-save tasks read the latest steps when they run). Editing `Access pipeline` takes effect immediately for subsequent public requests (until existing client or CDN caches expire). For common setups, see [Compress Images on Upload](./recipes.md#compress-images-on-upload), [Add Watermarks to Blog Images](./recipes.md#add-watermarks), [Generate Multiple Sizes from One Original](./recipes.md#generate-multiple-sizes), and [Moderate Images After Upload](./recipes.md#moderate-images).

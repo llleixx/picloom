@@ -55,6 +55,12 @@ const transformProperties: Record<string, ParameterSchema<MessageKey>> = {
   },
 };
 
+const transformSchema = {
+  type: "object",
+  properties: transformProperties,
+  additionalProperties: false,
+} as const;
+
 function runtime(
   config: Readonly<Config>,
   fixed: boolean,
@@ -167,17 +173,9 @@ export const sharpProcessor = definePlugin({
   },
   stages: {
     upload: {
-      paramsSchema: {
-        type: "object",
-        properties: transformProperties,
-        additionalProperties: false,
-      },
+      paramsSchema: transformSchema,
       configSchemaVersion: 1,
-      configSchema: {
-        type: "object",
-        properties: transformProperties,
-        additionalProperties: false,
-      },
+      configSchema: transformSchema,
       async validateConfig(config) {
         return config.fit && !config.w && !config.h
           ? [{ path: "/fit", message: "Fit needs dimensions" }]
@@ -188,12 +186,14 @@ export const sharpProcessor = definePlugin({
       },
     },
     post_save: {
-      configSchemaVersion: 1,
-      configSchema: {
-        type: "object",
-        properties: transformProperties,
-        additionalProperties: false,
+      manual: {
+        kind: "transform",
+        direct: true,
+        external: false,
+        paramsSchema: transformSchema,
       },
+      configSchemaVersion: 1,
+      configSchema: transformSchema,
       async validateConfig(config) {
         return config.fit && !config.w && !config.h
           ? [{ path: "/fit", message: "Fit needs dimensions" }]
@@ -204,7 +204,7 @@ export const sharpProcessor = definePlugin({
         return {
           async process(input, context) {
             const result = await processor.process(
-              { ...input, params: {} },
+              { ...input, params: input.manual?.params ?? {} },
               context,
             );
             if (result.status === "unsupported" || result.status === "reject")
@@ -226,11 +226,7 @@ export const sharpProcessor = definePlugin({
         properties: {},
         additionalProperties: false,
       },
-      paramsSchema: {
-        type: "object",
-        properties: transformProperties,
-        additionalProperties: false,
-      },
+      paramsSchema: transformSchema,
       async createInstance({ config, services }) {
         return runtime(config, false, services.images.sharp);
       },

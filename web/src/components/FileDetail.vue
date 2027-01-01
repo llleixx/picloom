@@ -3,10 +3,12 @@ import OrganizationEditor from "./OrganizationEditor.vue";
 import ReplaceImage from "./ReplaceImage.vue";
 import AccessLinkBuilder from "./AccessLinkBuilder.vue";
 import DeleteScope from "./DeleteScope.vue";
-import ProcessingResults from "./ProcessingResults.vue";
+import ProcessingSheet from "./ProcessingSheet.vue";
+import { onImagesProcessed } from "@/lib/processing";
+import ProcessingStatus from "./ProcessingStatus.vue";
+import { canOfferRetry, useFileOperations } from "@/lib/file-operations";
 import { t } from "@/lib/i18n";
 import { computed, ref, watch } from "vue";
-import { useQuery } from "@tanstack/vue-query";
 import { ChevronLeft, ChevronRight, Copy, UserRound, X } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,7 +27,6 @@ import {
 import type { FileView } from "../../../shared/api";
 import {
   callApi,
-  ApiError,
   errorMessage,
   errorText,
   queryClient,
@@ -38,6 +39,7 @@ import { apiPath } from "@/lib/api-contract";
 import { removeFiles } from "@/lib/library-api";
 const props = defineProps<{
     id: string;
+    open: boolean;
     sourceId?: string;
     canPrevious?: boolean;
     canNext?: boolean;
@@ -50,25 +52,34 @@ const props = defineProps<{
     next: [];
     replaced: [id: string];
   }>();
-const detail = useQuery({
-  queryKey: ["file", props.id],
-  queryFn: ({ signal }) =>
-    callApi("getFile", { params: { id: props.id }, signal }),
-  refetchInterval: (query) =>
-    query.state.data?.status === "deleting" ||
-    query.state.data?.status === "deleted" ||
-    query.state.data?.status === "preparing"
-      ? 1500
-      : query.state.data?.backgroundPending
-        ? 3000
-        : false,
+const processing = ref(false);
+const {
+  detail,
+  file,
+  missing,
+  operations,
+  pipeline,
+  operationError,
+  retrying,
+  retryTask,
+} = useFileOperations(
+  props.id,
+  computed(() => props.open && !processing.value),
+);
+onImagesProcessed((items) => {
+  if (processing.value) return;
+  const item = items.find((item) => item.fileId === props.id);
+  if (!item) return;
+  if (item.currentFileId && item.currentFileId !== props.id) {
+    if (props.open) emit("replaced", item.currentFileId);
+  } else void detail.refetch();
 });
-watch(detail.error, (error) => {
-  if (error instanceof ApiError && error.status === 404) {
-    void queryClient.invalidateQueries({ queryKey: ["files"] });
-    emit("close");
-  }
-});
+watch(
+  () => props.open && missing.value,
+  (gone) => {
+    if (gone) emit("close");
+  },
+);
 const restoring = ref(false);
 async function restoreAccess() {
   restoring.value = true;
@@ -83,94 +94,30 @@ async function restoreAccess() {
     restoring.value = false;
   }
 }
-const file = detail.data;
-const operations = useQuery({
-  enabled: isAdmin,
-  queryKey: ["operations", props.id],
-  queryFn: ({ signal }) =>
-    callApi("getFileOperations", { params: { id: props.id }, signal }),
-  refetchInterval: (query) =>
-    file.value?.status === "deleting" ||
-    query.state.data?.tasks.some((t) =>
-      ["pending", "running"].includes(t.status),
-    )
-      ? 2000
-      : false,
-});
-watch(
-  () =>
-    JSON.stringify([
-      operations.data.value?.replicas.map((r) => r.status),
-      operations.data.value?.tasks.map((t) => t.status),
-    ]),
-  (value, old) => {
-    if (old !== undefined && value !== old)
-      void queryClient.invalidateQueries({ queryKey: ["files"] });
-  },
-);
-const storagePanel = ref<HTMLDetailsElement>(),
-  processingPanel = ref<HTMLDetailsElement>();
-const failedTasks = computed(() => {
-  const status = file.value?.status;
+const storagePanel = ref<HTMLDetailsElement>();
+const replicas = computed(() => {
   const current = operations.data.value;
-  if (!status || !current) return [];
-  return current.tasks.filter((task) => {
-    if (task.status !== "failed") return false;
-    const replica = current.replicas.find((r) => r.id === task.replicaId);
-    if (task.kind === "delete")
-      return (
-        ["ready", "blocked", "deleting", "delete_failed"].includes(status) &&
-        replica?.status === "delete_failed"
-      );
-    if (!["ready", "blocked"].includes(status)) return false;
-    return (
-      task.kind === "action" ||
-      (task.kind === "write" && replica?.status === "write_failed")
-    );
-  });
+  return current?.replicas.map((replica) => ({
+    ...replica,
+    tasks: current.tasks.filter(
+      (task) => task.kind !== "action" && task.replicaId === replica.id,
+    ),
+  }));
 });
-const failedTaskCount = computed(() => failedTasks.value.length);
-const activeTaskCount = computed(
+const storageFailures = computed(
   () =>
-    operations.data.value?.tasks.filter((task) =>
-      ["pending", "running"].includes(task.status),
-    ).length ?? 0,
+    operations.data.value?.tasks.filter(
+      (task) => task.kind !== "action" && canOfferRetry(task),
+    ).length,
 );
-const replicaIssue = computed(() =>
-  failedTasks.value.some((task) => task.kind !== "action"),
-);
-function inspectOperations() {
-  const panel = processingPanel.value;
+function inspectStorage() {
+  const panel = storagePanel.value;
   if (panel) {
     panel.open = true;
+    panel.querySelector("summary")?.focus();
     panel.scrollIntoView({ block: "nearest" });
   }
 }
-const operationError = ref("");
-const retrying = ref("");
-function replicaRunning(id: string) {
-  return operations.data.value?.tasks.some(
-    (task) => task.replicaId === id && task.status === "running",
-  );
-}
-function replicaRetry(id: string) {
-  if (
-    operations.data.value?.replicas.find((replica) => replica.id === id)
-      ?.status === "deleted"
-  )
-    return;
-  return operations.data.value?.tasks.find(
-    (task) =>
-      task.replicaId === id &&
-      task.status === "failed" &&
-      task.retryError !== "CONFLICT",
-  );
-}
-const operationKinds = computed<Record<string, string>>(() => ({
-  write: t("ui.replication"),
-  action: t("ui.postSaveAction"),
-  delete: t("ui.replicaDeletion"),
-}));
 const operationStatuses = computed<Record<string, string>>(() => ({
   pending: t("ui.pending"),
   running: t("ui.running"),
@@ -185,28 +132,13 @@ const operationStatuses = computed<Record<string, string>>(() => ({
   delete_failed: t("ui.deleteFailed"),
   deleted: t("removal.removed"),
 }));
-async function retryTask(id: string) {
-  if (retrying.value) return;
-  retrying.value = id;
-  operationError.value = "";
-  try {
-    await callApi("retryTask", { params: { id } });
-    await operations.refetch();
-    await detail.refetch();
-    await queryClient.invalidateQueries({ queryKey: ["files"] });
-    await queryClient.invalidateQueries({ queryKey: ["sources"] });
-  } catch (e) {
-    operationError.value = errorText(e);
-  } finally {
-    retrying.value = "";
-  }
-}
 const confirming = ref(false),
   deleting = ref(false),
   deleteError = ref("");
 function navigateKey(event: KeyboardEvent) {
   if (
     confirming.value ||
+    processing.value ||
     deleting.value ||
     props.navigating ||
     event.defaultPrevented ||
@@ -232,14 +164,6 @@ function navigateKey(event: KeyboardEvent) {
     emit("next");
   }
 }
-watch(
-  () => file.value?.status,
-  (status, old) => {
-    if (isAdmin.value && status !== old) void operations.refetch();
-    if (old !== undefined && status !== old)
-      void queryClient.invalidateQueries({ queryKey: ["files"] });
-  },
-);
 const deleteWhole = ref(false),
   removalMode = ref<"delete" | "detach">("delete"),
   replicaTarget = ref("");
@@ -326,7 +250,7 @@ async function remove() {
           : old,
       );
     }
-    await operations.refetch();
+    if (isAdmin.value) await operations.refetch();
     confirming.value = false;
     await queryClient.invalidateQueries({ queryKey: ["files"] });
     await detail.refetch();
@@ -339,7 +263,8 @@ async function remove() {
 </script>
 <template>
   <Sheet
-    :open="true"
+    :open="open"
+    :unmount-on-hide="false"
     @update:open="
       (value) => {
         if (!value) emit('close');
@@ -497,18 +422,58 @@ async function remove() {
             {{ operationError }}
           </p>
           <Button
-            v-if="isAdmin && failedTaskCount"
+            v-if="isAdmin && storageFailures"
             variant="link"
             size="sm"
             class="h-auto p-0 text-destructive"
-            @click="inspectOperations"
-            >{{ t("images.failedTasks", { count: failedTaskCount }) }}</Button
+            @click="inspectStorage"
+            >{{
+              t("images.storageFailures", { count: storageFailures })
+            }}</Button
           >
           <AccessLinkBuilder
             v-if="file.status === 'ready'"
             :key="file.id"
             :url="file.url"
           />
+          <div
+            v-if="
+              file.status === 'ready' ||
+              file.status === 'blocked' ||
+              (isAdmin && (pipeline || file.processingResults?.length))
+            "
+            class="flex flex-wrap items-center gap-3 border-t pt-3"
+          >
+            <Button
+              v-if="file.status === 'ready'"
+              size="sm"
+              variant="outline"
+              :disabled="file.backgroundPending"
+              @click="processing = true"
+              >{{ t("manual.process") }}</Button
+            >
+            <RouterLink
+              :to="{ query: { ...$route.query, history: file.id } }"
+              aria-haspopup="dialog"
+              class="flex flex-wrap items-center gap-2 text-sm text-primary"
+              :aria-label="t('manual.history')"
+              :aria-describedby="
+                isAdmin && pipeline ? 'pipeline-status' : undefined
+              "
+            >
+              <span class="underline underline-offset-4">{{
+                t("manual.history")
+              }}</span>
+              <span
+                v-if="isAdmin && pipeline"
+                id="pipeline-status"
+                class="flex items-center gap-1.5 text-xs text-muted-foreground"
+              >
+                {{ t("ui.postSaveAction") }}
+                <ProcessingStatus :status="pipeline.status" />
+              </span>
+            </RouterLink>
+          </div>
           <details
             open
             class="group/information border-t pt-3"
@@ -588,7 +553,7 @@ async function remove() {
               <span
                 class="ml-auto text-xs font-normal"
                 :class="
-                  replicaIssue || operations.error.value
+                  storageFailures || operations.error.value
                     ? 'text-destructive'
                     : 'text-muted-foreground'
                 "
@@ -597,7 +562,7 @@ async function remove() {
                   t("images.replicaCount", {
                     count: operations.data.value?.replicas.length ?? 0,
                   })
-                }}<template v-if="replicaIssue">
+                }}<template v-if="storageFailures">
                   · {{ t("images.replicaError") }}</template
                 >
               </span>
@@ -617,7 +582,7 @@ async function remove() {
                 >
               </div>
               <div
-                v-for="replica in operations.data.value?.replicas"
+                v-for="replica in replicas"
                 :key="replica.id"
                 class="border-b py-2.5 text-sm last:border-0"
                 data-testid="replica-row"
@@ -644,7 +609,7 @@ async function remove() {
                       'write_failed',
                       'delete_failed',
                     ].includes(replica.status) &&
-                    !replicaRunning(replica.id)
+                    !replica.tasks.some((task) => task.status === 'running')
                   "
                   variant="ghost"
                   size="sm"
@@ -652,104 +617,46 @@ async function remove() {
                   @click="confirmRemoval(replica.id)"
                   >{{ t("replicas.delete") }}</Button
                 >
-                <Button
-                  v-if="replicaRetry(replica.id)"
-                  variant="outline"
-                  size="sm"
-                  class="ml-2"
-                  :loading="retrying === replicaRetry(replica.id)?.id"
-                  :disabled="
-                    !!retrying || !!replicaRetry(replica.id)?.retryError
-                  "
-                  @click="retryTask(replicaRetry(replica.id)!.id)"
-                  >{{ t("ui.retry") }}</Button
+                <details
+                  v-for="task in replica.tasks"
+                  :key="task.id"
+                  class="mt-2 text-sm"
+                  :open="task.status === 'failed'"
                 >
-                <p
-                  v-if="replicaRetry(replica.id)?.retryError"
-                  class="mt-1 text-xs text-muted-foreground"
-                >
-                  {{ errorMessage(replicaRetry(replica.id)?.retryError) }}
-                </p>
+                  <summary class="cursor-pointer text-muted-foreground">
+                    {{
+                      t(
+                        task.kind === "write"
+                          ? "ui.replication"
+                          : "ui.replicaDeletion",
+                      )
+                    }}
+                    · {{ operationStatuses[task.status] }}
+                  </summary>
+                  <p class="mt-1 subtle">
+                    {{ t("tasks.attempts", { count: task.attempts }) }}
+                    <span v-if="task.error">
+                      · {{ errorMessage(task.error) }}</span
+                    >
+                  </p>
+                  <div
+                    v-if="canOfferRetry(task)"
+                    class="mt-2 flex flex-wrap items-center gap-2"
+                  >
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      :loading="retrying === task.id"
+                      :disabled="!!retrying || !!task.retryError"
+                      @click="retryTask(task.id)"
+                      >{{ t("ui.retry") }}</Button
+                    >
+                    <span v-if="task.retryError" class="subtle">
+                      {{ errorMessage(task.retryError) }}
+                    </span>
+                  </div>
+                </details>
               </div>
-            </div>
-          </details>
-          <details
-            v-if="isAdmin"
-            ref="processingPanel"
-            open
-            class="group/processing border-t pt-3"
-            data-testid="file-processing"
-          >
-            <summary
-              role="button"
-              class="flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden"
-            >
-              <ChevronRight
-                :size="14"
-                class="group-open/processing:rotate-90"
-              />
-              {{ t("images.processing") }}
-              <span
-                v-if="failedTaskCount || activeTaskCount"
-                class="ml-auto text-xs font-normal"
-                :class="
-                  failedTaskCount ? 'text-destructive' : 'text-muted-foreground'
-                "
-                >{{
-                  failedTaskCount
-                    ? t("images.failedTasks", { count: failedTaskCount })
-                    : t("images.activeTasks", { count: activeTaskCount })
-                }}</span
-              >
-            </summary>
-            <div class="mt-3 space-y-3">
-              <details
-                v-for="task in operations.data.value?.tasks"
-                :key="task.id"
-                class="border-b py-2.5 text-sm last:border-0"
-                :open="task.status === 'failed'"
-              >
-                <summary class="cursor-pointer">
-                  {{ operationKinds[task.kind] }}
-                  · {{ operationStatuses[task.status] ?? task.status }}
-                  <span v-if="task.failedStep" :title="task.failedStep.id">
-                    · {{ task.failedStep.name }}</span
-                  >
-                </summary>
-                <p class="mt-1 subtle">
-                  {{ t("tasks.attempts", { count: task.attempts })
-                  }}{{ task.error ? " · " + errorMessage(task.error) : "" }}
-                </p>
-                <div class="mt-2 flex gap-2">
-                  <Button
-                    v-if="
-                      task.status === 'failed' &&
-                      task.kind === 'action' &&
-                      task.retryError !== 'CONFLICT'
-                    "
-                    variant="outline"
-                    size="sm"
-                    :loading="retrying === task.id"
-                    :disabled="!!retrying || !!task.retryError"
-                    @click="retryTask(task.id)"
-                    >{{ t("ui.retryTask") }}</Button
-                  >
-                  <span
-                    v-if="
-                      task.status === 'failed' &&
-                      task.kind === 'action' &&
-                      task.retryError &&
-                      task.retryError !== 'CONFLICT'
-                    "
-                    class="text-xs text-muted-foreground self-center"
-                    >{{ errorMessage(task.retryError) }}</span
-                  >
-                </div>
-              </details>
-              <ProcessingResults
-                v-if="file.processingResults?.length"
-                :results="file.processingResults"
-              />
             </div>
           </details>
         </template>
@@ -778,6 +685,13 @@ async function remove() {
           }}</Button
         >
       </footer>
+      <ProcessingSheet
+        v-if="file && processing"
+        v-model="processing"
+        :files="[file]"
+        @replaced="(id) => emit('replaced', id)"
+        @complete="detail.refetch()"
+      />
       <Dialog
         :open="confirming"
         @update:open="

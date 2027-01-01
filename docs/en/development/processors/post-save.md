@@ -12,6 +12,31 @@ The example below checks image width, returns `block` when the threshold is exce
 
 After installing, create a **Post-Save Pipeline** under **Pipelines**, add **Example width review**, and bind it to an Upload Profile to test.
 
+## Process an existing image independently
+
+Start with `bun create @picloom/plugin@0.2.4 ./my-plugin --kind post-save`. For an existing project, upgrade to `@picloom/plugin-sdk@0.5.0` and `@picloom/plugin-tools@0.3.0`. After `bun run build`, check that `plugin.json` in the ZIP includes `stages.post_save.manual`.
+
+Add `manual` to the `post_save` descriptor to offer one processor in **Process image**. Existing plugins without this declaration keep their automatic pipeline behavior. For example, a resize processor can declare an optional width override with the same [parameter schema](../schema.md) rules as upload and access steps.
+
+```ts
+manual: {
+  kind: "transform",
+  direct: true,
+  external: false,
+  paramsSchema: {
+    type: "object",
+    properties: { width: { type: "integer", minimum: 1 } },
+    additionalProperties: false,
+  },
+},
+```
+
+In `process`, use `input.manual?.params.width ?? config.width` if the fixed configuration also has a width. The SDK infers parameter types from `manual.paramsSchema`. The host validates overrides and supplies the merged preset defaults and per-run values in `input.manual.params`. Keep credentials and server paths in `configSchema`. Automatic pipelines omit `input.manual`.
+
+- With `direct: true`, administrators can run a local processor using its valid default configuration without creating a preset. For external services, set `external: true` and `direct: false`. Use **Configuration → Processing presets** to configure the service and choose which parameters can be overridden.
+- A manual `transform` may return `pass` or `replace` without an `organization` field. A manual `organize` returns `pass` with an optional `organization` update. The host rejects `block` and `delete` in both cases.
+- For external calls, use `input.operationId` to deduplicate requests when the service supports it. Keep credentials, image bytes and sensitive responses out of `details`.
+
 ## Interface Reference
 
 ```ts
@@ -25,6 +50,7 @@ process(
 
 | Field                 | Description                                                                                                                                                                                                                              |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `manual?.params`      | Read-only validated parameters for an independent run                                                                                                                                                                                    |
 | `operationId`         | Operation ID for this step; stays constant across job retries and can be used to deduplicate external notifications                                                                                                                      |
 | `record`              | File identity, owner, and current organization                                                                                                                                                                                           |
 | `publicPath` / `url`  | Public path and full URL (`url` may be a relative path if no site domain is configured)                                                                                                                                                  |

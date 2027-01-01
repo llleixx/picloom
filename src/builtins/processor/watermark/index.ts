@@ -574,6 +574,12 @@ export const watermark = definePlugin({
     upload: stage(),
     access: stage(),
     post_save: {
+      manual: {
+        kind: "transform",
+        direct: true,
+        external: false,
+        paramsSchema,
+      },
       configSchemaVersion: 1,
       configSchema: configSchema as ConfigSchema<MessageKey>,
       validateConfig: stage().validateConfig,
@@ -582,7 +588,7 @@ export const watermark = definePlugin({
         return {
           async process(input, context) {
             const result = await processor.process(
-              { ...input, params: {} },
+              { ...input, params: input.manual?.params ?? {} },
               context,
             );
             if (result.status === "unsupported" || result.status === "reject")

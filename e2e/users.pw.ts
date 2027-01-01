@@ -174,6 +174,17 @@ test("administrator creates a member; member and guest upload with isolated work
       page.getByRole("dialog").getByText(guestLabel, { exact: true }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Close", exact: true }).click();
+    const operations: string[] = [];
+    m.on("request", (req) => {
+      if (req.url().endsWith("/operations")) operations.push(req.url());
+    });
+    await m.getByRole("button", { name: /^Open / }).click();
+    await m.getByRole("button", { name: "Delete image", exact: true }).click();
+    await m
+      .getByRole("button", { name: "Confirm delete", exact: true })
+      .click();
+    await expect(m.getByTestId("file-card")).toHaveCount(0);
+    expect(operations).toHaveLength(0);
     await page.getByRole("link", { name: "Users", exact: true }).click();
     await page
       .getByRole("article")

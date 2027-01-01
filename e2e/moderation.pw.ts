@@ -1,4 +1,4 @@
-import { test, expect, login, expandDetails } from "./fixtures";
+import { test, expect, login } from "./fixtures";
 import sharp from "sharp";
 test.use({ scenario: "moderation" });
 test("blocked images can be privately previewed and restored by an administrator", async ({
@@ -77,12 +77,26 @@ test("blocked images can be privately previewed and restored by an administrator
   await expect(dialog.getByLabel("Access link", { exact: true })).toHaveCount(
     0,
   );
-  await expandDetails(page, "file-processing");
-  await dialog
-    .getByRole("button", { name: "Processing Results", exact: true })
-    .click();
-  await expect(dialog.getByText("Test content", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("82", { exact: true })).toBeVisible();
+  const historyLink = dialog.getByRole("link", { name: "Processing history" });
+  const history = page.getByRole("dialog", { name: "Processing history" });
+  async function checkDecision() {
+    await historyLink.click();
+    await expect(
+      history.getByText("Post-Save Pipeline", { exact: true }),
+    ).toBeVisible();
+    await expect(history.getByText("Completed", { exact: true })).toBeVisible();
+    await history
+      .getByRole("button", { name: "Processing Results", exact: true })
+      .click();
+    await expect(history.getByText("Block", { exact: true })).toBeVisible();
+    await expect(
+      history.getByText("Test content", { exact: true }),
+    ).toBeVisible();
+    await expect(history.getByText("82", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(history).toBeHidden();
+  }
+  await checkDecision();
 
   await dialog
     .getByRole("button", { name: "Restore access", exact: true })
@@ -91,8 +105,29 @@ test("blocked images can be privately previewed and restored by an administrator
   const restoredResponse = await page.request.get(result.url);
   expect(restoredResponse.status()).toBe(200);
   expect(restoredResponse.headers()["content-type"]).toBe("image/png");
-  await expect(dialog.getByText("Test content", { exact: true })).toBeVisible();
+  await checkDecision();
   const settledRequests = detailRequests;
   await page.waitForTimeout(3500);
   expect(detailRequests).toBe(settledRequests);
+
+  await dialog
+    .getByRole("button", { name: "Process image", exact: true })
+    .click();
+  const sheet = page.getByTestId("manual-processing");
+  await sheet
+    .getByLabel("Plugin or preset")
+    .selectOption({ label: "Image Processing · 1.0.0" });
+  await sheet.getByLabel("Width", { exact: true }).fill("16");
+  await sheet.getByRole("button", { name: "Generate preview" }).click();
+  await sheet.getByRole("button", { name: "Confirm replacement" }).click();
+  await expect(sheet).toBeHidden();
+  await historyLink.click();
+  const pipeline = history.getByRole("region", { name: "Post-Save Pipeline" });
+  await pipeline.getByRole("button", { name: "Processing Results" }).click();
+  await expect(pipeline.getByText("Block", { exact: true })).toBeVisible();
+  await expect(pipeline).not.toContainText("Completed");
+  const independent = history.getByRole("region", {
+    name: "Independent processing",
+  });
+  await expect(independent.getByRole("article")).toContainText("Completed");
 });

@@ -17,7 +17,7 @@ curl -fsS "$PICLOOM_URL/api/auth/permissions" \
 ```
 
 - `GET /api/openapi.json` 公开返回当前版本的 OpenAPI 3.1 文档，不含实例数据。`x-required-scopes` 中满足任一组即可，组内权限必须全部具备。例如「主题管理」或「插件管理」均可访问市场，存储导入则同时需要「存储与处理」和「运行维护」。
-- `GET /api/auth/permissions` 支持会话或令牌。将返回的 `operationIds` 与文档中的 `operationId` 对照即可找到可调用的接口。`scopes` 反映实际权限，因此 `site:files` 还会列出四项个人文件权限。资源归属、状态和上传配置限制仍然生效。需要分片密钥的请求另行认证。
+- `GET /api/auth/permissions` 支持会话或令牌。将返回的 `operationIds` 与文档中的 `operationId` 对照即可找到可调用的接口。`scopes` 反映实际权限。`site:files` 包含上传、读取、归类和删除权限。手动处理图片还需 `site:processing`。资源归属、状态和上传配置限制仍然生效。需要分片密钥的请求另行认证。
 - 具体的[上传参数](#parameters)和[扩展配置](#packages)由站点当前启用的版本及配置决定，需要在运行时查询。
 
 ## 认证方式
@@ -225,7 +225,7 @@ Owner 可管理 `admin` 与 `member`，Admin 仅可管理 `member`。Owner 账�
 
 ## 图片、分类与存储管理
 
-个人文件权限只能访问签发者的图片、标签和集合。管理员会话或 `site:files` 令牌可管理全站图片，并按需获取归属、游客 IP 和处理记录。
+个人文件权限只能访问签发者的图片、标签和集合。管理员会话或 `site:files` 令牌可管理全站图片，并按需获取归属、游客 IP 和保存后处理链结果。
 
 ### 文件列表与删除
 
@@ -278,6 +278,112 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
 
 新旧图片均须处于可管理的 `ready` 状态且无未完成或待处理的当前失败任务。成功返回新图的 `id` 与原图保留的公开 `url`（归属、标签和集合保留，允许跨格式替换且路径后缀不变，旧图异步删除）。
 
+### 手动处理已有图片 {#processing-runs}
+
+按[手动处理权限表](../guide/access.md#processing-permissions)选择令牌。每次运行使用一个插件处理已有图片。「我的处理任务」列出本账户从网页或 API 发起的独立处理。查看保存后处理链的步骤结果请读取图片详情中的 `processingResults`。
+
+#### 查询可用选项
+
+`GET /api/processing-options` 返回调用者有权运行的选项。空数组表示当前权限下没有可用选项。客户端可以根据 `name`、`paramsSchema.properties`、`defaultParams`、`messages` 和 `defaultLocale` 构建参数表单。提交时原样传回所选项的 `source`。
+
+| 来源     | 字段                                | 可用条件                                               |
+| -------- | ----------------------------------- | ------------------------------------------------------ |
+| `plugin` | `type`、`pluginId`、`version`       | 具备全站图片处理权限，插件支持直接运行且不调用外部服务 |
+| `preset` | `type`、`presetId`、`configVersion` | 预设已启用且对调用者开放                               |
+
+#### 提交处理请求
+
+`POST /api/processing-runs` 接收 JSON，返回 `202` 和处理记录。示例使用全站权限直接运行内置的图片处理插件。将两个文件 ID 换成不同的就绪图片 ID，版本以选项接口返回值为准。
+
+```json
+{
+  "fileIds": ["SAMPLE_FILE_ID", "SECOND_FILE_ID"],
+  "source": {
+    "type": "plugin",
+    "pluginId": "builtin.sharp",
+    "version": "1.0.0"
+  },
+  "params": { "w": 1280, "format": "webp", "q": 80 },
+  "requestId": "8d1d3e3f-bc21-4231-8e96-8fb38d370285"
+}
+```
+
+- `fileIds` 接收 1 到 100 个不重复的文件 ID。第一张为预览样图。处理单张图片时传入仅含一个 ID 的数组。
+- 每次新建任务时，传入新的 `requestId`，长度为 1 到 128 个字符。响应丢失时，以相同的 ID 和请求体重发，服务端会返回原记录。相同 ID 配合不同请求体会返回 `409 CONFLICT`。
+- `params` 可选，传入的值仅在本次运行中覆盖预设默认参数。值可为 JSON 字符串、数字或布尔值。与预设默认值合并后，最多允许 64 个键，序列化后不超过 8192 个字符。未知或未开放的键会触发 `INVALID_PARAMS`。
+- 当 `external` 为真时，需告知用户会发送图片数据且可能收费。征得同意后，在创建和重试请求中传入 `"confirmedExternal": true`。每次调用插件均计入该成员在此预设下的每日额度，生成预览也计一次。额度每天 UTC 零点重置。
+- `kind: "organize"` 立即开始归类。结果可包含 `organization.tagIds` 或 `organization.collectionIds`。访客图片不支持归类。
+- `kind: "transform"` 在确认前只处理第一张样图，其余符合条件的图片等待确认。
+
+#### 查看进度与操作任务
+
+只有发起任务的账户可以查看和操作该任务。以全站权限创建的任务还需具备全站图片处理权限。后台会复核每个项目入队时使用的凭据，请保持该凭据有效直至项目完成。
+
+| 请求                                    | 请求体或结果                                                                                                               |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/processing-runs`              | 返回 `{ items, total }`。可用 `fileId` 筛选，使用 `limit` 和 `offset` 分页。                                               |
+| `GET /api/processing-runs/:id`          | 返回每张图片的处理明细和可用的预览信息。状态为 `pending` 或 `running` 时可轮询。                                           |
+| `GET /api/processing-runs/:id/preview`  | 状态为 `preview` 时返回私有预览图的二进制内容。过期时间见记录中的 `preview.expiresAt`。                                    |
+| `POST /api/processing-runs/:id/confirm` | 核对预览后提交 `{}`。样图和其余符合条件的图片将进入队列，成功后永久替换原图。                                              |
+| `POST /api/processing-runs/:id/cancel`  | 提交 `{}` 放弃预览，取消等待确认和排队中的项目。正在执行的项目仍可能完成。                                                 |
+| `POST /api/processing-runs/:id/retry`   | 提交 `{"itemIds":["FAILED_ITEM_ID"]}`，使用 `items[].id` 中的失败项 ID。确认前只能重试失败的样图。外部调用需重新征得同意。 |
+
+摘要中的 `status` 和 `itemCount` 分别表示整次任务的状态和图片数。使用 `fileId` 筛选时，摘要还包含 `matchedItems`，按任务中的顺序列出 `currentFileId` 匹配的处理项，每项包含 `id` 和 `status`。例如，整批任务可能为 `partial`，而这张图片已处理成功（`success`）。
+
+以上三个 POST 操作均返回 `202` 和更新后的记录。请逐项检查 `status` 和 `error`，尤其是整体状态为 `partial` 时。如果全部图片都跳过，整体状态为 `skipped`。替换成功后，公开链接保持不变。`resultFileId` 记录本次处理产生的文件 ID。后续查询请使用 `currentFileId`，它会随再次替换更新，文件删除后为 `null`。只有具备全站图片处理权限的调用者能看到插件返回的 `details`。
+
+预览在 15 分钟后过期。图片的公开路径变化后，旧预览失效。收到 `409 PROCESSING_CHANGED` 时请重新选择图片并生成预览。确认时直接发布样图的预览结果，无需再次调用插件。如果发布失败，在预览过期前重试仍可复用该结果。
+
+超过 100 张时，可在首批确认后的 15 分钟内继续分批提交。每批沿用相同的 `source` 和参数，使用新的 `requestId`，并将首批已确认的记录 ID 作为 `approvedRunId` 传入。后续批次会直接执行，无需再次预览。
+
+| 错误                     | 处理方式                                                     |
+| ------------------------ | ------------------------------------------------------------ |
+| `PREVIEW_EXPIRED`        | 重新发起处理并核对新预览。                                   |
+| `PROCESSING_CHANGED`     | 刷新图片和可用处理选项后重新发起。                           |
+| `PROCESSING_LIMIT`       | 等待下一个 UTC 日，或检查预设的每日调用上限。                |
+| `PROCESSING_INTERRUPTED` | 如果涉及外部调用，重试之前先向服务商核实结果，避免重复计费。 |
+
+#### 管理处理预设 {#processing-presets}
+
+预设管理需要 `site:configuration`。通过 `POST /api/processing-presets` 创建预设，成功后返回 `201`。下例固定输出格式和宽度，只允许使用者临时调整质量。
+
+```json
+{
+  "name": "Blog WebP",
+  "plugin": {
+    "pluginId": "builtin.sharp",
+    "version": "1.0.0",
+    "config": { "format": "webp" }
+  },
+  "enabled": true,
+  "allowMembers": true,
+  "dailyLimit": 50,
+  "enabledParams": ["q"],
+  "defaultParams": { "w": 1280, "q": 80 }
+}
+```
+
+`dailyLimit` 可填 1 到 1000000 的整数，传入 `null` 表示不限。向成员开放外部服务时，必须设置正整数上限。
+
+保存后，以 `GET /api/processing-options` 返回的 `source` 为准。成员可向 `POST /api/processing-runs` 提交以下请求体，临时调整一张图片的质量。请将示例中的预设 ID 和配置版本换成当前值。
+
+```json
+{
+  "fileIds": ["FILE_ID"],
+  "source": { "type": "preset", "presetId": "PRESET_ID", "configVersion": 1 },
+  "params": { "q": 90 },
+  "requestId": "fc585a9a-a7c1-43ed-8e37-0bff433916db"
+}
+```
+
+| 请求                                     | 行为                                                                                                                                                                             |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/processing-presets`            | 列出所有预设，包括已停用的预设。                                                                                                                                                 |
+| `GET /api/processing-presets/:id`        | 返回当前预设及其 `configVersion`。                                                                                                                                               |
+| `PUT /api/processing-presets/:id`        | 提交完整配置，将最新的 `configVersion` 作为 `expectedVersion`。编辑同一实例时保留 `plugin.key`。                                                                                 |
+| `POST /api/processing-presets/from-step` | 提交 `{"pipelineId":"PIPELINE_ID","stepId":"STEP_KEY","name":"博客副本"}`。将已保存的保存后步骤的 `key` 作为 `stepId`。返回 `201` 和独立的预设副本。副本包含已存密钥，默认停用。 |
+| `DELETE /api/processing-presets/:id`     | 删除预设。依赖该预设的排队任务可能失败。                                                                                                                                         |
+
 ### 标签和集合
 
 列表返回数组并通过 `X-Total-Count` 返回总数，支持 `q`、`limit`（默认 50，1–100）、`offset`（默认 0）；管理员可传 `owner=用户ID`（省略为当前用户）。
@@ -326,7 +432,7 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
 
 完整的请求方法、路径和权限要求见[接口索引](./api-operations.md)。
 
-- 使用 `site:files` 审核图片时，可先通过 `/preview` 查看被屏蔽图片的原图，再决定是否调用 `/unblock`。`site:files` 或 `site:operations` 均可通过 `GET /api/files/:id/operations` 查看副本和任务。重试失败任务需要 `site:operations`，可能再次执行写入、删除或处理步骤。整张图片进入 `deleted` 后会清除相关记录并释放公开路径，后续查询返回 `404`。
+- 使用 `site:files` 审核图片时，可先通过 `/preview` 查看被屏蔽图片的原图，再决定是否调用 `/unblock`。`site:files` 或 `site:operations` 均可通过 `GET /api/files/:id/operations` 查看副本、写入、删除和保存后处理链任务。独立处理请查询 `GET /api/processing-runs`。重试失败任务需要 `site:operations`，可能再次执行写入、删除或处理步骤。整张图片进入 `deleted` 后会清除相关记录并释放公开路径，后续查询返回 `404`。
 - 更新存储源、存储组、上传配置和处理链前先读取资源，将最新的 `configVersion` 作为 `expectedVersion` 提交。遇到 `409` 时先检查 `error.code`。如果是 `CONFLICT` 且版本已过期，重新读取并合并修改。创建或更新存储组、上传配置时，`INSTANCE_UNAVAILABLE` 表示新引用的插件实例尚未就绪，须先恢复该实例或改用可用的实例。
 - 复制处理链也会复制其已存密钥。存储导入按 `nextCursor` 翻页，并检查 `issues` 和 `conflicts`。
 - 修改站点设置时，先读取 `GET /api/settings`，调整后以 `PUT` 提交完整对象。站点统计按升序重复传入 `boundary` 参数，查询 7、30 或 90 天分别需要 8、31 或 91 个 Unix 毫秒时间戳。
@@ -334,7 +440,7 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
 
 ### 插件配置、敏感值与版本升级
 
-存储源、上传配置中的 `path` 以及处理链 `steps` 均提交完整普通 `config` 对象，服务端不补入 Schema `default`。插件声明了 `localDirectory` 的本地目录字段，在保存和升级预览时以 `DATA_DIR`（应用数据目录）为基准解析为规范化非根绝对路径。
+存储源、上传配置中的 `path`、处理链 `steps` 和处理预设中的 `plugin` 均提交完整普通 `config` 对象，服务端不补入 Schema `default`。插件声明了 `localDirectory` 的本地目录字段，在保存和升级预览时以 `DATA_DIR`（应用数据目录）为基准解析为规范化非根绝对路径。
 
 敏感字段通过 `secretEdits`（键为 JSON Pointer，如 `"/secretAccessKey"`）独立提交：
 
@@ -348,7 +454,7 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
 2. 如需读取密钥，向 `POST /api/plugin-configurations/:id/reveal-secret` 提交 `{ "path": "/..." }`。已设置的字段会返回 `value`。
 3. 如需预览升级，向 `POST /api/plugin-configurations/:id/upgrade-preview` 提交 `{ "version": "目标版本" }`。保存前先处理 `fields` 中的校验错误。
 
-完成升级预览后，在对应的存储源、上传配置或处理链保存请求中提交返回的 `configuration`（其中包含 `upgrade: { fromVersion, configVersion }`）即可原子完成版本切换。Schema 校验细则见 [配置表单与多语言](../development/schema.md#三类-schema-的边界)，主题配置规则见 [主题开发指南](../development/themes.md)。
+完成升级预览后，在对应的存储源、上传配置、处理链或处理预设保存请求中提交返回的 `configuration`（其中包含 `upgrade: { fromVersion, configVersion }`）即可原子完成版本切换。Schema 校验细则见 [配置表单与多语言](../development/schema.md#三类-schema-的边界)，主题配置规则见 [主题开发指南](../development/themes.md)。
 
 ## 插件包与主题包管理 {#packages}
 

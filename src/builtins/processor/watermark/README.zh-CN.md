@@ -8,6 +8,8 @@
 
 `builtin.watermark` · `processor` · `upload`, `access`, `post_save`
 
+处理已有图片时，在图片详情中打开 **处理图片**，选择 **水印**，填写 `watermarkText=Alice`、`watermarkOpacity=50`，点击 **生成预览**。检查结果后点击 **确认替换**。如需图片水印，请在 **配置 → 处理预设** 中设置 `type` 与 `imagePath`，并选择下方允许按次修改的参数。
+
 ## 配置
 
 | 字段              | 含义               | 必填           | 默认值           | 约束                                                                                               |
@@ -44,7 +46,7 @@
 | `watermarkMargin`          | `margin`          |
 | `watermarkMarginPercent`   | `marginPercent`   |
 
-`type`、`font`、`fontFile` 和 `imagePath` 仅可在步骤配置中设置。通过 `watermarkSizeMode` 切换尺寸模式时，合并后的配置必须包含目标模式所需的字号／图片宽度与边距。开放 `watermarkOpacity` 后，传入 `0` 可在单次请求中跳过水印。
+`type`、`font`、`fontFile` 和 `imagePath` 仅可在步骤或预设配置中设置。通过 `watermarkSizeMode` 切换尺寸模式时，合并后的配置必须包含目标模式所需的字号／图片宽度与边距。开放 `watermarkOpacity` 后，传入 `0` 可在单次请求中跳过水印。
 
 ## 使用示例
 
@@ -76,4 +78,4 @@
 
 图片模式下，`imagePath` 须指向服务端可读的静态 PNG、JPEG 或 WebP 文件；原图与水印图片解码均受站点 `maxPixels` 设置约束。相对尺寸模式下，`fontSizePercent` 与 `marginPercent` 按原图短边计算，`widthPercent` 按原图宽度计算。
 
-保存后处理链仅使用步骤固定配置，不接受请求参数；替换成功会发布新图片记录并保留原公开链接，不支持的输入会使后台任务失败并保留当前原图。发布与失败规则见[处理链](https://llleixx.github.io/picloom/zh/guide/pipelines.html)。
+自动保存后处理链仅使用步骤固定配置，不接受请求参数；替换成功会发布新图片记录并保留原公开链接，不支持的输入会使后台任务失败并保留当前原图。发布与失败规则见[处理链](https://llleixx.github.io/picloom/zh/guide/pipelines.html)。

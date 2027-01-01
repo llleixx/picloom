@@ -161,7 +161,7 @@ export async function configurationRequest(
       const data: OperationsView = await app.db.read(async (r) => {
         const file = requireValue(await r.file(id));
         const replicas = await r.replicas(id),
-          tasks = await r.tasks(id);
+          tasks = (await r.tasks(id)).filter((t) => t.manual_item_id == null);
         return {
           replicas: await Promise.all(
             replicas.map(async (x) => {

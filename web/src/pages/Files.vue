@@ -7,6 +7,7 @@ import { useRoute, useRouter } from "vue-router";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import {
   Plus,
+  History,
   Search,
   LayoutGrid,
   List,
@@ -66,7 +67,33 @@ import OrganizationPicker from "@/components/OrganizationPicker.vue";
 import OrganizationEditor from "@/components/OrganizationEditor.vue";
 import { apiPath, type ApiInput } from "@/lib/api-contract";
 import { listPage, removeFiles } from "@/lib/library-api";
+import ProcessingSheet from "@/components/ProcessingSheet.vue";
+import ProcessingHistorySheet from "@/components/ProcessingHistorySheet.vue";
+import {
+  isProcessing,
+  onImagesProcessed,
+  useProcessingHistory,
+} from "@/lib/processing";
 import FileDetail from "@/components/FileDetail.vue";
+const processingFiles = ref<FileView[]>();
+const { data: recentRuns } = useProcessingHistory();
+const attentionCount = computed(
+  () =>
+    recentRuns.value?.items.filter(
+      (run) =>
+        isProcessing(run) ||
+        run.status === "partial" ||
+        run.status === "failed",
+    ).length ?? 0,
+);
+const historyHint = computed(() =>
+  attentionCount.value && recentRuns.value
+    ? t("manual.recent", {
+        count: attentionCount.value,
+        total: recentRuns.value.items.length,
+      })
+    : undefined,
+);
 const pageSizes = [24, 48, 96] as const;
 type PageSize = (typeof pageSizes)[number];
 function readPageSize(): PageSize {
@@ -286,6 +313,9 @@ function update(values: Record<string, string | string[] | undefined>) {
 const selected = computed(() =>
   typeof route.query.file === "string" ? route.query.file : "",
 );
+const historyScope = computed(() =>
+  typeof route.query.history === "string" ? route.query.history : "",
+);
 const range = computed(() => String(route.query.range ?? "all"));
 const from = ref(String(route.query.from ?? "")),
   to = ref(String(route.query.to ?? "")),
@@ -499,6 +529,28 @@ const allChecked = computed(
     selectable.value.every((f) => checked.value.has(f.id)),
 );
 const lastToggledId = ref<string | null>(null);
+onImagesProcessed((items) => {
+  if (historyScope.value) {
+    const currentId = (id: string) =>
+      items.find((item) => item.fileId === id)?.currentFileId ?? id;
+    const file = currentId(selected.value);
+    const history = currentId(historyScope.value);
+    if (file !== selected.value || history !== historyScope.value)
+      void router.replace({
+        query: { ...route.query, file: file || undefined, history },
+      });
+  }
+  for (const item of items) {
+    if (
+      item.fileId === item.currentFileId &&
+      item.error !== "PROCESSING_CHANGED" &&
+      item.error !== "NOT_FOUND"
+    )
+      continue;
+    checked.value.delete(item.fileId);
+    if (lastToggledId.value === item.fileId) lastToggledId.value = null;
+  }
+});
 let pendingShift = false;
 function onCheckboxClick(file: FileView, event: MouseEvent) {
   if (!checkboxDisabled(file) && event.isTrusted) pendingShift = event.shiftKey;
@@ -545,7 +597,7 @@ watch([page, pageSize], () => {
 watch(
   [
     () => imageScope.value,
-    () => route.query.tag,
+    () => JSON.stringify(tagFilters.value),
     () => route.query.collection,
     () => route.query.untagged,
     () => route.query.uncollected,
@@ -773,7 +825,7 @@ async function navigate(direction: -1 | 1) {
     <header class="page-header">
       <div class="min-w-0">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <h1 class="page-heading break-all">
+          <h1 class="page-heading min-w-0">
             {{ collection.data.value?.name ?? t("ui.images") }}
           </h1>
           <span
@@ -814,14 +866,42 @@ async function navigate(direction: -1 | 1) {
           ></template
         >
       </div>
-      <Button
-        v-if="canUpload"
-        class="max-sm:px-2.5"
-        @click="openUploadPanel(collectionId)"
-        ><Plus />{{
-          t(collectionId ? "organization.uploadHere" : "ui.uploadImages")
-        }}</Button
-      >
+      <div class="flex shrink-0 items-center gap-2 self-start">
+        <Button
+          as-child
+          variant="outline"
+          class="relative max-lg:size-9 max-lg:p-0"
+        >
+          <RouterLink
+            :to="{ query: { ...route.query, history: 'all' } }"
+            aria-haspopup="dialog"
+            :title="historyHint ?? t('manual.tasks')"
+            :aria-description="historyHint"
+          >
+            <History aria-hidden="true" />
+            <span class="max-lg:sr-only">{{ t("manual.tasks") }}</span>
+            <span
+              v-if="attentionCount"
+              aria-hidden="true"
+              class="rounded-full bg-primary px-1.5 text-xs tabular-nums text-primary-foreground max-lg:absolute max-lg:-right-1.5 max-lg:-top-1.5"
+              >{{ attentionCount }}</span
+            >
+          </RouterLink>
+        </Button>
+        <Button
+          v-if="canUpload"
+          class="max-sm:px-2.5"
+          @click="openUploadPanel(collectionId)"
+        >
+          <Plus aria-hidden="true" />
+          <span class="max-sm:sr-only">{{
+            t(collectionId ? "organization.uploadHere" : "ui.uploadImages")
+          }}</span>
+          <span class="sm:hidden" aria-hidden="true">{{
+            t("home.upload")
+          }}</span>
+        </Button>
+      </div>
     </header>
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <form
@@ -1232,6 +1312,11 @@ async function navigate(direction: -1 | 1) {
             >{{ t("organization.edit") }}</ActionMenuItem
           >
           <ActionMenuItem
+            :disabled="bulkBusy"
+            @select="processingFiles = [...checked.values()]"
+            >{{ t("manual.batch") }}</ActionMenuItem
+          >
+          <ActionMenuItem
             destructive
             separator
             :disabled="bulkBusy"
@@ -1246,6 +1331,13 @@ async function navigate(direction: -1 | 1) {
             :disabled="bulkBusy || !sameOwner"
             @click="organizing = true"
             >{{ t("organization.edit") }}</Button
+          >
+          <Button
+            variant="ghost"
+            size="sm"
+            :disabled="bulkBusy"
+            @click="processingFiles = [...checked.values()]"
+            >{{ t("manual.batch") }}</Button
           >
           <Button
             variant="ghost"
@@ -1658,6 +1750,7 @@ async function navigate(direction: -1 | 1) {
       v-if="selected"
       :key="selected"
       :id="selected"
+      :open="!historyScope"
       :source-id="sourceId"
       :can-previous="canPrevious"
       :can-next="canNext"
@@ -1667,6 +1760,28 @@ async function navigate(direction: -1 | 1) {
       @previous="navigate(-1)"
       @next="navigate(1)"
       @close="update({ file: undefined, page: String(page) })"
+    />
+    <ProcessingHistorySheet
+      v-if="historyScope"
+      :file-id="historyScope === 'all' ? undefined : historyScope"
+      :file-name="
+        files.data.value?.items.find((f) => f.id === historyScope)?.logicalKey
+      "
+    />
+    <ProcessingSheet
+      v-if="processingFiles"
+      :model-value="true"
+      :files="processingFiles"
+      @update:model-value="
+        (value) => {
+          if (!value) processingFiles = undefined;
+        }
+      "
+      @complete="clearSelection"
+      @replaced="
+        processingFiles = undefined;
+        clearSelection();
+      "
     />
     <Dialog v-model:open="organizing"
       ><DialogContent class="max-h-[90dvh] overflow-y-auto"

@@ -1,5 +1,5 @@
 import { isSiteAdmin } from "../../shared/roles";
-import { createRouter, createWebHistory } from "vue-router";
+import { createRouter, createWebHistory, type RouteLocation } from "vue-router";
 import {
   ApiError,
   getSession,
@@ -24,6 +24,20 @@ export const router = createRouter({
       component: () => import("./pages/Collections.vue"),
     },
     { path: "/app/tags", component: () => import("./pages/Tags.vue") },
+    {
+      path: "/app/processing-runs",
+      redirect: ({ query: { fileId, ...query } }: RouteLocation) => ({
+        path: "/app/images",
+        query: {
+          ...query,
+          history: typeof fileId === "string" && fileId ? fileId : "all",
+        },
+      }),
+    },
+    {
+      path: "/app/config/processing-presets",
+      component: () => import("./pages/ProcessingPresets.vue"),
+    },
     { path: "/app/tokens", component: () => import("./pages/Tokens.vue") },
     { path: "/app/account", component: () => import("./pages/Account.vue") },
     { path: "/app/users", component: () => import("./pages/Users.vue") },

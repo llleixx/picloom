@@ -262,11 +262,12 @@ test("all stages share data within an attempt; failed actions release sources an
     await f.app.configuration.deletePipeline(post.id);
     f.app.files.tasks.resume();
     await f.app.files.sweep();
+    const missing = await (
+      await f.request(`/api/files/${another.id}/operations`)
+    ).json();
     expect(
-      (await f.app.db.read((r) => r.tasks(another.id))).find(
-        (t) => t.kind === "action",
-      )?.last_error,
-    ).toBe("PIPELINE_MISSING");
+      missing.tasks.find((t: { kind: string }) => t.kind === "action"),
+    ).toMatchObject({ error: "PIPELINE_MISSING", pipelineId: null });
   } finally {
     await f.close();
   }

@@ -26,6 +26,7 @@ export const USER_PROFILE_LIMIT = 1000;
 export const TOKEN_SCOPES = [
   "files:upload",
   "files:read",
+  "files:process",
   "files:organize",
   "files:delete",
 ] as const;
@@ -33,6 +34,7 @@ export type TokenScope = (typeof TOKEN_SCOPES)[number];
 /** Personal scopes stay separate so selecting all legacy scopes never grants site access. */
 export const SITE_SCOPES = [
   "site:files",
+  "site:processing",
   "site:configuration",
   "site:plugins",
   "site:themes",

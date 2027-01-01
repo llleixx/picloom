@@ -1,3 +1,4 @@
+import type { FileContext } from "../plugins/api";
 import {
   normalizeOrganizationName,
   validOrganizationDescription,
@@ -110,6 +111,7 @@ function description(value: unknown) {
     throw invalid("Invalid collection description");
   return value;
 }
+type Draft = Record<"tag" | "collection", Map<string, Tag>>;
 export class Organization {
   constructor(private db: Persistence) {}
   async owner(actor: Identity, requested?: string) {
@@ -506,10 +508,55 @@ export class Organization {
       return { ...filter, ...(ownerId !== undefined ? { ownerId } : {}) };
     });
   }
+  stageManualChanges(
+    file: FileContext,
+    kind: "transform" | "organize",
+    signal: AbortSignal,
+    isActive: () => boolean,
+  ) {
+    const draft: Draft = { tag: new Map(), collection: new Map() };
+    const catalog = this.scope(
+      file.ownerId,
+      signal,
+      isActive,
+      kind === "organize" ? draft : false,
+    );
+    const commit = async (r: Repositories, update: OrganizationUpdate) => {
+      signal.throwIfAborted();
+      const current = await this.read(r, file.id);
+      if (JSON.stringify(current) !== JSON.stringify(file.organization))
+        throw new Conflict("Image organization changed during processing");
+      const resolved: { tagIds?: string[]; collectionIds?: string[] } = {};
+      for (const [group, field] of [
+        ["tag", "tagIds"],
+        ["collection", "collectionIds"],
+      ] as const) {
+        const ids = update[field];
+        if (!ids) continue;
+        const selected = new Set(ids);
+        for (const proposed of draft[group].values()) {
+          if (!selected.has(proposed.id)) continue;
+          const existing = await (group === "tag"
+            ? r.tagByName(proposed.owner_id, proposed.name_key)
+            : r.collectionByName(proposed.owner_id, proposed.name_key));
+          if (existing) {
+            selected.delete(proposed.id);
+            selected.add(existing.id);
+          } else if (group === "tag") await r.insertTag(proposed);
+          else await r.insertCollection({ ...proposed, description: "" });
+        }
+        resolved[field] = [...selected].sort();
+      }
+      await this.write(r, file.id, file.ownerId, resolved);
+      return resolved;
+    };
+    return { catalog, commit };
+  }
   scope(
     ownerId: string | null,
     signal?: AbortSignal,
     isActive: () => boolean = () => true,
+    draft?: Draft | false,
   ) {
     const check = () => {
       if (ownerId === null)
@@ -532,11 +579,27 @@ export class Organization {
       input: { name: string },
     ) => {
       const userId = check();
+      if (draft === false)
+        throw new AppError(
+          "FORBIDDEN",
+          "Image transforms cannot create categories",
+          403,
+        );
       const normalized = normalizedName(input.name, kind);
       const find = (r: Repositories) =>
         kind === "tag"
           ? r.tagByName(userId, normalized.name_key)
           : r.collectionByName(userId, normalized.name_key);
+      if (draft) {
+        const existing = await this.db.read(find);
+        check();
+        const staged = draft[kind].get(normalized.name_key);
+        if (staged || existing) return item(staged ?? existing!);
+        if (draft[kind].size >= ORGANIZATION_LIMIT) throw invalid();
+        const proposed = { ...entity(), owner_id: userId, ...normalized };
+        draft[kind].set(normalized.name_key, proposed);
+        return item(proposed);
+      }
       try {
         const result = await this.db.transaction(async (r) => {
           check();

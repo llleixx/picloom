@@ -10,7 +10,7 @@ A Picloom plugin is essentially a single TypeScript file: you declare metadata, 
 ## 1. Create a Project
 
 ```sh
-bun create @picloom/plugin@0.2.3 ./my-plugin
+bun create @picloom/plugin@0.2.4 ./my-plugin
 cd my-plugin
 bun install
 ```
@@ -31,11 +31,11 @@ You do not need to write `plugin.json` by hand—`@picloom/plugin-tools` extract
 
 Picloom supports three plugin types. During upload, they run in order: "`upload` processing → `path` generation → `storage` write → (asynchronously after publish) `post_save` processing":
 
-| Type (`kind`) | Purpose                                                                            | Configured under             | Guide                                  |
-| ------------- | ---------------------------------------------------------------------------------- | ---------------------------- | -------------------------------------- |
-| `path`        | Generates the relative public path and storage key from post-upload image metadata | Upload Profiles              | [Path Plugins](./plugin-path.md)       |
-| `storage`     | Writes, reads, and deletes images in target storage                                | Storage Sources              | [Storage Plugins](./plugin-storage.md) |
-| `processor`   | Processes images before upload, on access, or after saving                         | Pipeline steps (`Pipelines`) | [Processor Plugins](./plugin-api.md)   |
+| Type (`kind`) | Purpose                                                                            | Configured under                      | Guide                                  |
+| ------------- | ---------------------------------------------------------------------------------- | ------------------------------------- | -------------------------------------- |
+| `path`        | Generates the relative public path and storage key from post-upload image metadata | Upload Profiles                       | [Path Plugins](./plugin-path.md)       |
+| `storage`     | Writes, reads, and deletes images in target storage                                | Storage Sources                       | [Storage Plugins](./plugin-storage.md) |
+| `processor`   | Processes images before upload, on access, or after saving                         | Pipeline steps and processing presets | [Processor Plugins](./plugin-api.md)   |
 
 ## 3. Edit the Code
 

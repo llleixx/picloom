@@ -8,6 +8,8 @@ Add text or image watermarks during upload, access or post-save processing.
 
 `builtin.watermark` · `processor` · `upload`, `access`, `post_save`
 
+For an existing image, open **Process image** in image details and choose **Watermark**. Set `watermarkText` to `Alice` and `watermarkOpacity` to `50`, then select **Generate preview**. Select **Confirm replacement** to publish the preview. For an image watermark, configure `type` and `imagePath` under **Configuration → Processing presets**. A preset can allow overrides for any of the parameters listed below.
+
 ## Configuration
 
 | Field             | Meaning                     | Required         | Default          | Constraints                                                                                        |
@@ -44,7 +46,7 @@ Upload and access steps can enable the following request parameters (passed in u
 | `watermarkMargin`          | `margin`          |
 | `watermarkMarginPercent`   | `marginPercent`   |
 
-`type`, `font`, `fontFile` and `imagePath` are step-only settings. If `watermarkSizeMode` switches modes, the merged configuration must include the size and margin fields required by that mode. Passing `watermarkOpacity=0` (when enabled) skips watermarking for that request.
+`type`, `font`, `fontFile` and `imagePath` can only be configured on a step or preset. If `watermarkSizeMode` switches modes, the merged configuration must include the size and margin fields required by that mode. Passing `watermarkOpacity=0` (when enabled) skips watermarking for that request.
 
 ## Usage example
 
@@ -76,4 +78,4 @@ Supports static JPEG, PNG and WebP inputs; processed outputs preserve the input 
 
 In image mode, `imagePath` must point to a readable static PNG, JPEG or WebP on the server; base and watermark image decoding follow the site's `maxPixels` setting. Relative `fontSizePercent` and `marginPercent` scale against the base image's shorter side; `widthPercent` scales against the base image's width.
 
-Post-save steps use fixed configuration only (no request parameters). A `replace` result publishes a new image record under the existing public URL; unsupported input fails the background task and keeps the current image. See the [pipeline guide](https://llleixx.github.io/picloom/guide/pipelines.html) for publication and failure rules.
+Automatic post-save pipelines use only the fixed step configuration. A `replace` result publishes a new image record under the existing public URL; unsupported input fails the background task and keeps the current image. See the [pipeline guide](https://llleixx.github.io/picloom/guide/pipelines.html) for publication and failure rules.

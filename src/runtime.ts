@@ -118,6 +118,11 @@ export async function startRuntime(
       running: false,
     },
     {
+      run: () => app.files.processing.expire(),
+      event: "processing_expire_failed",
+      running: false,
+    },
+    {
       run: () => app.files.temporary.clean(),
       event: "temp_cleanup_failed",
       running: false,

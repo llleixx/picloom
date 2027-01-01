@@ -130,7 +130,7 @@ export function openApiDocument() {
       title: "Picloom API",
       version: pkg.version,
       description:
-        "Use GET /api/auth/permissions to discover effective operations. Each x-required-scopes group is an alternative; all scopes within one group are required. site:files grants all files:* scopes. Roles and resource rules still apply.",
+        "Use GET /api/auth/permissions to discover effective operations. Each x-required-scopes group is an alternative; all scopes within one group are required. site:files grants all personal file scopes except files:process, which also requires site:processing. Roles and resource rules still apply.",
     },
     paths,
     components: {

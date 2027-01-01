@@ -17,7 +17,7 @@ curl -fsS "$PICLOOM_URL/api/auth/permissions" \
 ```
 
 - `GET /api/openapi.json` is public. The OpenAPI 3.1 document describes the running version and excludes site data. Each group in `x-required-scopes` is an alternative. All scopes within a group are required. For example, either theme or plugin management opens the marketplace, while importing objects requires both storage configuration and operations.
-- `GET /api/auth/permissions` accepts a session or token. Match `operationIds` to the document's `operationId` values. `scopes` includes effective permissions, so `site:files` also grants the four personal file permissions. Resource ownership, profile restrictions and resource state still apply. Calls that require an upload key have a separate credential.
+- `GET /api/auth/permissions` accepts a session or token. Match `operationIds` to the document's `operationId` values. `scopes` lists effective permissions. `site:files` grants upload, read, organize, and delete access. Manual processing also requires `site:processing`. Resource ownership, profile restrictions and resource state still apply. Calls that require an upload key have a separate credential.
 - The API describes the host. Discover [upload parameters](#parameters) and [extension settings](#packages) on the site because they depend on the installed versions and current configuration.
 
 ## Authentication
@@ -278,6 +278,112 @@ Upload the replacement image first and wait until all of its background tasks co
 
 Both the target and replacement images must be in manageable `ready` state with no pending or unresolved failed tasks. On success, returns the replacement's `id` and the original image's preserved public `url` (ownership, tags, and collections are preserved; cross-format replacement is allowed without changing the URL extension, and the old image is deleted asynchronously).
 
+### Process existing images {#processing-runs}
+
+Use the [processing permission matrix](../guide/access.md#processing-permissions) to choose a token. Each run applies one plugin to existing images. **My processing tasks** lists runs your account starts in the browser or through the API. Read `processingResults` in image details for automatic post-save step results.
+
+#### Discover options
+
+`GET /api/processing-options` returns the options the caller can run. An empty array means that no option is available with the current permissions. For each option, use `name`, `paramsSchema.properties`, `defaultParams`, `messages`, and `defaultLocale` to build a form. Copy the entire `source` into the run request.
+
+| Source   | Fields                              | Availability                                                                                  |
+| -------- | ----------------------------------- | --------------------------------------------------------------------------------------------- |
+| `plugin` | `type`, `pluginId`, `version`       | Site processing permissions and a plugin that supports direct use without an external service |
+| `preset` | `type`, `presetId`, `configVersion` | An enabled preset available to the caller                                                     |
+
+#### Start a run
+
+`POST /api/processing-runs` accepts JSON and returns `202` with a run. This example uses the built-in Image Processing plugin with site permissions. Replace the sample IDs with two distinct ready files and use the version returned by the options endpoint.
+
+```json
+{
+  "fileIds": ["SAMPLE_FILE_ID", "SECOND_FILE_ID"],
+  "source": {
+    "type": "plugin",
+    "pluginId": "builtin.sharp",
+    "version": "1.0.0"
+  },
+  "params": { "w": 1280, "format": "webp", "q": 80 },
+  "requestId": "8d1d3e3f-bc21-4231-8e96-8fb38d370285"
+}
+```
+
+- Send 1 to 100 distinct `fileIds`. Put the preview sample first. For one image, send a one-element array.
+- Use a new `requestId` of 1 to 128 characters per run. If the response is lost, resend the same body and ID. The server returns the original run. Changing the body with the same ID returns `409 CONFLICT`.
+- Optional `params` override preset defaults for this run. Use JSON strings, numbers, or booleans. The merged parameters support up to 64 keys and 8,192 serialized characters. Unknown or disabled keys return `INVALID_PARAMS`.
+- If `external` is true, get consent to send image data and incur possible charges. Include `"confirmedExternal": true` on creation and retry. Each plugin invocation counts toward the member's daily preset limit, including preview generation. The limit resets at midnight UTC.
+- For `kind: "organize"`, work starts immediately. Results can include `organization.tagIds` or `organization.collectionIds`. Guest images do not support organization.
+- For `kind: "transform"`, only the first image runs before approval. The other eligible items wait for confirmation.
+
+#### Inspect and control a run
+
+The account that started a run can access it. Site-wide runs also require site processing permissions. Picloom checks the credential that queued each item again in the background. Keep that credential valid until the item finishes.
+
+| Request                                 | Body or result                                                                                                                                                        |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/processing-runs`              | Returns `{ items, total }`. Filter by `fileId` or paginate with `limit` and `offset`.                                                                                 |
+| `GET /api/processing-runs/:id`          | Returns per-image results and available preview metadata. Poll while `status` is `pending` or `running`.                                                              |
+| `GET /api/processing-runs/:id/preview`  | When `status` is `preview`, returns the private image bytes. Check `preview.expiresAt` in the run.                                                                    |
+| `POST /api/processing-runs/:id/confirm` | Send `{}` after reviewing the preview. Queues permanent replacement of the sample and the other eligible images.                                                      |
+| `POST /api/processing-runs/:id/cancel`  | Send `{}` to discard the preview and cancel waiting and pending items. Running items can finish.                                                                      |
+| `POST /api/processing-runs/:id/retry`   | Send `{"itemIds":["FAILED_ITEM_ID"]}` with IDs from `items[].id`. Before confirmation, only the failed sample can be retried. External calls require renewed consent. |
+
+The summary fields `status` and `itemCount` describe the entire run. When you filter by `fileId`, each summary also includes `matchedItems`, an array of `{ id, status }` for items whose `currentFileId` matches, in their original order. A batch can be `partial` while the selected image is `success`.
+
+The three POST actions return `202` with the updated run. Examine each item's `status` and `error`, including when the run is `partial`. If every image was skipped, the run status is `skipped`. A successful replacement preserves the public URL. `resultFileId` identifies the output of this run. Use `currentFileId` for subsequent requests. It follows later replacements and becomes `null` after deletion. Only callers with site processing permissions receive plugin `details`.
+
+Previews expire after 15 minutes. A change to the public path invalidates the preview. If you receive `409 PROCESSING_CHANGED`, select the image again and generate a fresh preview. Confirmation publishes the sample bytes without a second plugin call. If publication fails, a retry can reuse those bytes until the preview expires.
+
+For more than 100 images, submit additional batches within 15 minutes of confirmation. Use the same `source` and parameters, a new `requestId`, and the confirmed run's ID as `approvedRunId`. Those batches run without another preview.
+
+| Error                    | Action                                                                                                     |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `PREVIEW_EXPIRED`        | Start a new run and review the new preview.                                                                |
+| `PROCESSING_CHANGED`     | Refresh the image and processing options before starting again.                                            |
+| `PROCESSING_LIMIT`       | Wait for the next UTC day or review the preset limit.                                                      |
+| `PROCESSING_INTERRUPTED` | For an external call, check the provider's result before retrying. A repeat call may incur another charge. |
+
+#### Manage processing presets {#processing-presets}
+
+Preset management requires `site:configuration`. `POST /api/processing-presets` returns `201`. This preset fixes the format and width. Users can override only the quality.
+
+```json
+{
+  "name": "Blog WebP",
+  "plugin": {
+    "pluginId": "builtin.sharp",
+    "version": "1.0.0",
+    "config": { "format": "webp" }
+  },
+  "enabled": true,
+  "allowMembers": true,
+  "dailyLimit": 50,
+  "enabledParams": ["q"],
+  "defaultParams": { "w": 1280, "q": 80 }
+}
+```
+
+`dailyLimit` is an integer between 1 and 1,000,000 or `null` for no limit. A preset that shares an external service with members requires a positive limit.
+
+After saving, use the `source` returned by `GET /api/processing-options`. A member can submit the following body to `POST /api/processing-runs` to change the quality for one image. Substitute the current preset ID and configuration version.
+
+```json
+{
+  "fileIds": ["FILE_ID"],
+  "source": { "type": "preset", "presetId": "PRESET_ID", "configVersion": 1 },
+  "params": { "q": 90 },
+  "requestId": "fc585a9a-a7c1-43ed-8e37-0bff433916db"
+}
+```
+
+| Request                                  | Behavior                                                                                                                                                                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/processing-presets`            | Lists presets, including disabled ones.                                                                                                                                                                            |
+| `GET /api/processing-presets/:id`        | Returns the current preset and `configVersion`.                                                                                                                                                                    |
+| `PUT /api/processing-presets/:id`        | Send the complete configuration with `expectedVersion` set to the latest `configVersion`. Preserve `plugin.key` when editing the same instance.                                                                    |
+| `POST /api/processing-presets/from-step` | Send `{"pipelineId":"PIPELINE_ID","stepId":"STEP_KEY","name":"Blog copy"}`. Use the saved post-save step's `key` as `stepId`. Returns `201` with an independent, disabled preset that includes stored credentials. |
+| `DELETE /api/processing-presets/:id`     | Removes the preset. Queued work that depends on the preset can fail.                                                                                                                                               |
+
 ### Tags & Collections
 
 List endpoints return an array and expose the total count via `X-Total-Count`, supporting `q`, `limit` (default 50, 1–100), and `offset` (default 0). Admins may pass `owner=<userId>` (defaults to current user).
@@ -326,7 +432,7 @@ Cleanup jobs snapshot the unterminated replicas present when submitted and resum
 
 See the [operation index](./api-operations.md) for methods, paths and required permissions.
 
-- To moderate a blocked image with `site:files`, check its `/preview` stream before calling `/unblock`. Use `GET /api/files/:id/operations` with `site:files` or `site:operations` to inspect replicas and tasks. Retrying a failed task requires `site:operations` and may repeat a write, delete or processing step. Once an entire file reaches `deleted`, its records and public path are released and subsequent lookups return `404`.
+- To moderate a blocked image with `site:files`, check its `/preview` stream before calling `/unblock`. Use `GET /api/files/:id/operations` with `site:files` or `site:operations` to inspect replicas, writes, deletions and post-save pipeline tasks. Use `GET /api/processing-runs` for independent runs. Retrying a failed task requires `site:operations` and may repeat a write, delete or processing step. Once an entire file reaches `deleted`, its records and public path are released and subsequent lookups return `404`.
 - For storage sources, groups, profiles and pipelines, read the resource first. Send its current `configVersion` as `expectedVersion` when saving. On `409`, check `error.code`. If `CONFLICT` indicates a stale version, refetch and reconcile changes. When creating or updating a storage group or upload profile, `INSTANCE_UNAVAILABLE` means a newly referenced plugin instance is not ready. Fix that instance or select a ready one before retrying.
 - Duplicating a pipeline also copies its stored secrets. When importing storage objects, follow `nextCursor` through the result pages and review `issues` and `conflicts`.
 - For site settings, read `GET /api/settings`, edit the result and submit the complete object with `PUT`. For statistics, repeat the `boundary` parameter in ascending order using 8, 31 or 91 Unix millisecond timestamps to request 7, 30 or 90 days.
@@ -334,7 +440,7 @@ See the [operation index](./api-operations.md) for methods, paths and required p
 
 ### Plugin Configuration, Secrets & Version Upgrades
 
-Storage sources, `path` inside upload profiles, and pipeline `steps` all submit a complete plain `config` object without the server filling in schema `default` values. Local directory fields marked `localDirectory` by plugins are resolved against `DATA_DIR` into normalized non-root absolute paths during save and upgrade preview.
+Storage sources, `path` inside upload profiles, pipeline `steps`, and `plugin` inside processing presets all submit a complete plain `config` object without the server filling in schema `default` values. Local directory fields marked `localDirectory` by plugins are resolved against `DATA_DIR` into normalized non-root absolute paths during save and upgrade preview.
 
 Secret fields are submitted separately via `secretEdits` (keyed by JSON Pointer, such as `"/secretAccessKey"`):
 
@@ -348,7 +454,7 @@ Plain `config` ignores sensitive fields. Normal reads return `secretPresence`. W
 2. To read one secret, send `{ "path": "/..." }` to `POST /api/plugin-configurations/:id/reveal-secret`. The response contains `value` when the field is set.
 3. To preview an upgrade, send `{ "version": "target-version" }` to `POST /api/plugin-configurations/:id/upgrade-preview`. Resolve validation errors in `fields` before saving.
 
-After running upgrade preview, submit the returned `configuration` (which includes `upgrade: { fromVersion, configVersion }`) in the corresponding storage source, upload profile, or pipeline save request to switch versions atomically. For schema validation details, see [Config Schema & Localization](../development/schema.md#three-schema-boundaries); for theme configuration rules, see [Theme Development Guide](../development/themes.md).
+After running upgrade preview, submit the returned `configuration` (which includes `upgrade: { fromVersion, configVersion }`) in the corresponding storage source, upload profile, pipeline, or processing preset save request to switch versions atomically. See [Config Schema & Localization](../development/schema.md#three-schema-boundaries) for schema validation and [Theme Development Guide](../development/themes.md) for theme configuration.
 
 ## Plugin & Theme Package Management {#packages}
 

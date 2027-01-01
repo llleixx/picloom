@@ -65,7 +65,7 @@ jobs:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - run: bun run test:postgres
-      - run: bun test --parallel=4 --no-orphans tests/import.test.ts tests/replacement.test.ts tests/concurrent-uploads.test.ts tests/user-deletion.test.ts tests/site-access.test.ts tests/extension-access.test.ts tests/management-api.test.ts
+      - run: bun test --parallel=4 --no-orphans tests/import.test.ts tests/replacement.test.ts tests/concurrent-uploads.test.ts tests/user-deletion.test.ts tests/site-access.test.ts tests/extension-access.test.ts tests/management-api.test.ts tests/manual-processing.test.ts tests/manual-organization.test.ts tests/manual-options.test.ts
         env:
           TEST_FIXTURE_POSTGRES_URL: ${{ env.TEST_POSTGRES_URL }}
 
@@ -103,7 +103,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: llleixx/picloom-tooling
-          ref: ffc476fdcbe9012785771bed9f7a74bcf5c66b01
+          ref: c2064996f3d8412e70c21c940d40c21f01d2453c
           path: picloom-tooling
       - uses: actions/setup-node@v7
         with:

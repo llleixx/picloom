@@ -88,7 +88,7 @@ Run moderation asynchronously after publishing, blocking public access or deleti
 2. In **Configuration → Pipelines**, create a **Post-Save Pipeline** named `Image Moderation`, add the moderation plugin step, and configure it.
 3. In **Configuration → Upload Profiles**, edit the target profile and set **Post-Save Pipeline** to `Image Moderation`.
 
-Check moderation outcomes and actions in the **Processing** section of **Image details**. See [Pipelines](./pipelines.md) for async timing and retry behavior.
+Check moderation outcomes and actions in the **Processing history** section of **Image details**. See [Pipelines](./pipelines.md) for async timing and retry behavior.
 
 ## Send Telegram Notifications on Block or Delete
 
@@ -104,4 +104,4 @@ Append a notification step at the end of the post-save pipeline, ordered **Moder
 | Notify on statuses            | `block`, `delete`                                                      |
 | Include previous step details | Enabled, to include moderation suggestions, matched labels, and scores |
 
-**Notify on statuses** matches the cumulative disposition at that step. To include full external image URLs in notifications, configure [Site or Public Image Origin](../operations/proxy.md) first. A failed notification never reverts a block or delete decision; if a message is truncated due to length, view the full output in the **Processing** section of **Image details**.
+**Notify on statuses** matches the cumulative disposition at that step. To include full external image URLs in notifications, configure [Site or Public Image Origin](../operations/proxy.md) first. A failed notification leaves any block or delete decision in effect. If a message is truncated, administrators can read the full output under **Processing history** in **Image details**.

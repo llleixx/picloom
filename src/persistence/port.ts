@@ -119,7 +119,69 @@ export interface Replica extends Entity {
   status: ReplicaStatus;
   locator_json: Locator;
 }
+export interface ProcessingPresetRecord extends Entity {
+  name: string;
+  config_version: number;
+  plugin_instance_id: string;
+  enabled: boolean;
+  allow_members: boolean;
+  daily_limit: number | null;
+  enabled_params: string[];
+  params_json: Record<string, string | number | boolean>;
+}
+export interface RunRecord extends Entity {
+  actor_id: string;
+  site_wide: boolean;
+  request_id: string;
+  request_hash: string;
+  params_hash: string | null;
+  name: string;
+  plugin_id: string;
+  plugin_version: string;
+  preset_id: string | null;
+  preset_version: number | null;
+  kind: "transform" | "organize";
+  external: boolean;
+  confirmed_at: number | null;
+  params_json: Record<string, string | number | boolean>;
+}
+export type RunHeader = Pick<
+  RunRecord,
+  | "id"
+  | "name"
+  | "plugin_id"
+  | "plugin_version"
+  | "kind"
+  | "external"
+  | "created_at"
+  | "confirmed_at"
+>;
+export interface ItemRecord extends Entity {
+  source_path: string | null;
+  credential_kind: "session" | "token";
+  credential_id: string;
+  run_id: string;
+  position: number;
+  file_id: string;
+  owner_id: string | null;
+  current_file_id: string | null;
+  result_file_id: string | null;
+  status: import("../../shared/processing").ProcessingItem["status"];
+  error: string | null;
+  details_json: Config | null;
+  organization_json:
+    import("../../shared/organization").OrganizationUpdate | null;
+  preview_name: string | null;
+  preview_json: {
+    width: number;
+    height: number;
+    byteSize: number;
+    mimeType: string;
+  } | null;
+  expires_at: number | null;
+}
 export interface Task extends Entity {
+  manual_item_id?: string | null;
   kind: "write" | "action" | "delete";
   file_id: string;
   replica_id: string | null;
@@ -398,6 +460,48 @@ export interface Repositories {
   insertReplica(value: Replica): Promise<void>;
   saveReplica(value: Replica): Promise<void>;
   tasks(fileId: string): Promise<Task[]>;
+  processingPreset(id: string): Promise<ProcessingPresetRecord | null>;
+  processingPresets(): Promise<ProcessingPresetRecord[]>;
+  saveProcessingPreset(
+    record: ProcessingPresetRecord,
+    expectedVersion?: number,
+  ): Promise<void>;
+  deleteProcessingPreset(id: string): Promise<void>;
+  run(id: string): Promise<RunRecord | null>;
+  runForRequest(actorId: string, requestId: string): Promise<RunRecord | null>;
+  runs(
+    actorId: string | undefined,
+    fileId: string | undefined,
+    limit: number,
+    offset: number,
+    includeSite: boolean,
+  ): Promise<{
+    items: (RunHeader & {
+      statuses: Pick<ItemRecord, "id" | "current_file_id" | "status">[];
+    })[];
+    total: number;
+  }>;
+  insertRun(run: RunRecord): Promise<void>;
+  confirmRun(id: string, at: number): Promise<void>;
+  processingItem(id: string): Promise<ItemRecord | null>;
+  processingItems(runId: string): Promise<ItemRecord[]>;
+  insertProcessingItem(item: ItemRecord): Promise<void>;
+  saveProcessingItem(item: ItemRecord): Promise<void>;
+  temporaryInUse(name: string): Promise<boolean>;
+  processingPreviews(): Promise<ItemRecord[]>;
+  transferProcessingHistory(from: string, to: string): Promise<void>;
+  activeManualTasks(): Promise<Task[]>;
+  removeManualTask(id: string): Promise<void>;
+  processingCredential(
+    kind: "session" | "token",
+    id: string,
+  ): Promise<Credential | null>;
+  countProcessingCall(
+    actorId: string,
+    presetId: string,
+    day: string,
+    limit: number,
+  ): Promise<boolean>;
   task(id: string): Promise<Task | null>;
   insertTask(value: Task): Promise<void>;
   saveTask(value: Task, expectedStatus?: Task["status"]): Promise<void>;

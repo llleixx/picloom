@@ -14,6 +14,7 @@ import {
   Workflow,
   Settings,
   Activity,
+  Settings2,
 } from "lucide-vue-next";
 import type { MessageKey } from "./i18n";
 export const navigationGroups = [
@@ -50,6 +51,12 @@ export const navigation = [
     "configuration",
   ),
   page("/app/config/pipelines", "pipelines.title", Workflow, "configuration"),
+  page(
+    "/app/config/processing-presets",
+    "manual.presets",
+    Settings2,
+    "configuration",
+  ),
   page("/app/themes", "themes.title", Palette, "configuration"),
   page("/app/plugins", "ui.plugins", Puzzle, "configuration"),
   page("/app/users", "users.title", UserRound, "administration"),

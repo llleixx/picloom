@@ -2,11 +2,11 @@
 
 ## Plugin Types and Responsibilities
 
-| Type             | Responsibility                                         | Examples                                                                     | Configured At                   |
-| ---------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------- |
-| Path plugin      | Generates an image's public path and storage path      | Random Path, Date Path, Template Path                                        | Configuration → Upload Profiles |
-| Storage plugin   | Writes, reads, and deletes actual files                | Local Storage, S3-Compatible Storage                                         | Configuration → Storage Sources |
-| Processor plugin | Transforms images or runs moderation and notifications | Image Processing, Watermark, Telegram Notification, Tencent Cloud Moderation | Configuration → Pipelines       |
+| Type             | Responsibility                                                             | Examples                                                                     | Configured At                                   |
+| ---------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------- |
+| Path plugin      | Generates an image's public path and storage path                          | Random Path, Date Path, Template Path                                        | Configuration → Upload Profiles                 |
+| Storage plugin   | Writes, reads, and deletes actual files                                    | Local Storage, S3-Compatible Storage                                         | Configuration → Storage Sources                 |
+| Processor plugin | Transforms or organizes images, moderates content, and sends notifications | Image Processing, Watermark, Telegram Notification, Tencent Cloud Moderation | Configuration → Pipelines or Processing presets |
 
 Configuring a plugin creates a reusable instance. For example, filling in an endpoint, bucket, and credentials for `S3-Compatible Storage` creates a readable and writable **storage source**; the same plugin can be configured multiple times to connect different buckets or run in multiple pipeline steps.
 
@@ -21,6 +21,14 @@ Built-in plugins ship with Picloom. Official external plugins such as Tencent Cl
 - **Post-Save Pipeline**: Runs in the background after an image is published to moderate, notify, or replace image content.
 
 See [Choose a Pipeline Stage](./pipelines.md#choose-a-pipeline-stage) for where each stage is configured and what it affects.
+
+## Processing existing images {#manual-processing}
+
+A manual run applies one plugin to images you choose. The plugin must support independent use. A run leaves upload profiles and pipeline steps unchanged.
+
+For example, add `?w=320` to a public URL when the access pipeline exposes `w`. The response changes for that request. To resize the stored image instead, use [Process image](./files.md#process-images). You can inspect the preview before you replace the original. The public link stays the same.
+
+A [processing preset](./pipelines.md#processing-presets) saves the plugin settings and defaults for later runs. An administrator chooses which parameters a member can change. Each override applies to one run.
 
 ## Upload Profiles
 
@@ -51,7 +59,7 @@ flowchart TD
     storage --> background["Background tasks (if configured)<br/>Remaining replicas · Post-Save Pipeline"]
 ```
 
-A successful upload response means **at least one replica has been written and the image is published**. Remaining replicas and the post-save pipeline may still be running in the background; check the **Storage** and **Processing** sections in **Image details** for their status and results.
+A successful upload response means **at least one replica has been written and the image is published**. Picloom may still be writing other replicas or running the post-save pipeline. In **Image details**, administrators can check replica writes under **Storage** and pipeline results under **Processing history**.
 
 ## Image Access Flow
 

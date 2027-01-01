@@ -2,7 +2,7 @@
 
 See [authentication and examples](./http-api.md) and [token grants](../guide/access.md#api-tokens). Read the instance’s `GET /api/openapi.json` for request and response schemas. Query `GET /api/auth/permissions` to discover operations available to your credential.
 
-The grants column lists Bearer requirements. A plus sign means all listed scopes are required. Site file management includes all personal file scopes. Sessions follow account roles and require CSRF on writes. Resource ownership, profile restrictions and confirmation fields still apply.
+The grants column lists Bearer requirements. A plus sign means all listed scopes are required. Site file management includes all personal file scopes except processing, which also requires site:processing. Sessions follow account roles and require CSRF on writes. Resource ownership, profile restrictions and confirmation fields still apply.
 
 ## `/api/openapi.json`
 
@@ -241,3 +241,32 @@ The grants column lists Bearer requirements. A plus sign means all listed scopes
 | Request                      | Operation                                  | Grants            | Success |
 | ---------------------------- | ------------------------------------------ | ----------------- | ------- |
 | `POST /api/tasks/{id}/retry` | Retry a failed background task `retryTask` | `site:operations` | 200     |
+
+## `/api/processing-options`
+
+| Request                       | Operation                                                 | Grants                                                             | Success |
+| ----------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------ | ------- |
+| `GET /api/processing-options` | List available processing options `listProcessingOptions` | `files:read` + `files:process` or `site:files` + `site:processing` | 200     |
+
+## `/api/processing-presets`
+
+| Request                                  | Operation                                                        | Grants               | Success |
+| ---------------------------------------- | ---------------------------------------------------------------- | -------------------- | ------- |
+| `GET /api/processing-presets`            | List processing presets `listProcessingPresets`                  | `site:configuration` | 200     |
+| `GET /api/processing-presets/{id}`       | Get processing preset `getProcessingPreset`                      | `site:configuration` | 200     |
+| `POST /api/processing-presets`           | Create processing preset `createProcessingPreset`                | `site:configuration` | 201     |
+| `PUT /api/processing-presets/{id}`       | Update processing preset `updateProcessingPreset`                | `site:configuration` | 200     |
+| `DELETE /api/processing-presets/{id}`    | Remove processing preset `deleteProcessingPreset`                | `site:configuration` | 200     |
+| `POST /api/processing-presets/from-step` | Copy a post-save step to a disabled preset `cloneProcessingStep` | `site:configuration` | 201     |
+
+## `/api/processing-runs`
+
+| Request                                  | Operation                                               | Grants                                                             | Success |
+| ---------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------ | ------- |
+| `POST /api/processing-runs`              | Process existing images `createProcessingRun`           | `files:read` + `files:process` or `site:files` + `site:processing` | 202     |
+| `GET /api/processing-runs`               | List manual processing runs `listProcessingRuns`        | `files:read` + `files:process` or `site:files` + `site:processing` | 200     |
+| `GET /api/processing-runs/{id}`          | Get processing results `getProcessingRun`               | `files:read` + `files:process` or `site:files` + `site:processing` | 200     |
+| `GET /api/processing-runs/{id}/preview`  | Read private processing preview `previewProcessingRun`  | `files:read` + `files:process` or `site:files` + `site:processing` | 200     |
+| `POST /api/processing-runs/{id}/confirm` | Apply a previewed transformation `confirmProcessingRun` | `files:read` + `files:process` or `site:files` + `site:processing` | 202     |
+| `POST /api/processing-runs/{id}/cancel`  | Cancel pending processing `cancelProcessingRun`         | `files:read` + `files:process` or `site:files` + `site:processing` | 202     |
+| `POST /api/processing-runs/{id}/retry`   | Retry selected failed items `retryProcessingRun`        | `files:read` + `files:process` or `site:files` + `site:processing` | 202     |
