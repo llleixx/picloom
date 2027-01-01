@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { sharp } from "../infra/images";
 import {
   assetPath,
+  initialConfig,
   DeclarationError,
   equalJson,
   pointer,
@@ -625,7 +626,7 @@ export class PluginManager {
     }
   }
 
-  private async initialize(record: Instance) {
+  private async createSlot(record: Instance): Promise<Slot> {
     const workers = new Set<Worker>();
     try {
       const def = this.descriptor(record);
@@ -651,18 +652,55 @@ export class PluginManager {
         await runtime.dispose?.();
         throw new Error("Missing method");
       }
-      this.slots.set(record.id, {
+      return {
         record,
         runtime,
         workers,
         refs: 0,
         retired: false,
         disposed: false,
-      });
+      };
+    } catch (error) {
+      this.terminateWorkers(workers);
+      throw error;
+    }
+  }
+  async directConfiguration(pluginId: string, version: string) {
+    const def = this.descriptor({
+      plugin_id: pluginId,
+      plugin_version: version,
+      stage: "post_save",
+    });
+    if (sensitivePaths(def.configSchema).length)
+      throw new AppError(
+        "CONFIG_INVALID",
+        "A preset is required for sensitive configuration",
+      );
+    const prepared = await this.prepare({
+      pluginId,
+      version,
+      stage: "post_save",
+      name: "Manual processing",
+      config: initialConfig(def.configSchema),
+    });
+    return prepared.record;
+  }
+  async acquireDirect(pluginId: string, version: string) {
+    return this.exclusive(async () => {
+      const record = await this.directConfiguration(pluginId, version);
+      const slot = await this.createSlot(record);
+      this.slots.set(record.id, slot);
+      const lease = this.acquire(record.id, "post_save");
+      await this.retire(record.id);
+      return lease;
+    });
+  }
+  private async initialize(record: Instance) {
+    try {
+      this.slots.set(record.id, await this.createSlot(record));
       await this.db.transaction((x) => x.initError(record.id, null));
       return true;
     } catch (error) {
-      this.terminateWorkers(workers);
       const initErr: InitError = isPluginError(error)
         ? {
             code: normalizePluginErrorCode(error.code),

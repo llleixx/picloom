@@ -66,7 +66,10 @@ import OrganizationPicker from "@/components/OrganizationPicker.vue";
 import OrganizationEditor from "@/components/OrganizationEditor.vue";
 import { apiPath, type ApiInput } from "@/lib/api-contract";
 import { listPage, removeFiles } from "@/lib/library-api";
+import ProcessingSheet from "@/components/ProcessingSheet.vue";
+import { onImagesProcessed } from "@/lib/processing";
 import FileDetail from "@/components/FileDetail.vue";
+const processingFiles = ref<FileView[]>();
 const pageSizes = [24, 48, 96] as const;
 type PageSize = (typeof pageSizes)[number];
 function readPageSize(): PageSize {
@@ -499,6 +502,18 @@ const allChecked = computed(
     selectable.value.every((f) => checked.value.has(f.id)),
 );
 const lastToggledId = ref<string | null>(null);
+onImagesProcessed((items) => {
+  for (const item of items) {
+    if (
+      item.fileId === item.currentFileId &&
+      item.error !== "PROCESSING_CHANGED" &&
+      item.error !== "NOT_FOUND"
+    )
+      continue;
+    checked.value.delete(item.fileId);
+    if (lastToggledId.value === item.fileId) lastToggledId.value = null;
+  }
+});
 let pendingShift = false;
 function onCheckboxClick(file: FileView, event: MouseEvent) {
   if (!checkboxDisabled(file) && event.isTrusted) pendingShift = event.shiftKey;
@@ -1232,6 +1247,11 @@ async function navigate(direction: -1 | 1) {
             >{{ t("organization.edit") }}</ActionMenuItem
           >
           <ActionMenuItem
+            :disabled="bulkBusy"
+            @select="processingFiles = [...checked.values()]"
+            >{{ t("manual.batch") }}</ActionMenuItem
+          >
+          <ActionMenuItem
             destructive
             separator
             :disabled="bulkBusy"
@@ -1246,6 +1266,13 @@ async function navigate(direction: -1 | 1) {
             :disabled="bulkBusy || !sameOwner"
             @click="organizing = true"
             >{{ t("organization.edit") }}</Button
+          >
+          <Button
+            variant="ghost"
+            size="sm"
+            :disabled="bulkBusy"
+            @click="processingFiles = [...checked.values()]"
+            >{{ t("manual.batch") }}</Button
           >
           <Button
             variant="ghost"
@@ -1667,6 +1694,21 @@ async function navigate(direction: -1 | 1) {
       @previous="navigate(-1)"
       @next="navigate(1)"
       @close="update({ file: undefined, page: String(page) })"
+    />
+    <ProcessingSheet
+      v-if="processingFiles"
+      :model-value="true"
+      :files="processingFiles"
+      @update:model-value="
+        (value) => {
+          if (!value) processingFiles = undefined;
+        }
+      "
+      @complete="clearSelection"
+      @replaced="
+        processingFiles = undefined;
+        clearSelection();
+      "
     />
     <Dialog v-model:open="organizing"
       ><DialogContent class="max-h-[90dvh] overflow-y-auto"

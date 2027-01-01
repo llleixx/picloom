@@ -69,6 +69,10 @@ function update(options: readonly ApiTokenScope[], checked: boolean) {
     if (checked) next.add(scope);
     else next.delete(scope);
   }
+  if (checked && next.has("site:processing")) next.add("site:files");
+  if (!next.has("site:files")) next.delete("site:processing");
+  if (checked && next.has("files:process")) next.add("files:read");
+  if (!next.has("files:read")) next.delete("files:process");
   const hadSiteFiles = selected.value.has("site:files");
   if (!hadSiteFiles && next.has("site:files")) {
     savedPersonal = TOKEN_SCOPES.filter((scope) => next.has(scope));
@@ -139,7 +143,11 @@ function update(options: readonly ApiTokenScope[], checked: boolean) {
             class="mt-1"
             :value="scope"
             :disabled="group.included"
-            :checked="selected.has(scope) || group.included"
+            :checked="
+              selected.has(scope) ||
+              (group.included &&
+                (scope !== 'files:process' || selected.has('site:processing')))
+            "
             @change="update([scope], !selected.has(scope))"
           />
           <span>

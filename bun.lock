@@ -45,6 +45,11 @@
       },
     },
   },
+  "patchedDependencies": {
+    "@picloom/plugin-sdk@0.4.0": "patches/@picloom%2Fplugin-sdk@0.4.0.patch",
+    "@picloom/plugin-tools@0.2.1": "patches/@picloom%2Fplugin-tools@0.2.1.patch",
+    "@picloom/package-rules@0.2.0": "patches/@picloom%2Fpackage-rules@0.2.0.patch",
+  },
   "packages": {
     "@apidevtools/json-schema-ref-parser": ["@apidevtools/json-schema-ref-parser@16.1.13", "", { "dependencies": { "js-yaml": "^5.6.0" }, "peerDependencies": { "@types/json-schema": "^7.0.15" } }, "sha512-9x0yPeyFVaCngAIUrrAUYWLYsJv9hWUriqlMPYP5P5P6oxqDay3+Y3lST+Gup7A9Vyh1m0b+LTz+2g9RLMMOEQ=="],
 

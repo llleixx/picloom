@@ -1,10 +1,15 @@
+import snapshotsPath from "./004_processing_snapshots.sql" with { type: "file" };
+import processingPath from "./003_manual_processing.sql" with { type: "file" };
 import initialSchemaPath from "./001_initial.sql" with { type: "file" };
 import scopesPath from "./002_api_token_scopes.sql" with { type: "file" };
 import type { Database } from "bun:sqlite";
 import { pendingMigrations } from "../migrations";
 
 export function pendingSQLite(checksum?: string) {
-  return pendingMigrations([initialSchemaPath, scopesPath], checksum);
+  return pendingMigrations(
+    [initialSchemaPath, scopesPath, processingPath, snapshotsPath],
+    checksum,
+  );
 }
 
 // Run inside the startup or restore transaction.

@@ -8,6 +8,8 @@ Resize images and adjust format and quality during upload, access or post-save p
 
 `builtin.sharp` · `processor` · `upload`, `access`, `post_save`
 
+For an existing image, open **Process image** in image details and choose **Image Processing**. Enter `w=1280`, `format=webp` and `q=80`, then select **Generate preview**. Select **Confirm replacement** to publish the preview at the existing URL. A processing preset can supply defaults and limit which of the five fields can be changed per run.
+
 ## Configuration
 
 Upload and post-save steps accept all fields below; access steps use `{}` as fixed configuration. Upload and access steps can expose `w`, `h`, `fit`, `q` and `format` as request parameters with the same constraints when enabled on the pipeline step.
@@ -51,4 +53,4 @@ For a 1600 × 900 source image with `w=640&h=480`:
 
 Pass only `w` or `h` for single-axis proportional resizing, for example `<imageURL>?w=640&format=webp`.
 
-Post-save steps use fixed configuration only (no request parameters). A `replace` result publishes a new image record under the existing public URL; unsupported input fails the background task and keeps the current image. See the [pipeline guide](https://llleixx.github.io/picloom/guide/pipelines.html) for publication and failure rules.
+Automatic post-save pipelines use only the fixed step configuration. A `replace` result publishes a new image record under the existing public URL; unsupported input fails the background task and keeps the current image. See the [pipeline guide](https://llleixx.github.io/picloom/guide/pipelines.html) for publication and failure rules.

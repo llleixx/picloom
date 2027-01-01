@@ -135,7 +135,8 @@ Plugins and themes declare a single `defaultLocale` and `messages` map at the to
 
 ## Request Parameter Details {#request-parameters}
 
-- At runtime, the host extracts only parameter keys enabled on the pipeline step and present in the request: undeclared or disabled parameters are ignored, and omitted parameters are `undefined` in `input.params` (`default` is never auto-filled).
+- For upload and access pipelines, the host extracts only parameter keys enabled on the pipeline step and present in the request: undeclared or disabled parameters are ignored, and omitted parameters are `undefined` in `input.params` (`default` is never auto-filled).
+- [Manual post-save runs](./processors/post-save.md) use `manual.paramsSchema` and receive validated values in `input.manual.params`. A preset controls which fields can be overridden.
 - In upload requests, `params` is a JSON string whose values must use true JSON types (do not pass `"0"` for numbers or `"false"` for booleans).
 - In access URLs, query parameters (such as `?width=800&blur=false`) are parsed by the host according to their declared types; scalar parameters cannot be repeated.
 - When extracting a schema into a standalone constant, type it with `as const satisfies ConfigSchema` (import `ConfigSchema` / `ParamsSchema` from `@picloom/plugin-sdk`, or `ThemeConfigSchema` from `@picloom/theme-sdk`) to preserve full type inference in `definePlugin` / `defineTheme`.

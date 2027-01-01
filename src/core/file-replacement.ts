@@ -21,6 +21,7 @@ export async function replaceFile(
   old.status = "deleting";
   await r.saveFile(old, "ready");
   await r.saveFile(next, previous);
+  await r.transferProcessingHistory(old.id, next.id);
   await organization.transfer(r, old.id, next.id);
   return { id: next.id, path };
 }

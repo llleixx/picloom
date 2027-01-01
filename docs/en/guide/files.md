@@ -13,6 +13,36 @@ Click any image to open **Image details**:
 - **Storage** (administrators): View replica status across storage sources, or act on individual replicas.
 - **Processing** (administrators): View replica write/delete tasks and post-save pipeline step results, retry failed tasks, or click **Restore access** on blocked images.
 
+## Process existing images {#process-images}
+
+Wait for the image to reach **Ready** and for background tasks to finish. Administrators can run supported plugins directly. Members can use [shared presets](./pipelines.md#processing-presets) on their own images.
+
+### Preview a change before replacing the original
+
+1. Open **Library → Images**. Select an image and choose **Process image**.
+2. Choose a plugin or preset. For example, select **Image Processing** and set **Width** to `1280` and **Output format** to `webp`.
+3. Select **Generate preview**. Compare the original and processed images, dimensions, file sizes, and formats. To try another value, select **Adjust settings**.
+4. Replacement is permanent. To publish the preview, select **Confirm replacement** within 15 minutes. The new image keeps the public link, owner, tags, and collections. Image details open under the new file ID.
+
+To keep the original, close the panel and let the preview expire. You can also discard it in **Processing history**. To reuse your settings as an administrator, select **Save as preset** before you generate the preview.
+
+### Organize images with a plugin
+
+Select an organization preset to update tags or collections. Check which images you selected before you choose **Start processing**. Organization starts immediately and leaves the image content unchanged. Guest uploads do not support organization.
+
+An external service can receive image data and charge for each call. Review the number of selected images before you agree to send data. A new preview or a retry can incur another charge.
+
+### Process a batch and check results
+
+1. Select images in **Library → Images** and choose **Process images**. On narrow screens, open the selection menu. The panel shows how many images are unavailable.
+2. For a transformation, choose a **Preview image** that represents the batch. Before you confirm, check the sample, the eligible image count and the reasons for any exclusions. The panel lists unsent images separately. Picloom reuses the sample output and applies the same settings to the rest.
+3. For more than 100 images, keep the panel open until Picloom submits all batches. If submission stops, select **Resume submission**.
+4. Open **Library → Processing history** to see your runs. The **Processing history** link in image details filters the list to that image. You can review a pending preview or check the result for each image.
+
+**Cancel pending** stops work that has yet to start. Work in progress can finish. To retry a subset, select **Show only failures** and check the items to retry. If an external call was interrupted, check with the provider before you retry to avoid duplicate charges.
+
+For scripts, see the [processing API](../reference/http-api.md#processing-runs).
+
 ## Tags & Collections
 
 Create and manage tags and collections under **Library → Tags** or **Library → Collections**; click a collection card to browse its images directly.

@@ -14,6 +14,8 @@ import {
   Workflow,
   Settings,
   Activity,
+  History,
+  Settings2,
 } from "lucide-vue-next";
 import type { MessageKey } from "./i18n";
 export const navigationGroups = [
@@ -40,6 +42,7 @@ export const navigation = [
   page("/app/images", "ui.images", Image, "library"),
   page("/app/collections", "organization.collections", Folder, "library"),
   page("/app/tags", "organization.tags", Tag, "library"),
+  page("/app/processing-runs", "manual.history", History, "library"),
   page("/app/tokens", "ui.apiTokens", KeyRound, "library"),
   page("/app/config/sources", "ui.storageSources", HardDrive, "configuration"),
   page("/app/config/groups", "ui.storageGroups", Layers3, "configuration"),
@@ -50,6 +53,12 @@ export const navigation = [
     "configuration",
   ),
   page("/app/config/pipelines", "pipelines.title", Workflow, "configuration"),
+  page(
+    "/app/config/processing-presets",
+    "manual.presets",
+    Settings2,
+    "configuration",
+  ),
   page("/app/themes", "themes.title", Palette, "configuration"),
   page("/app/plugins", "ui.plugins", Puzzle, "configuration"),
   page("/app/users", "users.title", UserRound, "administration"),

@@ -101,6 +101,14 @@ const stageManifest = opt(
   T.Object({
     ...configDeclaration,
     paramsSchema: opt(declaration<ParamsSchema>()),
+    manual: opt(
+      T.Object({
+        kind: choices(["transform", "organize"]),
+        direct: bool,
+        external: bool,
+        paramsSchema: opt(declaration<ParamsSchema>()),
+      }),
+    ),
     cacheable: opt(bool),
   }),
 );
@@ -187,7 +195,7 @@ export const pluginUsages = T.Array(
   T.Object({
     key: str,
     version: str,
-    ownerType: choices(["source", "profile", "pipeline"]),
+    ownerType: choices(["source", "profile", "pipeline", "preset"]),
     ownerId: str,
     name: str,
     stage: opt(stage),
@@ -207,12 +215,12 @@ const secretEdits = T.Record(str, secretEdit, {
     "Use JSON Pointer paths for sensitive fields. Omitted edits preserve stored secrets on the same instance. Use clear to remove a secret or replace with a value to update it. Sensitive values in config are ignored.",
 });
 const pluginConfig = { pluginId: str, version: str, config };
-const pluginInput = {
+export const pluginInput = {
   ...pluginConfig,
   secretEdits: opt(secretEdits),
   upgrade: opt(upgrade),
 };
-const pluginState = {
+export const pluginState = {
   ...pluginConfig,
   secretPresence: T.Record(str, bool),
   ready: bool,

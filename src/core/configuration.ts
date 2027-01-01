@@ -4,6 +4,7 @@ import {
   type Repositories,
 } from "../persistence/port";
 import type { PluginManager } from "../plugins/manager";
+import { parameterMessages } from "./request-params";
 import type { Files } from "./files";
 import { AppError, Conflict, requireValue } from "./errors";
 import { prefix } from "../infra/files";
@@ -96,18 +97,6 @@ export class Configuration {
           .map((key) => [key, properties[key]!]),
       );
       if (!Object.keys(exposed).length) continue;
-      const keys = new Set(
-        Object.values(exposed).flatMap((node) => {
-          const ui = node["x-ui"];
-          return [
-            ui?.labelKey,
-            ui?.descriptionKey,
-            ui?.groupKey,
-            ...(ui?.enumKeys ?? []),
-          ].filter((key): key is string => !!key);
-        }),
-      );
-      keys.add("package.name");
       result.push({
         ...(upload ? { stage: "upload" as const, stepIndex } : {}),
         id: instance.id,
@@ -116,14 +105,7 @@ export class Configuration {
         },
         defaultLocale: definition.defaultLocale,
         paramsSchema: { type: "object", properties: exposed },
-        messages: Object.fromEntries(
-          Object.entries(definition.messages).map(([locale, dictionary]) => [
-            locale,
-            Object.fromEntries(
-              Object.entries(dictionary).filter(([key]) => keys.has(key)),
-            ),
-          ]),
-        ),
+        messages: parameterMessages(definition.messages, exposed),
       });
     }
     return result;
@@ -156,6 +138,18 @@ export class Configuration {
             ownerType: "profile",
             ownerId: p.id,
             name: p.name,
+          });
+      }
+      for (const p of await r.processingPresets()) {
+        const instance = instances.get(p.plugin_instance_id);
+        if (instance)
+          result.push({
+            key: instance.id,
+            version: instance.plugin_version,
+            ownerType: "preset",
+            ownerId: p.id,
+            name: p.name,
+            stage: "post_save",
           });
       }
       const pipelines = await r.pipelines();

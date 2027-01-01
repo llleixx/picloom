@@ -24,6 +24,14 @@ export const router = createRouter({
       component: () => import("./pages/Collections.vue"),
     },
     { path: "/app/tags", component: () => import("./pages/Tags.vue") },
+    {
+      path: "/app/processing-runs",
+      component: () => import("./pages/ProcessingRuns.vue"),
+    },
+    {
+      path: "/app/config/processing-presets",
+      component: () => import("./pages/ProcessingPresets.vue"),
+    },
     { path: "/app/tokens", component: () => import("./pages/Tokens.vue") },
     { path: "/app/account", component: () => import("./pages/Account.vue") },
     { path: "/app/users", component: () => import("./pages/Users.vue") },

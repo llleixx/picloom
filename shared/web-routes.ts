@@ -10,11 +10,13 @@ export const adminPages = [
   "/app/config/groups",
   "/app/config/profiles",
   "/app/config/pipelines",
+  "/app/config/processing-presets",
 ];
 export const webPages = [
   "/",
   "/login",
   "/app/images",
+  "/app/processing-runs",
   "/app/collections",
   "/app/tags",
   "/app/tokens",

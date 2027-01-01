@@ -1,3 +1,5 @@
+import snapshotsPath from "./004_processing_snapshots.sql" with { type: "file" };
+import processingPath from "./003_manual_processing.sql" with { type: "file" };
 import initialSchemaPath from "./001_initial.sql" with { type: "file" };
 import scopesPath from "./002_api_token_scopes.sql" with { type: "file" };
 import { pendingMigrations } from "../migrations";
@@ -204,7 +206,7 @@ export async function openPostgres(
         "SELECT checksum FROM schema_info WHERE id=1",
       )) as Array<{ checksum: string }>;
       for (const step of pendingMigrations(
-        [initialSchemaPath, scopesPath],
+        [initialSchemaPath, scopesPath, processingPath, snapshotsPath],
         rows[0]?.checksum,
       )) {
         await conn.unsafe(step.sql);

@@ -2,7 +2,7 @@
 
 查看[调用示例与认证说明](./http-api.md)和[令牌授权范围](../guide/access.md#api-令牌)。完整请求与响应结构见站点的 `GET /api/openapi.json`。通过 `GET /api/auth/permissions` 查询当前凭证可用的操作。
 
-权限列表示 Bearer 令牌所需的权限。加号表示需要同时具备。站点文件管理包含所有个人文件权限。会话沿用账号角色限制，写操作需携带 CSRF 令牌。资源归属、上传配置和确认字段仍然生效。
+权限列表示 Bearer 令牌所需的权限。加号表示需要同时具备。站点文件管理包含除手动处理外的个人文件权限，手动处理还需要 site:processing。会话沿用账号角色限制，写操作需携带 CSRF 令牌。资源归属、上传配置和确认字段仍然生效。
 
 ## `/api/openapi.json`
 
@@ -241,3 +241,32 @@
 | 请求                         | 操作                           | 权限              | 成功 |
 | ---------------------------- | ------------------------------ | ----------------- | ---- |
 | `POST /api/tasks/{id}/retry` | 重试失败的后台任务 `retryTask` | `site:operations` | 200  |
+
+## `/api/processing-options`
+
+| 请求                          | 操作                                     | 权限                                                               | 成功 |
+| ----------------------------- | ---------------------------------------- | ------------------------------------------------------------------ | ---- |
+| `GET /api/processing-options` | 列出可用处理操作 `listProcessingOptions` | `files:read` + `files:process` 或 `site:files` + `site:processing` | 200  |
+
+## `/api/processing-presets`
+
+| 请求                                     | 操作                                               | 权限                 | 成功 |
+| ---------------------------------------- | -------------------------------------------------- | -------------------- | ---- |
+| `GET /api/processing-presets`            | 查询处理预设 `listProcessingPresets`               | `site:configuration` | 200  |
+| `GET /api/processing-presets/{id}`       | 读取处理预设 `getProcessingPreset`                 | `site:configuration` | 200  |
+| `POST /api/processing-presets`           | 创建处理预设 `createProcessingPreset`              | `site:configuration` | 201  |
+| `PUT /api/processing-presets/{id}`       | 更新处理预设 `updateProcessingPreset`              | `site:configuration` | 200  |
+| `DELETE /api/processing-presets/{id}`    | 删除处理预设 `deleteProcessingPreset`              | `site:configuration` | 200  |
+| `POST /api/processing-presets/from-step` | 将保存后步骤复制为停用的预设 `cloneProcessingStep` | `site:configuration` | 201  |
+
+## `/api/processing-runs`
+
+| 请求                                     | 操作                                    | 权限                                                               | 成功 |
+| ---------------------------------------- | --------------------------------------- | ------------------------------------------------------------------ | ---- |
+| `POST /api/processing-runs`              | 处理已有图片 `createProcessingRun`      | `files:read` + `files:process` 或 `site:files` + `site:processing` | 202  |
+| `GET /api/processing-runs`               | 查询手动处理记录 `listProcessingRuns`   | `files:read` + `files:process` 或 `site:files` + `site:processing` | 200  |
+| `GET /api/processing-runs/{id}`          | 读取处理进度与结果 `getProcessingRun`   | `files:read` + `files:process` 或 `site:files` + `site:processing` | 200  |
+| `GET /api/processing-runs/{id}/preview`  | 查看私有处理预览 `previewProcessingRun` | `files:read` + `files:process` 或 `site:files` + `site:processing` | 200  |
+| `POST /api/processing-runs/{id}/confirm` | 确认应用预览结果 `confirmProcessingRun` | `files:read` + `files:process` 或 `site:files` + `site:processing` | 202  |
+| `POST /api/processing-runs/{id}/cancel`  | 取消待处理项目 `cancelProcessingRun`    | `files:read` + `files:process` 或 `site:files` + `site:processing` | 202  |
+| `POST /api/processing-runs/{id}/retry`   | 重试选定的失败项目 `retryProcessingRun` | `files:read` + `files:process` 或 `site:files` + `site:processing` | 202  |

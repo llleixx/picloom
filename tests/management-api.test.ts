@@ -4,6 +4,7 @@ import { PluginError } from "@picloom/plugin-sdk";
 import { SITE_SCOPES, TOKEN_SCOPES, type ApiTokenScope } from "../shared/api";
 import { account } from "../shared/contracts/account";
 import { administration } from "../shared/contracts/administration";
+import { processing } from "../shared/contracts/processing";
 import { library } from "../shared/contracts/library";
 import { Conflict } from "../src/core/errors";
 import { operations, operationFor } from "../src/http/contracts";
@@ -80,8 +81,9 @@ test("public OpenAPI 3.1, route resolution and role requirements stay aligned", 
       }
     }
     expect(ids.size).toBe(
-      [account, administration, library].flatMap((group) => Object.keys(group))
-        .length,
+      [account, administration, library, processing].flatMap((group) =>
+        Object.keys(group),
+      ).length,
     );
     expect(
       doc.paths["/api/tags"].get.parameters.map(
