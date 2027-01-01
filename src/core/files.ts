@@ -1035,19 +1035,29 @@ export class Files {
     throw new AppError("UNAVAILABLE", "No readable replica", 503);
   }
 
-  async preview(id: string, signal: AbortSignal, request: ImageRequest = {}) {
+  private async previewSource(id: string, actor: Identity) {
+    const file = requireValue(await this.db.read((r) => r.file(id)));
+    this.auth.assertFile(actor, file);
+    if (file.status === "blocked") this.auth.requireAdmin(actor, "site:files");
+    else if (file.status !== "ready")
+      throw new AppError("NOT_FOUND", "Image not available", 404);
+    return file;
+  }
+
+  async preview(
+    id: string,
+    actor: Identity,
+    signal: AbortSignal,
+    request: ImageRequest = {},
+  ) {
     const release = this.inFlight.enter(id);
     let transferred = false;
     try {
-      const file = requireValue(await this.db.read((r) => r.file(id)));
-      if (!["ready", "blocked"].includes(file.status))
-        throw new AppError("NOT_FOUND", "Image not available", 404);
+      const file = await this.previewSource(id, actor);
       const result = await this.read(file, "stream", this.context(signal));
       if (result.type !== "stream") throw new Error("Expected stream");
       try {
-        const current = await this.db.read((r) => r.file(id));
-        if (!current || !["ready", "blocked"].includes(current.status))
-          throw new AppError("NOT_FOUND", "Image not available", 404);
+        await this.previewSource(id, actor);
       } catch (error) {
         await result.stream.cancel();
         throw error;

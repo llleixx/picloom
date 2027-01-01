@@ -9,7 +9,14 @@ import ProcessingStatus from "./ProcessingStatus.vue";
 import { canOfferRetry, useFileOperations } from "@/lib/file-operations";
 import { t } from "@/lib/i18n";
 import { computed, ref, watch } from "vue";
-import { ChevronLeft, ChevronRight, Copy, UserRound, X } from "lucide-vue-next";
+import {
+  Expand,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  UserRound,
+  X,
+} from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -48,6 +55,7 @@ const props = defineProps<{
   }>(),
   emit = defineEmits<{
     close: [];
+    view: [];
     previous: [];
     next: [];
     replaced: [id: string];
@@ -368,16 +376,24 @@ async function remove() {
             v-if="
               file.status === 'ready' || (isAdmin && file.status === 'blocked')
             "
-            class="h-[clamp(12rem,32dvh,20rem)] overflow-hidden rounded-lg border"
+            class="relative h-[clamp(12rem,32dvh,20rem)] overflow-hidden rounded-lg border"
           >
             <ImagePreview
-              :src="
-                file.status === 'blocked'
-                  ? apiPath('previewFile', { id: file.id })
-                  : file.url
-              "
-              :contain="true"
+              :src="apiPath('previewFile', { id: file.id })"
+              contain
             />
+            <button
+              type="button"
+              class="absolute inset-0 flex cursor-zoom-in items-start justify-end p-2 focus-visible:-outline-offset-2"
+              :aria-label="t('viewer.open')"
+              :title="t('viewer.open')"
+              @click="emit('view')"
+            >
+              <span
+                class="grid size-9 place-items-center rounded-md bg-black/60 text-white"
+                ><Expand :size="18"
+              /></span>
+            </button>
           </div>
           <div
             v-else

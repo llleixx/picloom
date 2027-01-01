@@ -105,7 +105,16 @@ const thumbnail = {
   headers: T.Object({ "If-None-Match": opt(str) }),
   path: "/api/files/{id}/thumbnail",
 } as const;
-const preview = { ...image, path: "/api/files/{id}/preview" } as const;
+const preview = {
+  ...image,
+  path: "/api/files/{id}/preview",
+  anySession: true,
+  description:
+    "Reads the stored original without public access processing. Member sessions can read their own ready images. Admin sessions and site:files tokens can also read other users' images and blocked originals.",
+  responseHeaders: T.Object({
+    "Cache-Control": T.Literal("private, no-store"),
+  }),
+} as const;
 const read = [["files:read"]] as const;
 const organize = [["files:organize"]] as const;
 const files = [["site:files"]] as const;

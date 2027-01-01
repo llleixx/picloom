@@ -364,7 +364,6 @@ test("private preview cancels its storage stream when the final state query fail
       (await (await f.request("/api/files/" + uploaded.id)).json())
         .backgroundPending,
     ).toBe(false);
-    const row = (await f.app.db.read((r) => r.file(uploaded.id)))!;
     const replica = (await f.app.db.read((r) => r.replicas(uploaded.id)))[0]!;
     const lease = f.app.plugins.acquire(replica.storage_instance_id, "storage");
     let cancelled = false;
@@ -392,9 +391,9 @@ test("private preview cancels its storage stream when the final state query fail
       return originalRead(fn);
     });
     try {
-      await expect(
-        f.app.files.preview(row.id, new AbortController().signal),
-      ).rejects.toThrow("Injected state read failure");
+      expect(
+        (await f.request("/api/files/" + uploaded.id + "/preview")).status,
+      ).toBe(500);
       expect(cancelled).toBe(true);
     } finally {
       read.mockRestore();

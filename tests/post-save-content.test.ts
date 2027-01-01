@@ -320,10 +320,8 @@ test("one replacement replica publishes while failed copies repair from the new 
     ]);
     const uploaded = await (await f.upload()).json();
     const original = (await f.app.db.read((r) => r.file(uploaded.id)))!;
-    reader = await f.app.files.preview(
-      uploaded.id,
-      new AbortController().signal,
-    );
+    reader = await f.request("/api/files/" + uploaded.id + "/preview");
+    expect(reader.status).toBe(200);
     const lease = f.app.plugins.acquire(second.id, "storage");
     const runtime = lease.runtime as StoragePlugin;
     const originalWrite = runtime.write.bind(runtime);

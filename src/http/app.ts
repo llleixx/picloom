@@ -854,7 +854,7 @@ export function handler(app: Application) {
             return json({ ok: true });
           }
           if (op.id === "previewFile" || op.id === "headPreview")
-            return await app.files.preview(op.params.id!, req.signal, {
+            return await app.files.preview(op.params.id!, auth, req.signal, {
               method,
             });
           if (op.id === "unblockFile") {

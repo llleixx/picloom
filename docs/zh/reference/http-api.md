@@ -265,6 +265,14 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
   -X DELETE -H "Authorization: Bearer $PICLOOM_TOKEN"
 ```
 
+### 预览原图 {#preview-original}
+
+`GET /api/files/:id/preview` 直接返回存储中的原图，跳过公开访问处理链，也不会重定向到存储地址。用 `HEAD` 查询响应头。两种请求的响应都带有 `Cache-Control: private, no-store`。
+
+普通成员登录后只能通过会话读取自己处于 `ready` 状态的图片。管理员会话和带有 `site:files` 权限的令牌还可读取其他用户的图片和处于 `blocked` 状态的原图。个人权限令牌无法读取原图。
+
+对比手动处理结果时，使用状态为 `preview` 的处理项中的 `fileId` 获取输入原图。公开链接返回的图片可能经过处理，或已被替换。
+
 ### 替换图片
 
 替换需要同时具备 `files:upload` 和 `files:delete`，或具备 `site:files`。按路径查询还需读取权限。令牌必须允许使用新图的上传配置。

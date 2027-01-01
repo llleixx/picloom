@@ -80,6 +80,13 @@ test("an existing image can be processed directly and only changes on approval",
   await historyLink.click();
   await expect(page).toHaveURL(new RegExp("history=" + id));
   await history.getByRole("button", { name: "Review preview" }).click();
+  const historyUrl = page.url();
+  await sheet.getByRole("button", { name: "Compare full size" }).click();
+  await expect(
+    page.getByTestId("image-viewer").getByRole("img", { name: "Processed" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(historyUrl);
   await sheet.getByRole("button", { name: "Confirm replacement" }).click();
   await expect(sheet.getByText(/Succeeded 1/)).toBeVisible();
   await page.keyboard.press("Escape");
@@ -473,7 +480,13 @@ test("a preview can be reopened and discarded from history", async ({
   await expect(sheet.getByTestId("processing-preview")).toBeVisible();
   await downloadPreview(page, "Download result", await processed);
   expect(details).toHaveLength(1);
+  const compare = sheet.getByRole("button", { name: "Compare full size" });
+  await compare.click();
+  await expect(page.getByTestId("image-viewer")).toBeVisible();
   await page.clock.fastForward("15:01");
+  await expect(page).toHaveURL(service.url + "/app/images?history=all");
+  await expect(page.getByTestId("image-viewer")).toBeHidden();
+  await expect(compare).toBeDisabled();
   await expect(sheet.getByText(/This preview has expired/)).toBeVisible();
   await expect(
     sheet.getByRole("link", { name: "Download result" }),
@@ -509,22 +522,18 @@ async function prepareBatch(page: Page, url: string) {
   return sheet;
 }
 
-test("batch approval excludes unavailable images and explains why", async ({
-  page,
-  service,
-}) => {
-  const sheet = await prepareBatch(page, service.url);
-  const second = sheet.getByLabel("Preview image").locator("option").nth(1);
+async function replaceSecondImage(page: Page, url: string) {
+  const second = page.getByLabel("Preview image").locator("option").nth(1);
   const name = await second.innerText();
   const id = await second.getAttribute("value");
   const { csrfToken } = await (
-    await page.request.get(service.url + "/api/auth/session")
+    await page.request.get(url + "/api/auth/session")
   ).json();
   const [, , replacement] = await (
-    await page.request.get(service.url + "/api/files?limit=3")
+    await page.request.get(url + "/api/files?limit=3")
   ).json();
   const replaced = await page.request.post(
-    service.url + "/api/files/" + id + "/replace",
+    url + "/api/files/" + id + "/replace",
     {
       headers: { "X-CSRF-Token": csrfToken },
       data: {
@@ -534,6 +543,15 @@ test("batch approval excludes unavailable images and explains why", async ({
     },
   );
   expect(replaced.ok()).toBe(true);
+  return name;
+}
+
+test("batch approval excludes unavailable images and explains why", async ({
+  page,
+  service,
+}) => {
+  const sheet = await prepareBatch(page, service.url);
+  const name = await replaceSecondImage(page, service.url);
   await sheet.getByRole("button", { name: "Generate preview" }).click();
   await expect(sheet.getByTestId("processing-preview")).toBeVisible();
   await expect(
@@ -662,3 +680,178 @@ test("closing after a lost confirmation response still reconciles the selected i
   await expect(cards.getByRole("checkbox", { checked: true })).toHaveCount(0);
   expect(confirmations).toEqual([202]);
 });
+
+test("full-size comparisons reuse one batch preview and preserve the sheet", async ({
+  page,
+  service,
+}) => {
+  const sheet = await prepareBatch(page, service.url);
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.url().includes("/api/processing-runs") &&
+      request.method() === "POST"
+    )
+      requests.push(request.url());
+  });
+  await sheet.getByRole("button", { name: "Generate preview" }).click();
+  await sheet.getByRole("button", { name: "Compare full size" }).click();
+  const viewer = page.getByTestId("image-viewer");
+  const original = viewer.getByRole("img", { name: "Original" });
+  const processed = viewer.getByRole("img", { name: "Processed" });
+  await expect(original).toHaveAttribute(
+    "src",
+    /\/api\/files\/[^/]+\/preview$/,
+  );
+  await expect(original).toHaveJSProperty("naturalWidth", 640);
+  await expect(processed).toHaveJSProperty("naturalWidth", 123);
+  await expect(viewer.getByRole("navigation")).toHaveCount(0);
+  const divider = viewer.getByRole("slider");
+  await expect(divider).toHaveValue("50");
+  await divider.press("ArrowRight");
+  await expect(divider).toHaveValue("51");
+  const bounds = (await divider.boundingBox())!;
+  await page.mouse.move(735, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(355, bounds.y + bounds.height / 2, { steps: 5 });
+  await page.mouse.up();
+  expect(Number(await divider.inputValue())).toBeLessThan(30);
+  const button = (name: string) =>
+    viewer.getByRole("button", { name, exact: true });
+  await button("Side by side").click();
+  await button("Zoom in").click();
+  const width = async (image: typeof original) =>
+    (await image.boundingBox())!.width;
+  expect(await width(original)).toBeCloseTo(await width(processed), 0);
+  const linked = await width(original);
+  await button("Sync zoom and pan").click();
+  await button("Zoom in").click();
+  expect(await width(original)).toBe(linked);
+  expect(await width(processed)).toBeGreaterThan(linked);
+  await button("Toggle").click();
+  await expect(original).toBeHidden();
+  const initial = await width(processed);
+  await page.keyboard.down("Space");
+  await expect(original).toBeVisible();
+  await expect(processed).toBeHidden();
+  await page.keyboard.up("Space");
+  await expect(processed).toBeVisible();
+  expect(await width(processed)).toBe(initial);
+  await button("Original").click();
+  await expect(original).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
+  await expect(
+    sheet.getByRole("button", { name: "Replace 2 images" }),
+  ).toBeEnabled();
+  await sheet.getByRole("button", { name: "Adjust settings" }).click();
+  await expect(sheet.getByLabel("Width", { exact: true })).toHaveValue("123");
+  expect(
+    requests.filter((url) => url.endsWith("/processing-runs")),
+  ).toHaveLength(1);
+  await expect(
+    page.getByTestId("file-card").locator("input:checked"),
+  ).toHaveCount(2);
+});
+
+test.describe("touch comparison", () => {
+  test.use({ hasTouch: true });
+  test("a crop starts side by side, pinch spans the slider and a hold reveals the original", async ({
+    page,
+    service,
+  }) => {
+    const sheet = await prepareBatch(page, service.url);
+    await sheet.getByLabel("Height", { exact: true }).fill("123");
+    await sheet.getByLabel("Fit", { exact: true }).selectOption("cover");
+    await sheet.getByRole("button", { name: "Generate preview" }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await sheet.getByRole("button", { name: "Compare full size" }).tap();
+    const viewer = page.getByTestId("image-viewer");
+    const original = viewer.getByRole("img", { name: "Original" });
+    const result = viewer.getByRole("img", { name: "Processed" });
+    await expect(result).toHaveJSProperty("naturalHeight", 123);
+    const top = (await original.boundingBox())!;
+    expect((await result.boundingBox())!.y).toBeGreaterThanOrEqual(
+      top.y + top.height,
+    );
+    await viewer.getByRole("button", { name: "Slider", exact: true }).tap();
+    const touch = await page.context().newCDPSession(page);
+    const dispatch = (
+      type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+      ...xs: number[]
+    ) =>
+      touch.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: xs.map((x, id) => ({ x, y: 410, id })),
+      });
+    await dispatch("touchStart", 145, 245);
+    await dispatch("touchMove", 85, 305);
+    await dispatch("touchEnd");
+    await expect
+      .poll(async () => (await result.boundingBox())!.width)
+      .toBeGreaterThan(600);
+    await dispatch("touchStart", 195);
+    await dispatch("touchMove", 310);
+    await dispatch("touchEnd");
+    await expect
+      .poll(async () => Number(await viewer.getByRole("slider").inputValue()))
+      .toBeGreaterThan(65);
+    await viewer.getByRole("button", { name: "Toggle", exact: true }).tap();
+    await expect(original).toBeHidden();
+    await dispatch("touchStart", 150);
+    await expect(original).toBeVisible();
+    await dispatch("touchCancel");
+    await expect(result).toBeVisible();
+    await page.goBack();
+    await expect(
+      sheet.getByRole("button", { name: "Adjust settings" }),
+    ).toBeVisible();
+  });
+});
+
+test("retrying image details opens the existing comparison", async ({
+  page,
+  service,
+}) => {
+  const sheet = await prepareBatch(page, service.url);
+  const sample = await sheet.getByLabel("Preview image").inputValue();
+  await page.route(
+    "**/api/files/" + sample,
+    (route) =>
+      route.fulfill({ status: 503, json: { error: { code: "UNAVAILABLE" } } }),
+    { times: 1 },
+  );
+  await sheet.getByRole("button", { name: "Generate preview" }).click();
+  const preview = sheet.getByTestId("processing-preview");
+  await expect(preview.getByRole("alert")).toContainText("Service unavailable");
+  await preview.getByRole("button", { name: "Retry", exact: true }).click();
+  await sheet.getByRole("button", { name: "Compare full size" }).click();
+  await expect(
+    page.getByTestId("image-viewer").getByRole("img", { name: "Original" }),
+  ).toBeVisible();
+});
+
+for (const replaced of [false, true]) {
+  test(`an expired comparison keeps the valid selection ${replaced ? "after a replacement" : "for the whole batch"}`, async ({
+    page,
+    service,
+  }) => {
+    const sheet = await prepareBatch(page, service.url);
+    if (replaced) await replaceSecondImage(page, service.url);
+    await sheet.getByRole("button", { name: "Generate preview" }).click();
+    await sheet.getByRole("button", { name: "Compare full size" }).click();
+    await expect(
+      page.getByTestId("image-viewer").getByRole("img", { name: "Processed" }),
+    ).toBeVisible();
+    await service.restart();
+    await expect(sheet.getByText(/This preview has expired/)).toBeVisible({
+      timeout: 16000,
+    });
+    await expect(page.getByTestId("image-viewer")).toBeHidden();
+    await sheet.getByRole("button", { name: "Adjust settings" }).click();
+    await expect(sheet.getByLabel("Width", { exact: true })).toHaveValue("123");
+    await expect(
+      page.getByTestId("file-card").locator("input:checked"),
+    ).toHaveCount(replaced ? 1 : 2);
+  });
+}

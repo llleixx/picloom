@@ -29,6 +29,7 @@ async function setup() {
     f,
     file,
     path: new URL(uploaded.url).pathname,
+    preview: () => f.request("/api/files/" + file.id + "/preview"),
     first,
     second,
     async close() {
@@ -62,10 +63,8 @@ test("failed read or first chunk falls back; all failures return 503 without cha
         },
       }),
     }));
-    const preview = await t.f.app.files.preview(
-      t.file.id,
-      new AbortController().signal,
-    );
+    const preview = await t.preview();
+    expect(preview.status).toBe(200);
     expect((await preview.arrayBuffer()).byteLength).toBeGreaterThan(0);
     expect(second).toHaveBeenCalledTimes(2);
     second.mockRejectedValue(new Error("second failed"));
@@ -201,10 +200,8 @@ test("redirects commit immediately, while forced stream can fall back", async ()
     }
     expect(second).toHaveBeenCalledTimes(invalid.length);
     second.mockClear();
-    const preview = await t.f.app.files.preview(
-      t.file.id,
-      new AbortController().signal,
-    );
+    const preview = await t.preview();
+    expect(preview.status).toBe(200);
     expect((await preview.arrayBuffer()).byteLength).toBeGreaterThan(0);
     expect(second).toHaveBeenCalledTimes(1);
   } finally {
@@ -433,9 +430,7 @@ test("reads follow the group's priority or weighted selection strategy", async (
       group.id,
     );
     t.f.app.files.random = () => 0.5;
-    await (
-      await t.f.app.files.preview(t.file.id, new AbortController().signal)
-    ).arrayBuffer();
+    await (await t.preview()).arrayBuffer();
     expect(first).toHaveBeenCalledTimes(1);
     expect(second).not.toHaveBeenCalled();
     await t.f.app.configuration.saveGroup(
@@ -446,9 +441,7 @@ test("reads follow the group's priority or weighted selection strategy", async (
       },
       group.id,
     );
-    await (
-      await t.f.app.files.preview(t.file.id, new AbortController().signal)
-    ).arrayBuffer();
+    await (await t.preview()).arrayBuffer();
     expect(first).toHaveBeenCalledTimes(1);
     expect(second).toHaveBeenCalledTimes(1);
   } finally {

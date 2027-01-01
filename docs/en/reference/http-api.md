@@ -265,6 +265,14 @@ curl --fail-with-body "$PICLOOM_URL/api/files/$PICLOOM_FILE_ID" \
   -X DELETE -H "Authorization: Bearer $PICLOOM_TOKEN"
 ```
 
+### Preview a stored original {#preview-original}
+
+`GET /api/files/:id/preview` streams the stored image without running the public access pipeline or redirecting to storage. Use `HEAD` for the headers. Both responses set `Cache-Control: private, no-store`.
+
+A member session can read only its own `ready` images. An admin session or a token with `site:files` can also read other users' images and `blocked` originals. Personal API tokens cannot read originals.
+
+To compare a manual processing preview with its input, use the `fileId` of the item in the `preview` state. The public URL can include transformations or point to a replacement.
+
 ### Replace an Image {#replace-an-image}
 
 Replace an image using `files:upload` and `files:delete` together or `site:files`. Looking up a file by path also requires read access. The token must allow the replacement profile.

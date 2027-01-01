@@ -9,6 +9,7 @@ import {
   Plus,
   History,
   Search,
+  Expand,
   LayoutGrid,
   List,
   Image,
@@ -65,8 +66,8 @@ import DeleteScope from "@/components/DeleteScope.vue";
 import OrganizationOwner from "@/components/OrganizationOwner.vue";
 import OrganizationPicker from "@/components/OrganizationPicker.vue";
 import OrganizationEditor from "@/components/OrganizationEditor.vue";
-import { apiPath, type ApiInput } from "@/lib/api-contract";
-import { listPage, removeFiles } from "@/lib/library-api";
+import { apiPath } from "@/lib/api-contract";
+import { filePage, removeFiles, type GalleryQuery } from "@/lib/library-api";
 import ProcessingSheet from "@/components/ProcessingSheet.vue";
 import ProcessingHistorySheet from "@/components/ProcessingHistorySheet.vue";
 import {
@@ -74,6 +75,7 @@ import {
   onImagesProcessed,
   useProcessingHistory,
 } from "@/lib/processing";
+import ImageViewer from "@/components/viewer/ImageViewer.vue";
 import FileDetail from "@/components/FileDetail.vue";
 const processingFiles = ref<FileView[]>();
 const { data: recentRuns } = useProcessingHistory();
@@ -255,7 +257,7 @@ function clearSearch() {
   searchForm.value?.querySelector("input")?.focus();
 }
 const params = computed(() => {
-  const query: NonNullable<ApiInput<"listFiles">["query"]> = {
+  const query: GalleryQuery = {
     limit: pageSize.value,
     offset: (page.value - 1) * pageSize.value,
     source: sourceId.value || undefined,
@@ -284,15 +286,14 @@ const params = computed(() => {
   }
   return query;
 });
-const files = useQuery<{ items: FileView[]; total: number }>({
-  queryKey: computed(() => ["files", params.value]),
+const files = useQuery<{ items: FileView[]; total: number }>(() => ({
+  ...filePage(params.value),
   placeholderData: keepPreviousData,
   refetchInterval: (query) =>
     sourceId.value && query.state.data?.items.some((f) => f.backgroundPending)
       ? 2000
       : false,
-  queryFn: ({ signal }) => listPage("listFiles", params.value, signal),
-});
+}));
 const emptySearch = computed(
   () =>
     !!appliedSearch.value &&
@@ -310,12 +311,16 @@ function update(values: Record<string, string | string[] | undefined>) {
     },
   });
 }
-const selected = computed(() =>
-  typeof route.query.file === "string" ? route.query.file : "",
+const viewing = computed(() =>
+  typeof route.query.viewer === "string" ? route.query.viewer : "",
 );
 const historyScope = computed(() =>
   typeof route.query.history === "string" ? route.query.history : "",
 );
+const selected = computed<string>((previous) => {
+  if (viewing.value) return previous ?? "";
+  return typeof route.query.file === "string" ? route.query.file : "";
+});
 const range = computed(() => String(route.query.range ?? "all"));
 const from = ref(String(route.query.from ?? "")),
   to = ref(String(route.query.to ?? "")),
@@ -779,6 +784,17 @@ const navigating = ref(false),
 const position = computed(
   () => files.data.value?.items.findIndex((f) => f.id === selected.value) ?? -1,
 );
+function viewImage(id: string, index: number) {
+  void router.push({
+    query: {
+      ...route.query,
+      file: undefined,
+      viewer: id,
+      at: index < 0 ? undefined : String(params.value.offset + index),
+    },
+    state: { viewer: true, fromDetail: !!selected.value },
+  });
+}
 const canPrevious = computed(
   () => position.value >= 0 && (position.value > 0 || page.value > 1),
 );
@@ -804,9 +820,9 @@ async function navigate(direction: -1 | 1) {
       targetPage = page.value;
     if (!target) {
       targetPage += direction;
-      const items = await callApi("listFiles", {
-        query: { ...params.value, offset: (targetPage - 1) * pageSize.value },
-      });
+      const { items } = await queryClient.fetchQuery(
+        filePage(params.value, (targetPage - 1) * pageSize.value),
+      );
       target = direction === 1 ? items[0] : items.at(-1);
     }
     if (target && selected.value === originId && params.value === originParams)
@@ -1448,9 +1464,9 @@ async function navigate(direction: -1 | 1) {
       ]"
     >
       <article
-        v-for="file in files.data.value.items"
+        v-for="(file, index) in files.data.value.items"
         :key="file.id"
-        class="file-item relative overflow-hidden motion-safe:transition-colors"
+        class="group file-item relative overflow-hidden motion-safe:transition-colors"
         :class="[
           mode === 'grid'
             ? 'rounded-lg border shadow-xs hover:border-primary/50'
@@ -1656,6 +1672,28 @@ async function navigate(direction: -1 | 1) {
             <Check v-if="copiedId === file.id" /><Copy v-else />
           </Button>
         </div>
+        <button
+          v-if="
+            file.status === 'ready' || (isAdmin && file.status === 'blocked')
+          "
+          type="button"
+          class="z-10 inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md"
+          :class="
+            mode === 'grid'
+              ? 'absolute right-1 top-1 text-white [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 motion-safe:transition-opacity'
+              : 'relative text-muted-foreground hover:bg-muted hover:text-foreground'
+          "
+          :aria-label="t('viewer.open')"
+          :title="t('viewer.open')"
+          :disabled="files.isPlaceholderData.value"
+          @click="viewImage(file.id, index)"
+        >
+          <span
+            class="grid size-8 place-items-center rounded-md"
+            :class="mode === 'grid' && 'bg-black/60 hover:bg-black/80'"
+            ><Expand :size="17"
+          /></span>
+        </button>
         <span
           v-if="mode === 'list'"
           class="hidden pr-3 text-xs text-muted-foreground lg:block"
@@ -1750,13 +1788,14 @@ async function navigate(direction: -1 | 1) {
       v-if="selected"
       :key="selected"
       :id="selected"
-      :open="!historyScope"
+      :open="!historyScope && !viewing"
       :source-id="sourceId"
       :can-previous="canPrevious"
       :can-next="canNext"
       :navigating="navigating"
       :navigation-error="navigationError"
       @replaced="(id) => update({ file: id })"
+      @view="viewImage(selected, position)"
       @previous="navigate(-1)"
       @next="navigate(1)"
       @close="update({ file: undefined, page: String(page) })"
@@ -1767,6 +1806,12 @@ async function navigate(direction: -1 | 1) {
       :file-name="
         files.data.value?.items.find((f) => f.id === historyScope)?.logicalKey
       "
+    />
+    <ImageViewer
+      v-if="viewing && files.data.value"
+      :id="viewing"
+      :params="params"
+      :total="files.data.value.total"
     />
     <ProcessingSheet
       v-if="processingFiles"

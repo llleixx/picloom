@@ -412,6 +412,73 @@ test("failed writes audit the HTTP status without logging exception messages", a
   }
 });
 
+test("member sessions can preview only their own ready originals", async () => {
+  const f = await fixture();
+  try {
+    const user = { username: "viewer", password: "viewer-password" };
+    await f.request("/api/users", "POST", { ...user, role: "member" });
+    const { secret, user: member } = await f.app.auth.login(
+      user.username,
+      user.password,
+      "viewer",
+    );
+    const { id, url } = await (await f.upload()).json();
+    await f.app.files.sweep();
+    const path = "/files/" + id + "/preview?w=8";
+    const handle = handler(f.app);
+    const preview = (method = "GET") =>
+      handle(
+        new Request("http://localhost/api" + path, {
+          method,
+          headers: { cookie: f.app.auth.cookie(secret) },
+        }),
+      );
+    for (const method of ["GET", "HEAD"])
+      expect((await preview(method)).status).toBe(404);
+
+    const file = (await f.app.db.read((r) => r.file(id)))!;
+    file.owner_id = member.id;
+    await f.app.db.transaction((r) => r.saveFile(file, "ready"));
+    const original = new Uint8Array(f.png);
+    const resized = await f.request(new URL(url).pathname + "?w=8");
+    expect(resized.status).toBe(200);
+    expect(await resized.bytes()).not.toEqual(original);
+    for (const method of ["GET", "HEAD"]) {
+      const response = await preview(method);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(response.headers.get("content-length")).toBe(
+        String(original.length),
+      );
+      if (method === "GET") expect(await response.bytes()).toEqual(original);
+      else expect(response.body).toBeNull();
+    }
+    const replica = (await f.app.db.read((r) => r.replicas(id)))[0]!;
+    const lease = f.app.plugins.acquire(replica.storage_instance_id, "storage");
+    const read = lease.runtime.read.bind(lease.runtime);
+    const opening = spyOn(lease.runtime, "read").mockImplementationOnce(
+      async (input, ctx) => {
+        await f.app.db.transaction((r) =>
+          r.saveFile({ ...file, status: "blocked" }, "ready"),
+        );
+        return read(input, ctx);
+      },
+    );
+    try {
+      expect((await preview()).status).toBe(403);
+      expect((await preview("HEAD")).status).toBe(403);
+      expect(opening).toHaveBeenCalledTimes(1);
+    } finally {
+      opening.mockRestore();
+      await lease.release();
+    }
+    const admin = await grant(f, ["site:files"]);
+    expect(await (await admin(path)).bytes()).toEqual(original);
+  } finally {
+    await f.close();
+  }
+});
+
 test("one permanent owner token can administer other users' files and complete a chunked upload", async () => {
   const f = await fixture();
   try {

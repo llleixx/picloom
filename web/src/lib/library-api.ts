@@ -26,3 +26,18 @@ export function removeFiles(
     ? callApi("batchDetachFiles", { body: { ...body, confirm: true } })
     : callApi("batchDeleteFiles", { body });
 }
+
+export type GalleryQuery = NonNullable<ApiInput<"listFiles">["query"]> & {
+  limit: number;
+  offset: number;
+};
+
+export function filePage(params: GalleryQuery, index = params.offset) {
+  const offset = Math.floor(index / params.limit) * params.limit;
+  const query = { ...params, offset };
+  return {
+    queryKey: ["files", query],
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      listPage("listFiles", query, signal),
+  };
+}

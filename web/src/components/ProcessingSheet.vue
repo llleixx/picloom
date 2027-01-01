@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
 import { ArrowLeft, Download, TriangleAlert } from "lucide-vue-next";
 import {
@@ -29,6 +30,8 @@ import ProcessingParameters from "./ProcessingParameters.vue";
 import ProcessingPreview from "./ProcessingPreview.vue";
 import ProcessingPresetSheet from "./ProcessingPresetSheet.vue";
 
+const route = useRoute(),
+  router = useRouter();
 const props = defineProps<{
   files?: FileView[];
   existing?: ProcessingRun;
@@ -105,6 +108,10 @@ const preview = ref<InstanceType<typeof ProcessingPreview>>();
 const canUsePreview = computed(
   () => !busy.value && !active.value && preview.value?.ready,
 );
+const previewExpired = computed(
+  () =>
+    (unconfirmed.value ? items.value[0] : first.value)?.status === "expired",
+);
 const excluded = computed(() =>
   items.value.filter(
     (item) => item.status !== "preview" && item.status !== "waiting",
@@ -146,7 +153,7 @@ const canRetry = computed(
     retryable.value.length > 0 &&
     !active.value &&
     !submittingAgain.value &&
-    first.value?.status !== "expired",
+    !previewExpired.value,
 );
 watch(
   [canRetry, retryable],
@@ -177,11 +184,23 @@ watch(
   },
   { deep: true },
 );
+watch(
+  () => preview.value?.ready,
+  (ready, wasReady) => {
+    if (
+      wasReady &&
+      !ready &&
+      route.query.compare === first.value?.id &&
+      history.state?.viewer
+    )
+      router.back();
+  },
+);
 watch(failed, (value) => {
   if (!value.length) onlyFailed.value = false;
 });
 watch(finished, (done) => {
-  if (!done || props.existing) return;
+  if (!done || props.existing || previewExpired.value) return;
   const item = items.value[0];
   if (
     props.files?.length === 1 &&
@@ -454,7 +473,7 @@ function close() {
             <p v-else-if="active" class="subtle">
               {{ t("manual.background") }}
             </p>
-            <p v-if="first.status === 'expired'" class="text-sm text-warning">
+            <p v-if="previewExpired" class="text-sm text-warning">
               {{ t("manual.expired") }}
             </p>
             <p v-if="submittingAgain" class="text-sm text-warning">
