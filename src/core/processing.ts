@@ -1,10 +1,11 @@
 import { basename, join } from "node:path";
 import type { Metadata, Parameters, PostSavePlugin } from "../plugins/api";
-import type {
-  ProcessingOption,
-  ProcessingRun,
-  ProcessingRunInput,
-  ProcessingSource,
+import {
+  PREVIEW_MINUTES,
+  type ProcessingOption,
+  type ProcessingRun,
+  type ProcessingRunInput,
+  type ProcessingSource,
 } from "../../shared/processing";
 import type { ProcessingResult } from "../../shared/api";
 import type { Settings } from "../config";
@@ -26,13 +27,14 @@ import { hash, verifyCredential, type Identity } from "./auth";
 import { AppError, Conflict, requireValue } from "./errors";
 import {
   changed,
+  checkParamSize,
   managesProcessing,
   ProcessingPresets,
   validateParams,
 } from "./processing-presets";
 import { stable } from "./stable-json";
 
-const previewLifetime = 15 * 60 * 1000;
+const previewLifetime = PREVIEW_MINUTES * 60 * 1000;
 const expired = () =>
   new AppError("PREVIEW_EXPIRED", "Generate a new preview", 409);
 const denied = () =>
@@ -365,11 +367,7 @@ export class Processing {
         throw new AppError("INVALID_INPUT", "Confirm external processing");
       validateParams(option.paramsSchema, input.params ?? {});
       const params = { ...preset?.params_json, ...input.params };
-      if (
-        Object.keys(params).length > 64 ||
-        JSON.stringify(params).length > 8192
-      )
-        throw new AppError("INVALID_PARAMS", "Too many processing parameters");
+      checkParamSize(params);
       const paramsHash = hash(stable(params));
       const run: RunRecord = {
         ...entity(),

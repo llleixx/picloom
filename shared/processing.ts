@@ -1,6 +1,10 @@
 import type { Static } from "@sinclair/typebox";
 import type { processing } from "./contracts/processing";
 
+export const PROCESSING_PARAM_LIMIT = 64;
+export const PROCESSING_PARAM_JSON_LIMIT = 8192;
+export const PREVIEW_MINUTES = 15;
+
 export type ProcessingOption = Static<
   typeof processing.listProcessingOptions.response
 >[number];

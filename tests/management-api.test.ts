@@ -51,6 +51,9 @@ test("public OpenAPI 3.1, route resolution and role requirements stay aligned", 
     expect(token.properties.profileIds.anyOf).toContainEqual(
       expect.objectContaining({ type: "array", minItems: 1, maxItems: 100 }),
     );
+    expect(doc.paths["/api/tokens"].post.description).toContain(
+      "site:processing",
+    );
     for (const path of ["/api/storage-groups", "/api/upload-profiles"]) {
       for (const spec of [doc.paths[path].post, doc.paths[path + "/{id}"].put])
         expect(spec.responses[409].description).toContain(
@@ -124,6 +127,50 @@ test("public OpenAPI 3.1, route resolution and role requirements stay aligned", 
         )
       ).status,
     ).toBe(401);
+  } finally {
+    await f.close();
+  }
+});
+
+test("processing clients can discover parameters, approval and conflict recovery", async () => {
+  const f = await fixture();
+  try {
+    for (const scopes of [["site:files"], ["site:processing"]] as const) {
+      const limited = await grant(f, scopes);
+      expect((await limited("/processing-options")).status).toBe(403);
+    }
+    const manage = await grant(f, ["site:files", "site:processing"]);
+    expect((await manage("/processing-options")).status).toBe(200);
+
+    const doc = await (await f.request("/api/openapi.json")).json();
+    await SwaggerParser.validate(doc);
+    const paths = doc.paths;
+    const json = "application/json";
+    const options =
+      paths["/api/processing-options"].get.responses[200].content[json].schema
+        .items;
+    expect(options.properties.paramsSchema.required).toContain("properties");
+    const runs = "/api/processing-runs";
+    const create = paths[runs].post;
+    const body = create.requestBody.content[json].schema.properties;
+    expect(body.source.discriminator.propertyName).toBe("type");
+    expect(body.source.oneOf).toHaveLength(2);
+    expect(body.params.maxProperties).toBe(64);
+    expect(body.params.description).toContain("8192");
+    expect(body.approvedRunId.description).toContain("15 minutes");
+    expect(body.requestId.description).toContain("CONFLICT");
+    expect(create.responses[409].description).toContain("CONFLICT");
+    for (const op of [
+      create,
+      paths[runs + "/{id}/preview"].get,
+      paths[runs + "/{id}/confirm"].post,
+      paths[runs + "/{id}/retry"].post,
+    ]) {
+      const guidance = op.responses[409].description;
+      expect(guidance).toContain("PROCESSING_CHANGED");
+      expect(guidance).not.toContain("expectedVersion");
+      if (op !== create) expect(guidance).toContain("PREVIEW_EXPIRED");
+    }
   } finally {
     await f.close();
   }

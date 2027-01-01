@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import sharp from "sharp";
 import { definePlugin } from "@picloom/plugin-sdk";
 import type {
@@ -49,6 +49,40 @@ async function bytes(f: Fixture, url: string) {
   expect(response.status).toBe(200);
   return Buffer.from(await response.arrayBuffer());
 }
+
+async function expectConflict(response: Response, code: string) {
+  expect(response.status).toBe(409);
+  expect((await response.json()).error.code).toBe(code);
+}
+
+test("processing source errors point to the selected plugin or preset field", async () => {
+  const f = await fixture();
+  try {
+    const file = await upload(f);
+    const preset = { type: "preset", presetId: "example" };
+    for (const [invalid, path] of [
+      [preset, "/source/configVersion"],
+      [{ ...preset, configVersion: "1" }, "/source/configVersion"],
+      [{ type: "preset", configVersion: 1 }, "/source/presetId"],
+      [{ type: "plugin", version: source.version }, "/source/pluginId"],
+      [{ type: "plugin", pluginId: source.pluginId }, "/source/version"],
+      [{}, "/source/type"],
+      [{ type: "unknown" }, "/source/type"],
+    ] as const) {
+      const response = await f.request(runs, "POST", {
+        ...input(file.id),
+        source: invalid,
+      });
+      expect(response.status).toBe(400);
+      const { error } = await response.json();
+      expect(error.code).toBe("INVALID_INPUT");
+      expect(error.fields[0].path).toBe(path);
+    }
+  } finally {
+    await f.close();
+  }
+});
+
 test("no pipeline required: direct preview is the exact published file, with stable path and repeatable history", async () => {
   const f = await fixture();
   try {
@@ -81,9 +115,10 @@ test("no pipeline required: direct preview is the exact published file, with sta
       preview: { width: 16, height: 8, mimeType: "image/webp" },
     });
     expect((await submit(f, data)).id).toBe(run.id);
-    expect(
-      (await f.request(runs, "POST", { ...data, params: { w: 5 } })).status,
-    ).toBe(409);
+    await expectConflict(
+      await f.request(runs, "POST", { ...data, params: { w: 5 } }),
+      "CONFLICT",
+    );
     const preview = await bytes(f, runs + "/" + run.id + "/preview");
     expect((await sharp(preview).metadata()).width).toBe(16);
     expect(await bytes(f, file.url)).toEqual(f.png);
@@ -134,17 +169,18 @@ test("cancel, expire and reject stale previews without overwriting images", asyn
     const expires = await submit(f, input(id));
     await f.restart();
     expect((await read(f, expires.id)).status).toBe("expired");
-    expect(
-      (await f.request(runs + "/" + expires.id + "/confirm", "POST", {}))
-        .status,
-    ).toBe(409);
+    await expectConflict(
+      await f.request(runs + "/" + expires.id + "/confirm", "POST", {}),
+      "PREVIEW_EXPIRED",
+    );
     expect(await bytes(f, url)).toEqual(f.png);
     const a = await submit(f, input(id)),
       b = await submit(f, { ...input(id), params: { w: 5 } });
     await confirm(f, b.id);
-    expect(
-      (await f.request(runs + "/" + a.id + "/confirm", "POST", {})).status,
-    ).toBe(409);
+    await expectConflict(
+      await f.request(runs + "/" + a.id + "/confirm", "POST", {}),
+      "PROCESSING_CHANGED",
+    );
     expect((await sharp(await bytes(f, url)).metadata()).width).toBe(5);
   } finally {
     await f.close();
@@ -218,18 +254,43 @@ test("batch previews only its sample, reuses its output and reports per-image fa
       "failed",
     ]);
     expect(calls).toEqual([a.id, b.id]);
+    await expectConflict(
+      await f.request(runs + "/" + run.id + "/retry", "POST", {
+        itemIds: [done.items[2]!.id],
+      }),
+      "NOT_FOUND",
+    );
     const next = {
       ...body,
       fileIds: [c.id],
       approvedRunId: run.id,
       requestId: crypto.randomUUID(),
     };
-    expect(
-      (await f.request(runs, "POST", { ...next, params: { edge: 22 } })).status,
-    ).toBe(409);
-    expect((await submit(f, next)).status).toBe("success");
+    await expectConflict(
+      await f.request(runs, "POST", { ...next, params: { edge: 22 } }),
+      "PROCESSING_CHANGED",
+    );
+    const continued = await submit(f, next);
+    expect(continued).toMatchObject({ status: "success", confirmed: true });
     expect(calls).toEqual([a.id, b.id, c.id]);
     expect((await sharp(await bytes(f, c.url)).metadata()).width).toBe(12);
+    const first = await f.app.db.read((r) => r.run(run.id));
+    const clock = spyOn(Date, "now").mockReturnValue(
+      first!.confirmed_at! + 15 * 60 * 1000,
+    );
+    try {
+      await expectConflict(
+        await f.request(runs, "POST", {
+          ...next,
+          requestId: crypto.randomUUID(),
+          fileIds: [continued.items[0]!.resultFileId],
+          approvedRunId: continued.id,
+        }),
+        "PROCESSING_CHANGED",
+      );
+    } finally {
+      clock.mockRestore();
+    }
   } finally {
     await f.close();
   }
@@ -300,6 +361,13 @@ test("a copied post-save preset owns its settings, checks versions, and keeps th
       },
       params: { w: 10 },
     };
+    await expectConflict(
+      await f.request(runs, "POST", {
+        ...data,
+        source: { ...data.source, configVersion: preset.configVersion },
+      }),
+      "PROCESSING_CHANGED",
+    );
     const run = await submit(f, data);
     expect(run.preview?.width).toBe(10);
     const accepted = await confirm(f, run.id);

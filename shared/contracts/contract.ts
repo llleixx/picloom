@@ -1,5 +1,6 @@
 import type { TObject, TSchema } from "@sinclair/typebox";
 import type { ApiTokenScope } from "../api";
+import type { conflictResponses } from "./conflicts";
 
 /** Any one group authorizes a request. Within a group every scope is required. */
 export type Access =
@@ -21,7 +22,7 @@ export interface Contract {
   body?: TSchema;
   /** Default to schema validation. Services may own all checks, or report version errors as conflicts. */
   validation?: "service" | "versioned";
-  checksInstanceReadiness?: boolean;
+  conflict?: keyof typeof conflictResponses;
   consumes?: string;
   status?: number;
   produces?: string;

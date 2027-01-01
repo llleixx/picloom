@@ -1,4 +1,4 @@
-import type { PostSaveStepResult, ParameterSchema } from "@picloom/plugin-sdk";
+import type { PostSaveStepResult } from "@picloom/plugin-sdk";
 import type { Json } from "@picloom/package-rules";
 import { Type as T } from "@sinclair/typebox";
 import type { Contract } from "./contract";
@@ -14,6 +14,7 @@ import {
   page,
   total,
   organization,
+  paramsSchemaFields,
 } from "./common";
 
 const item = T.Object({ id: str, name: str });
@@ -161,22 +162,7 @@ const parameterGroup = T.Object({
   plugin: T.Object({ id: str }),
   defaultLocale: str,
   messages: T.Record(str, T.Record(str, str)),
-  paramsSchema: T.Object({
-    type: T.Literal("object"),
-    properties: T.Record(
-      str,
-      T.Unsafe<ParameterSchema>({
-        type: "object",
-        required: ["type"],
-        properties: {
-          type: choices(["string", "number", "integer", "boolean"]),
-        },
-        additionalProperties: true,
-        description:
-          "Parameter declaration from this stage's public paramsSchema, including constraints and any UI hints.",
-      }),
-    ),
-  }),
+  paramsSchema: T.Object(paramsSchemaFields),
 });
 export const library = {
   uploadFile: {

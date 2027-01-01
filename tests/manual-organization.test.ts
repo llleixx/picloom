@@ -132,6 +132,37 @@ async function member(f: Fixture) {
   return token;
 }
 
+test("copying a saved step keeps its secrets private and leaves the preset disabled", async () => {
+  const f = await fixture();
+  try {
+    const { plugin } = register(f, async () => ({ status: "pass" }));
+    const pipeline = await f.request("/api/pipelines", "POST", {
+      name: "Catalog",
+      kind: "post_save",
+      steps: [plugin],
+    });
+    expect(pipeline.status).toBe(201);
+    const { id, steps } = await pipeline.json();
+    const copy = await f.request(presets + "/from-step", "POST", {
+      pipelineId: id,
+      stepId: steps[0].key,
+      name: "Copy",
+    });
+    expect(copy.status).toBe(201);
+    const preset = await copy.json();
+    expect(preset).toMatchObject({
+      enabled: false,
+      allowMembers: false,
+      enabledParams: [],
+      defaultParams: {},
+      plugin: { secretPresence: { "/token": true } },
+    });
+    expect(JSON.stringify(preset)).not.toContain(secret);
+  } finally {
+    await f.close();
+  }
+});
+
 test("published presets expose only allowed fields and count actual external calls per member", async () => {
   const f = await fixture();
   try {

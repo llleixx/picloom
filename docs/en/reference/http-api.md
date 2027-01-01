@@ -318,10 +318,10 @@ Use the [processing permission matrix](../guide/access.md#processing-permissions
 
 - Send 1 to 100 distinct `fileIds`. Put the preview sample first. For one image, send a one-element array.
 - Use a new `requestId` of 1 to 128 characters per run. If the response is lost, resend the same body and ID. The server returns the original run. Changing the body with the same ID returns `409 CONFLICT`.
-- Optional `params` override preset defaults for this run. Use JSON strings, numbers, or booleans. The merged parameters support up to 64 keys and 8,192 serialized characters. Unknown or disabled keys return `INVALID_PARAMS`.
+- Optional `params` override preset defaults for this run. Use JSON strings, numbers, or booleans. Unknown or disabled keys return `INVALID_PARAMS`. Both the submitted object and the result after merging all defaults, including hidden values, must fit within 64 keys and 8,192 UTF-16 code units after JSON serialization.
 - If `external` is true, get consent to send image data and incur possible charges. Include `"confirmedExternal": true` on creation and retry. Each plugin invocation counts toward the member's daily preset limit, including preview generation. The limit resets at midnight UTC.
 - For `kind: "organize"`, work starts immediately. Results can include `organization.tagIds` or `organization.collectionIds`. Guest images do not support organization.
-- For `kind: "transform"`, only the first image runs before approval. The other eligible items wait for confirmation.
+- For `kind: "transform"`, Picloom first processes a sample. If the plugin produces a replacement, review the preview before you confirm. A valid `approvedRunId` skips this step.
 
 #### Inspect and control a run
 
@@ -340,13 +340,15 @@ The summary fields `status` and `itemCount` describe the entire run. When you fi
 
 The three POST actions return `202` with the updated run. Examine each item's `status` and `error`, including when the run is `partial`. If every image was skipped, the run status is `skipped`. A successful replacement preserves the public URL. `resultFileId` identifies the output of this run. Use `currentFileId` for subsequent requests. It follows later replacements and becomes `null` after deletion. Only callers with site processing permissions receive plugin `details`.
 
-Previews expire after 15 minutes. A change to the public path invalidates the preview. If you receive `409 PROCESSING_CHANGED`, select the image again and generate a fresh preview. Confirmation publishes the sample bytes without a second plugin call. If publication fails, a retry can reuse those bytes until the preview expires.
+Previews expire 15 minutes after generation. Check `preview.expiresAt` in Unix milliseconds. A server restart or a change to the public path can invalidate a preview earlier. Confirmation publishes the sample bytes without a second plugin call. If publication fails, a retry can reuse those bytes until the preview expires.
 
-For more than 100 images, submit additional batches within 15 minutes of confirmation. Use the same `source` and parameters, a new `requestId`, and the confirmed run's ID as `approvedRunId`. Those batches run without another preview.
+**Reusing approval skips preview and confirmation. Any replacement output permanently overwrites the original at the same public URL.** To reuse approval, set `approvedRunId` to your confirmed transform run's ID and supply a new `requestId`. The `source`, including its version, and the parameters after merging defaults must match. Approval expires 15 minutes after the original confirmation. Later batches do not extend that window. External calls still require `confirmedExternal: true`.
+
+An expired or mismatched approval and a stale preset version both return `409 PROCESSING_CHANGED`. Refresh the image and options, then omit `approvedRunId` to review a new preview.
 
 | Error                    | Action                                                                                                     |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `PREVIEW_EXPIRED`        | Start a new run and review the new preview.                                                                |
+| `PREVIEW_EXPIRED`        | Check the run status. Wait for a pending preview or start a new run if the preview expired.                |
 | `PROCESSING_CHANGED`     | Refresh the image and processing options before starting again.                                            |
 | `PROCESSING_LIMIT`       | Wait for the next UTC day or review the preset limit.                                                      |
 | `PROCESSING_INTERRUPTED` | For an external call, check the provider's result before retrying. A repeat call may incur another charge. |

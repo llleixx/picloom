@@ -6,11 +6,13 @@ import {
   type PluginManifest,
   type ParamsSchema,
 } from "../../shared/config";
-import type {
-  ProcessingOption,
-  ProcessingPreset,
-  ProcessingPresetInput,
-  ProcessingSource,
+import {
+  PROCESSING_PARAM_LIMIT,
+  PROCESSING_PARAM_JSON_LIMIT,
+  type ProcessingOption,
+  type ProcessingPreset,
+  type ProcessingPresetInput,
+  type ProcessingSource,
 } from "../../shared/processing";
 import {
   entity,
@@ -77,19 +79,29 @@ function exposedParameters(
   } while (fields.size < size);
   return Object.fromEntries(fields.values());
 }
+export function checkParamSize(values: ProcessingPreset["defaultParams"]) {
+  const keys = Object.keys(values);
+  if (keys.length > PROCESSING_PARAM_LIMIT)
+    throw new AppError(
+      "INVALID_PARAMS",
+      `Processing parameters exceed ${PROCESSING_PARAM_LIMIT} keys`,
+    );
+  if (JSON.stringify(values).length > PROCESSING_PARAM_JSON_LIMIT)
+    throw new AppError(
+      "INVALID_PARAMS",
+      `Serialized processing parameters exceed ${PROCESSING_PARAM_JSON_LIMIT} UTF-16 code units`,
+    );
+  return keys;
+}
 export function validateParams(
   schema: ParamsSchema | undefined,
   values: ProcessingPreset["defaultParams"],
 ) {
-  const keys = Object.keys(values);
-  if (
-    keys.length > 64 ||
-    JSON.stringify(values).length > 8192 ||
-    keys.some((key) => !Object.hasOwn(schema?.properties ?? {}, key))
-  )
+  const keys = checkParamSize(values);
+  if (keys.some((key) => !Object.hasOwn(schema?.properties ?? {}, key)))
     throw new AppError(
       "INVALID_PARAMS",
-      "Unknown, disabled or oversized processing parameters",
+      "Unknown or disabled processing parameters",
     );
   requestParameters(schema, keys, values, "body");
 }

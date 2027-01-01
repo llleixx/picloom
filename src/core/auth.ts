@@ -707,7 +707,7 @@ export class Auth {
     )
       throw new AppError(
         "INVALID_INPUT",
-        "Site file management already includes personal file scopes",
+        "Do not combine site:files with personal files:* scopes",
       );
     if (
       scopes.includes("site:secrets") &&

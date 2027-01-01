@@ -286,7 +286,7 @@ export const administration = {
     response: T.Array(schema.storageGroup),
   },
   createStorageGroup: {
-    checksInstanceReadiness: true,
+    conflict: "InstanceUnavailable",
     method: "POST",
     path: "/api/storage-groups",
     access: configuration,
@@ -303,7 +303,7 @@ export const administration = {
     response: schema.storageGroup,
   },
   updateStorageGroup: {
-    checksInstanceReadiness: true,
+    conflict: "ConfigurationConflict",
     validation: "versioned",
     method: "PUT",
     path: "/api/storage-groups/{id}",
@@ -323,7 +323,7 @@ export const administration = {
     response: ok,
   },
   createUploadProfile: {
-    checksInstanceReadiness: true,
+    conflict: "InstanceUnavailable",
     method: "POST",
     path: "/api/upload-profiles",
     access: configuration,
@@ -343,7 +343,7 @@ export const administration = {
     response: schema.uploadProfile,
   },
   updateUploadProfile: {
-    checksInstanceReadiness: true,
+    conflict: "ConfigurationConflict",
     validation: "versioned",
     method: "PUT",
     path: "/api/upload-profiles/{id}",
