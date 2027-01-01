@@ -1,7 +1,9 @@
 import type { TObject } from "@sinclair/typebox";
 import pkg from "../../package.json";
 import { siteScopesFor, SITE_SCOPES } from "../../shared/api";
+import { siteFileScopeDescription } from "../../shared/contracts/account";
 import { errorResponse } from "../../shared/contracts/common";
+import { conflictResponses } from "../../shared/contracts/conflicts";
 import { operations, type Operation } from "./contracts";
 
 function fields(schema: TObject | undefined, location: string) {
@@ -21,18 +23,12 @@ function security(op: Operation) {
   if (op.access === "session") return [session];
   return [session, { bearer: [] }, ...(op.guest ? [{}] : [])];
 }
-const versionConflict =
-  "If error.code is CONFLICT, inspect the current resource state. For a missing or stale expectedVersion, reapply your changes to the latest resource and send its configVersion as expectedVersion.";
-const instanceUnavailable =
-  "If error.code is INSTANCE_UNAVAILABLE, a newly referenced plugin instance is not ready. Fix the instance or choose a ready one before retrying.";
 const errorDescriptions = {
   BadRequest: "Invalid request or confirmation.",
   Unauthorized: "Missing, invalid or expired credentials.",
   Forbidden:
     "Insufficient grants, role or resource access, or a failed origin or CSRF check.",
-  VersionConflict: versionConflict,
-  InstanceUnavailable: instanceUnavailable,
-  ConfigurationConflict: versionConflict + " " + instanceUnavailable,
+  ...conflictResponses,
   ApiError: "API error. Inspect error.code and error.requestId.",
 };
 const errors = Object.fromEntries(
@@ -46,15 +42,10 @@ const errors = Object.fromEntries(
     },
   ]),
 );
-function conflictResponse(op: Operation) {
-  if (op.validation === "versioned")
-    return op.checksInstanceReadiness
-      ? "ConfigurationConflict"
-      : "VersionConflict";
-  if (op.checksInstanceReadiness) return "InstanceUnavailable";
-}
 function describe(op: Operation) {
-  const conflict = conflictResponse(op);
+  const conflict =
+    op.conflict ??
+    (op.validation === "versioned" ? "VersionConflict" : undefined);
   const parameters = [
     ...Array.from(op.path.matchAll(/\{([^}]+)\}/g), ([, name]) => ({
       name,
@@ -129,8 +120,7 @@ export function openApiDocument() {
     info: {
       title: "Picloom API",
       version: pkg.version,
-      description:
-        "Use GET /api/auth/permissions to discover effective operations. Each x-required-scopes group is an alternative; all scopes within one group are required. site:files grants all personal file scopes except files:process, which also requires site:processing. Roles and resource rules still apply.",
+      description: `Use GET /api/auth/permissions to discover effective operations. Each x-required-scopes group is an alternative. All scopes within one group are required. ${siteFileScopeDescription} Roles and resource rules still apply.`,
     },
     paths,
     components: {

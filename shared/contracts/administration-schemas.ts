@@ -1,9 +1,4 @@
-import {
-  Type as T,
-  type TSchema,
-  type TObject,
-  type Static,
-} from "@sinclair/typebox";
+import { Type as T, type TSchema } from "@sinclair/typebox";
 import { pluginErrorCodes } from "@picloom/plugin-sdk";
 import type {
   ConfigSchema,
@@ -16,6 +11,7 @@ import {
   str,
   strings,
   choices,
+  discriminatedUnion,
   opt,
   bool,
   int,
@@ -326,19 +322,13 @@ const postSave = {
     stepLimit,
   ),
 };
-// TypeBox's Union produces anyOf. The discriminator lets Ajv validate the
-// selected kind alone, so a failing step never picks up another kind's errors.
-const byKind = <V extends TObject[]>(...oneOf: V) =>
-  T.Unsafe<Static<V[number]>>({
-    type: "object",
-    oneOf,
-    discriminator: { propertyName: "kind" },
-  });
-export const createPipeline = byKind(
+export const createPipeline = discriminatedUnion(
+  "kind",
   T.Object({ ...processing, kind: T.Literal("upload") }),
   T.Object(postSave),
 );
-export const updatePipeline = byKind(
+export const updatePipeline = discriminatedUnion(
+  "kind",
   T.Object({
     ...processing,
     kind: choices(["upload", "access"]),

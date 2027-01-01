@@ -22,6 +22,8 @@ import {
   user,
 } from "./common";
 
+export const siteFileScopeDescription =
+  "site:files grants all personal file scopes except files:process. Together, site:files and site:processing also grant files:process.";
 const scopeList = T.Array(choices([...TOKEN_SCOPES, ...SITE_SCOPES]), {
   minItems: 1,
   uniqueItems: true,
@@ -209,8 +211,7 @@ export const account = {
     path: "/api/tokens",
     access: "session",
     summary: ["Issue an API token", "签发 API 令牌"],
-    description:
-      "Defaults to files:upload and 90 days. Set expiresAt to null for no expiry. site:files includes all personal scopes and excludes profileIds. site:secrets requires site:configuration. The token is returned once.",
+    description: `Defaults to files:upload and 90 days. Set expiresAt to null for no expiry. ${siteFileScopeDescription} Do not combine site:files with files:* scopes or a profileIds array. site:secrets requires site:configuration. The token is returned once.`,
     body: T.Object({
       name: str,
       scopes: opt(scopeList),
