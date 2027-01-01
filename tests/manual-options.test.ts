@@ -115,6 +115,38 @@ test("a broken direct configuration leaves other processors and ready presets av
   }
 });
 
+test("the processing parameter size limit includes hidden preset defaults", async () => {
+  const f = await fixture();
+  try {
+    register(f);
+    await save(f, "Fixed scale", ["mode"], { scale: 2 });
+    const preset = (await options(f)).find(
+      (option) => option.name === "Fixed scale",
+    )!;
+    expect(preset.defaultParams).toEqual({});
+    const file = await (await f.upload()).json();
+    await f.app.files.sweep();
+    const submit = (mode: string) =>
+      f.request("/api/processing-runs", "POST", {
+        fileIds: [file.id],
+        requestId: crypto.randomUUID(),
+        source: preset.source,
+        params: { mode },
+      });
+    const mode = "x".repeat(
+      8192 - JSON.stringify({ scale: 2, mode: "" }).length,
+    );
+    const oversized = await submit(mode + "x");
+    expect(oversized.status).toBe(400);
+    const { error } = await oversized.json();
+    expect(error.code).toBe("INVALID_PARAMS");
+    expect(error.message).toContain("8192");
+    expect((await submit(mode)).status).toBe(202);
+  } finally {
+    await f.close();
+  }
+});
+
 test("preset options resolve locked conditions and preserve editable ones without exposing private defaults", async () => {
   const f = await fixture();
   try {
