@@ -16,6 +16,8 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet";
+import { manualPlugin } from "@/lib/processing";
+import ProcessingPresetSheet from "./ProcessingPresetSheet.vue";
 import PluginConfigurationEditor from "./PluginConfigurationEditor.vue";
 import { savePipeline } from "@/lib/plugin-draft";
 import type {
@@ -46,6 +48,7 @@ const plugins = computed(() =>
 );
 const targets = ref<Record<string, string>>({});
 const editing = ref(false);
+const presetUpgrade = ref<{ id: string; version: string }>();
 function versions(u: PluginUsage) {
   return plugins.value
     .filter(
@@ -53,7 +56,8 @@ function versions(u: PluginUsage) {
         p.id === props.pluginId &&
         p.source === "external" &&
         comparePluginVersions(p.version, u.version) > 0 &&
-        (!u.stage || p.supportedStages?.includes(u.stage)),
+        (!u.stage || p.supportedStages?.includes(u.stage)) &&
+        (u.ownerType !== "preset" || !!manualPlugin(p)),
     )
     .sort((a, b) => comparePluginVersions(b.version, a.version));
 }
@@ -91,6 +95,11 @@ async function select(u: PluginUsage) {
   draft.value = undefined;
   owner.value = undefined;
   try {
+    if (u.ownerType === "preset") {
+      const version = targets.value[u.key] ?? versions(u)[0]?.version;
+      if (version) presetUpgrade.value = { id: u.ownerId, version };
+      return;
+    }
     if (u.ownerType === "source") {
       const v = await callApi("getStorageSource", {
         params: { id: u.ownerId },
@@ -233,7 +242,7 @@ async function save() {
             <p class="text-sm font-medium">{{ u.name }}</p>
             <p class="subtle">
               {{ t(`plugins.owner.${u.ownerType}`)
-              }}<template v-if="u.stage">
+              }}<template v-if="u.stage && u.ownerType === 'pipeline'">
                 · {{ t(`plugins.stage.${u.stage}`) }} ·
                 {{
                   t("plugins.stepNumber", { number: (u.stepIndex ?? 0) + 1 })
@@ -273,6 +282,21 @@ async function save() {
       <p v-if="!busy && !outdated.length" class="subtle">
         {{ t("plugins.upToDate") }}
       </p>
+      <ProcessingPresetSheet
+        v-if="presetUpgrade"
+        :model-value="true"
+        :id="presetUpgrade.id"
+        :upgrade-to="presetUpgrade.version"
+        @update:model-value="
+          (value) => {
+            if (!value) presetUpgrade = undefined;
+          }
+        "
+        @saved="
+          emit('saved');
+          load();
+        "
+      />
       <Dialog
         :open="editing"
         @update:open="

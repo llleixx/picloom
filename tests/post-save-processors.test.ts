@@ -47,7 +47,7 @@ async function input(mimeType = "image/png") {
       return new Uint8Array(png);
     },
   };
-  const value: PostSaveProcessInput = {
+  const value = {
     operationId: "post-save:test",
     record: {
       id: "file",
@@ -69,7 +69,7 @@ async function input(mimeType = "image/png") {
           : Buffer.from(await new Response(source).arrayBuffer());
       return { __outputToken: "output" } as unknown as OutputToken;
     },
-  };
+  } satisfies PostSaveProcessInput;
   return { value, bytes: () => bytes, reads: () => reads };
 }
 
@@ -176,3 +176,62 @@ for (const [pluginId, config, animated] of [
     }
   });
 }
+
+test("manual image processing applies per-run dimensions and format without changing the automatic step", async () => {
+  const saved = sharpProcessor.manifest.stages.post_save;
+  expect(saved.manual).toMatchObject({
+    kind: "transform",
+    direct: true,
+    external: false,
+  });
+  expect(saved.manual?.paramsSchema).toEqual(
+    sharpProcessor.manifest.stages.access.paramsSchema,
+  );
+  const runtime = await sharpProcessor.module.stages.post_save.createInstance({
+    id: "test",
+    config: { w: 20 },
+    services,
+  });
+  const image = await input();
+  await runtime.process(
+    { ...image.value, manual: { params: { w: 16, format: "webp", q: 80 } } },
+    context,
+  );
+  expect(await sharp(image.bytes()).metadata()).toMatchObject({
+    width: 16,
+    format: "webp",
+  });
+  const automatic = await input();
+  await runtime.process(automatic.value, context);
+  expect(await sharp(automatic.bytes()).metadata()).toMatchObject({
+    width: 20,
+    format: "png",
+  });
+});
+
+test("manual watermark text maps to fixed settings for one call and never accepts resource paths", async () => {
+  const { manual } = watermark.manifest.stages.post_save;
+  expect(manual).toMatchObject({
+    kind: "transform",
+    direct: true,
+    external: false,
+  });
+  expect(manual?.paramsSchema?.properties).toHaveProperty("watermarkText");
+  for (const fixed of ["fontFile", "imagePath", "type", "font"])
+    expect(manual?.paramsSchema?.properties).not.toHaveProperty(fixed);
+  const runtime = await watermark.module.stages.post_save.createInstance({
+    id: "test",
+    config: { ...watermarkConfig, text: "" },
+    services,
+  });
+  const image = await input();
+  const result = await runtime.process(
+    { ...image.value, manual: { params: { watermarkText: "B" } } },
+    context,
+  );
+  expect(result.status).toBe("replace");
+  expect((await sharp(image.bytes()).stats()).channels[0]!.max).toBeGreaterThan(
+    0,
+  );
+  expect((await runtime.process(image.value, context)).status).toBe("pass");
+});

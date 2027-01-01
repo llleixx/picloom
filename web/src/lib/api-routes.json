@@ -134,5 +134,19 @@
   "uploadBackup": ["POST", "/api/system/backups/upload"],
   "downloadBackup": ["GET", "/api/system/backups/{id}"],
   "deleteBackup": ["DELETE", "/api/system/backups/{id}"],
-  "restoreBackup": ["POST", "/api/system/backups/{id}/restore"]
+  "restoreBackup": ["POST", "/api/system/backups/{id}/restore"],
+  "listProcessingOptions": ["GET", "/api/processing-options"],
+  "listProcessingPresets": ["GET", "/api/processing-presets"],
+  "getProcessingPreset": ["GET", "/api/processing-presets/{id}"],
+  "createProcessingPreset": ["POST", "/api/processing-presets"],
+  "updateProcessingPreset": ["PUT", "/api/processing-presets/{id}"],
+  "deleteProcessingPreset": ["DELETE", "/api/processing-presets/{id}"],
+  "cloneProcessingStep": ["POST", "/api/processing-presets/from-step"],
+  "createProcessingRun": ["POST", "/api/processing-runs"],
+  "listProcessingRuns": ["GET", "/api/processing-runs"],
+  "getProcessingRun": ["GET", "/api/processing-runs/{id}"],
+  "previewProcessingRun": ["GET", "/api/processing-runs/{id}/preview"],
+  "confirmProcessingRun": ["POST", "/api/processing-runs/{id}/confirm"],
+  "cancelProcessingRun": ["POST", "/api/processing-runs/{id}/cancel"],
+  "retryProcessingRun": ["POST", "/api/processing-runs/{id}/retry"]
 }

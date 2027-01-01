@@ -40,12 +40,12 @@ function reference(zh: boolean) {
     ? [
         "# API 操作索引",
         "查看[调用示例与认证说明](./http-api.md)和[令牌授权范围](../guide/access.md#api-令牌)。完整请求与响应结构见站点的 `GET /api/openapi.json`。通过 `GET /api/auth/permissions` 查询当前凭证可用的操作。",
-        "权限列表示 Bearer 令牌所需的权限。加号表示需要同时具备。站点文件管理包含所有个人文件权限。会话沿用账号角色限制，写操作需携带 CSRF 令牌。资源归属、上传配置和确认字段仍然生效。",
+        "权限列表示 Bearer 令牌所需的权限。加号表示需要同时具备。站点文件管理包含除手动处理外的个人文件权限，手动处理还需要 site:processing。会话沿用账号角色限制，写操作需携带 CSRF 令牌。资源归属、上传配置和确认字段仍然生效。",
       ]
     : [
         "# API operation index",
         "See [authentication and examples](./http-api.md) and [token grants](../guide/access.md#api-tokens). Read the instance’s `GET /api/openapi.json` for request and response schemas. Query `GET /api/auth/permissions` to discover operations available to your credential.",
-        "The grants column lists Bearer requirements. A plus sign means all listed scopes are required. Site file management includes all personal file scopes. Sessions follow account roles and require CSRF on writes. Resource ownership, profile restrictions and confirmation fields still apply.",
+        "The grants column lists Bearer requirements. A plus sign means all listed scopes are required. Site file management includes all personal file scopes except processing, which also requires site:processing. Sessions follow account roles and require CSRF on writes. Resource ownership, profile restrictions and confirmation fields still apply.",
       ];
   for (const category of new Set(
     operations.map((op) => op.path.split("/")[2]),

@@ -1,5 +1,5 @@
 import { expect, login, test } from "./fixtures";
-import { SITE_SCOPES, TOKEN_SCOPES } from "../shared/api";
+import { SITE_SCOPES, TOKEN_SCOPES, siteScopesFor } from "../shared/api";
 
 test("a site token can be permanent and connection details omit the secret", async ({
   page,
@@ -127,6 +127,18 @@ test("custom scopes combine personal uploads with selected modules and respect d
   await configuration.uncheck();
   await expect(secrets).not.toBeChecked();
   await expect(create).toBeDisabled();
+  const processSite = page.locator('input[value="site:processing"]');
+  const siteFiles = page.locator('input[value="site:files"]');
+  await processSite.check();
+  await expect(siteFiles).toBeChecked();
+  await siteFiles.uncheck();
+  await expect(processSite).not.toBeChecked();
+  const processMine = page.locator('input[value="files:process"]');
+  const read = page.locator('input[value="files:read"]');
+  await processMine.check();
+  await expect(read).toBeChecked();
+  await read.uncheck();
+  await expect(processMine).not.toBeChecked();
   await configuration.check();
   await page.getByRole("checkbox", { name: /^Upload/ }).check();
   await page.getByRole("checkbox", { name: /^Plugins/ }).check();
@@ -152,14 +164,14 @@ test("admin and member see only the modules they can delegate", async ({
     await page.request.get(service.url + "/api/auth/session")
   ).json();
   const password = "test-password-123";
-  for (const role of ["admin", "member"]) {
+  for (const role of ["admin", "member"] as const) {
     const created = await page.request.post(service.url + "/api/users", {
       headers: { "x-csrf-token": csrfToken },
       data: { username: "test-" + role, password, role },
     });
     expect(created.status()).toBe(201);
   }
-  for (const role of ["admin", "member"]) {
+  for (const role of ["admin", "member"] as const) {
     const signedIn = await page.request.post(service.url + "/api/auth/login", {
       data: { username: "test-" + role, password },
     });
@@ -168,7 +180,7 @@ test("admin and member see only the modules they can delegate", async ({
     await page.getByRole("button", { name: "Create token" }).click();
     await expect(page.getByLabel("Token name")).toBeVisible();
     const modules = page.locator('input[value^="site:"]');
-    await expect(modules).toHaveCount(role === "admin" ? 6 : 0);
+    await expect(modules).toHaveCount(siteScopesFor(role).length);
     await expect(
       page.getByRole("checkbox", { name: /^(Plugins|Themes|Backups)/ }),
     ).toHaveCount(0);

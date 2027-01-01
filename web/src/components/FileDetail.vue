@@ -3,6 +3,8 @@ import OrganizationEditor from "./OrganizationEditor.vue";
 import ReplaceImage from "./ReplaceImage.vue";
 import AccessLinkBuilder from "./AccessLinkBuilder.vue";
 import DeleteScope from "./DeleteScope.vue";
+import ProcessingSheet from "./ProcessingSheet.vue";
+import { onImagesProcessed } from "@/lib/processing";
 import ProcessingResults from "./ProcessingResults.vue";
 import { t } from "@/lib/i18n";
 import { computed, ref, watch } from "vue";
@@ -50,7 +52,9 @@ const props = defineProps<{
     next: [];
     replaced: [id: string];
   }>();
+const processing = ref(false);
 const detail = useQuery({
+  enabled: computed(() => !processing.value),
   queryKey: ["file", props.id],
   queryFn: ({ signal }) =>
     callApi("getFile", { params: { id: props.id }, signal }),
@@ -62,6 +66,14 @@ const detail = useQuery({
       : query.state.data?.backgroundPending
         ? 3000
         : false,
+});
+onImagesProcessed((items) => {
+  if (processing.value) return;
+  const item = items.find((item) => item.fileId === props.id);
+  if (!item) return;
+  if (item.currentFileId && item.currentFileId !== props.id)
+    emit("replaced", item.currentFileId);
+  else void detail.refetch();
 });
 watch(detail.error, (error) => {
   if (error instanceof ApiError && error.status === 404) {
@@ -207,6 +219,7 @@ const confirming = ref(false),
 function navigateKey(event: KeyboardEvent) {
   if (
     confirming.value ||
+    processing.value ||
     deleting.value ||
     props.navigating ||
     event.defaultPrevented ||
@@ -509,6 +522,23 @@ async function remove() {
             :key="file.id"
             :url="file.url"
           />
+          <div
+            v-if="file.status === 'ready'"
+            class="flex flex-wrap items-center justify-between gap-2 border-t pt-3"
+          >
+            <Button
+              size="sm"
+              variant="outline"
+              :disabled="file.backgroundPending"
+              @click="processing = true"
+              >{{ t("manual.process") }}</Button
+            >
+            <RouterLink
+              :to="{ path: '/app/processing-runs', query: { fileId: file.id } }"
+              class="text-sm text-primary underline"
+              >{{ t("manual.history") }}</RouterLink
+            >
+          </div>
           <details
             open
             class="group/information border-t pt-3"
@@ -778,6 +808,13 @@ async function remove() {
           }}</Button
         >
       </footer>
+      <ProcessingSheet
+        v-if="file && processing"
+        v-model="processing"
+        :files="[file]"
+        @replaced="(id) => emit('replaced', id)"
+        @complete="detail.refetch()"
+      />
       <Dialog
         :open="confirming"
         @update:open="

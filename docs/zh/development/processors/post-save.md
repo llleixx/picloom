@@ -12,6 +12,31 @@
 
 安装后，在后台创建保存后处理链并添加 **宽度审核示例**，绑定到上传配置即可验证。
 
+## 单独处理已有图片
+
+新项目使用 `bun create @picloom/plugin@0.2.4 ./my-plugin --kind post-save`。已有项目请升级到 `@picloom/plugin-sdk@0.5.0` 和 `@picloom/plugin-tools@0.3.0`。运行 `bun run build` 后，检查 ZIP 中的 `plugin.json` 是否包含 `stages.post_save.manual`。
+
+在 `post_save` 描述中添加 `manual`，即可在 **处理图片** 中单独使用一个处理器。未声明此字段的旧插件继续按原有处理链执行。例如，缩放插件可以按上传和访问步骤相同的[参数 Schema](../schema.md) 规则声明可选的宽度参数。
+
+```ts
+manual: {
+  kind: "transform",
+  direct: true,
+  external: false,
+  paramsSchema: {
+    type: "object",
+    properties: { width: { type: "integer", minimum: 1 } },
+    additionalProperties: false,
+  },
+},
+```
+
+若固定配置也包含宽度，在 `process` 中用 `input.manual?.params.width ?? config.width` 读取本次宽度。SDK 根据 `manual.paramsSchema` 推导参数类型。宿主校验参数后，将预设默认值与本次参数合并到 `input.manual.params` 中。密钥和服务器路径应保留在 `configSchema` 中。自动处理链不会传入 `input.manual`。
+
+- 当 `direct: true` 且默认配置有效时，管理员可直接使用本地处理器。调用外部服务时应声明 `external: true` 和 `direct: false`，在 **配置 → 处理预设** 中配置服务并选择允许按次修改的参数。
+- 手动运行 `transform` 时可返回 `pass` 或 `replace`，不得包含 `organization` 字段。手动运行 `organize` 时返回 `pass`，可附带 `organization` 更新。两种模式均禁止 `block` 与 `delete`。
+- 若外部服务支持请求去重，可使用 `input.operationId` 作为去重标识。请勿将密钥、图片内容或敏感响应写入 `details`。
+
 ## 接口说明
 
 ```ts
@@ -25,6 +50,7 @@ process(
 
 | 字段                  | 说明                                                                                                                                                                                              |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `manual?.params`      | 单独处理图片时的只读参数，已通过宿主校验                                                                                                                                                          |
 | `operationId`         | 本步骤的操作标识，任务重试时保持不变，可用于外部通知去重                                                                                                                                          |
 | `record`              | 文件身份、归属和当前归类                                                                                                                                                                          |
 | `publicPath` / `url`  | 公开路径与完整链接（未配站点域名时 `url` 可能为相对路径）                                                                                                                                         |

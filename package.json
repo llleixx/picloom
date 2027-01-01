@@ -72,5 +72,10 @@
     "vize": "0.925.0",
     "vue": "3.5.47",
     "vue-router": "5.6.1"
+  },
+  "patchedDependencies": {
+    "@picloom/package-rules@0.2.0": "patches/@picloom%2Fpackage-rules@0.2.0.patch",
+    "@picloom/plugin-sdk@0.4.0": "patches/@picloom%2Fplugin-sdk@0.4.0.patch",
+    "@picloom/plugin-tools@0.2.1": "patches/@picloom%2Fplugin-tools@0.2.1.patch"
   }
 }

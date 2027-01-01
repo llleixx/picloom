@@ -5,6 +5,10 @@ import { sql, type Generated, type Kysely } from "kysely";
 import { Conflict } from "../core/errors";
 import type {
   Repositories,
+  ItemRecord,
+  RunHeader,
+  RunRecord,
+  ProcessingPresetRecord,
   CleanupJob,
   CleanupItem,
   User,
@@ -40,6 +44,8 @@ function groupRows<T>(rows: T[], key: (row: T) => string): Map<string, T[]> {
 const jsonKeys = [
   "processing_results_json",
   "params_json",
+  "details_json",
+  "preview_json",
   "organization_json",
   "allowed_profile_ids",
   "scopes",
@@ -60,6 +66,15 @@ type Stored<T> = {
         : T[K];
 };
 export interface Schema {
+  processing_presets: Stored<ProcessingPresetRecord>;
+  processing_runs: Stored<RunRecord>;
+  processing_items: Stored<ItemRecord>;
+  processing_usage: {
+    actor_id: string;
+    preset_id: string;
+    day: string;
+    calls: number;
+  };
   tags: Stored<Tag>;
   collections: Stored<Collection>;
   file_tags: { file_id: string; tag_id: string };
@@ -142,6 +157,9 @@ function decode<T>(row: unknown): T {
       key === "whole_file" ||
       key === "is_default" ||
       key === "enabled" ||
+      key === "external" ||
+      key === "site_wide" ||
+      key === "allow_members" ||
       key === "allow_guest_upload" ||
       key === "manual_retry"
     )
@@ -800,6 +818,17 @@ export class SqlRepositories implements Repositories {
             "m.storage_instance_id as instance_id",
           ])
           .where("m.storage_instance_id", "in", ids),
+      )
+      .union(
+        this.db
+          .selectFrom("processing_presets")
+          .select([
+            sql<string>`'preset'`.as("type"),
+            "id",
+            "name",
+            "plugin_instance_id as instance_id",
+          ])
+          .where("plugin_instance_id", "in", ids),
       )
       .union(
         this.db
@@ -1576,6 +1605,36 @@ export class SqlRepositories implements Repositories {
     return false;
   }
   async deleteFile(id: string) {
+    const removed = await this.db
+      .updateTable("processing_items")
+      .set({
+        current_file_id: null,
+        source_path: null,
+        details_json: null,
+        organization_json: null,
+        owner_id: null,
+      })
+      .where("current_file_id", "=", id)
+      .returning("run_id")
+      .execute();
+    for (const { run_id } of removed) {
+      await this.db
+        .updateTable("processing_runs")
+        .set({ params_json: "{}" })
+        .where("id", "=", run_id)
+        .where((eb) =>
+          eb.not(
+            eb.exists(
+              this.db
+                .selectFrom("processing_items")
+                .select("id")
+                .where("run_id", "=", run_id)
+                .where("current_file_id", "is not", null),
+            ),
+          ),
+        )
+        .execute();
+    }
     const items = await this.db
       .selectFrom("source_cleanup_items")
       .select("job_id")
@@ -1695,6 +1754,237 @@ export class SqlRepositories implements Repositories {
     const result = await query.executeTakeFirst();
     if (result.numUpdatedRows !== 1n) throw new Conflict();
   }
+  async processingPreset(id: string) {
+    return this.first<ProcessingPresetRecord>(
+      this.db.selectFrom("processing_presets").selectAll().where("id", "=", id),
+    );
+  }
+  async processingPresets() {
+    return this.rows<ProcessingPresetRecord>(
+      this.db
+        .selectFrom("processing_presets")
+        .selectAll()
+        .orderBy("name")
+        .orderBy("id"),
+    );
+  }
+  async saveProcessingPreset(
+    record: ProcessingPresetRecord,
+    expectedVersion?: number,
+  ) {
+    if (expectedVersion === undefined) {
+      await this.db
+        .insertInto("processing_presets")
+        .values(encode(record))
+        .execute();
+      return;
+    }
+    const result = await this.db
+      .updateTable("processing_presets")
+      .set(encode(record))
+      .where("id", "=", record.id)
+      .where("config_version", "=", expectedVersion)
+      .executeTakeFirst();
+    if (result.numUpdatedRows !== 1n) throw new Conflict();
+  }
+  async deleteProcessingPreset(id: string) {
+    await this.db
+      .deleteFrom("processing_presets")
+      .where("id", "=", id)
+      .execute();
+  }
+  async run(id: string) {
+    return this.first<RunRecord>(
+      this.db.selectFrom("processing_runs").selectAll().where("id", "=", id),
+    );
+  }
+  async runForRequest(actorId: string, requestId: string) {
+    return this.first<RunRecord>(
+      this.db
+        .selectFrom("processing_runs")
+        .selectAll()
+        .where("actor_id", "=", actorId)
+        .where("request_id", "=", requestId),
+    );
+  }
+  async runs(
+    actorId: string | undefined,
+    fileId: string | undefined,
+    limit: number,
+    offset: number,
+    includeSite: boolean,
+  ) {
+    let q = this.db.selectFrom("processing_runs");
+    if (!includeSite) q = q.where("site_wide", "=", 0);
+    if (actorId !== undefined) q = q.where("actor_id", "=", actorId);
+    if (fileId !== undefined)
+      q = q.where(
+        "id",
+        "in",
+        this.db
+          .selectFrom("processing_items")
+          .select("run_id")
+          .where("current_file_id", "=", fileId),
+      );
+    const count = await q
+      .select((eb) => eb.fn.countAll<string | number>().as("n"))
+      .executeTakeFirstOrThrow();
+    const runs = await this.rows<RunHeader>(
+      q
+        .select([
+          "id",
+          "name",
+          "plugin_id",
+          "plugin_version",
+          "kind",
+          "external",
+          "created_at",
+          "confirmed_at",
+        ])
+        .orderBy("created_at", "desc")
+        .orderBy("id")
+        .limit(limit)
+        .offset(offset),
+    );
+    const rows = runs.length
+      ? await this.db
+          .selectFrom("processing_items")
+          .select(["run_id", "status"])
+          .where(
+            "run_id",
+            "in",
+            runs.map((run) => run.id),
+          )
+          .execute()
+      : [];
+    const statuses = groupRows(rows, (row) => row.run_id);
+    return {
+      items: runs.map((run) => ({
+        ...run,
+        statuses: statuses.get(run.id) ?? [],
+      })),
+      total: integer(count.n),
+    };
+  }
+  async insertRun(run: RunRecord) {
+    await this.db.insertInto("processing_runs").values(encode(run)).execute();
+  }
+  async confirmRun(id: string, at: number) {
+    const result = await this.db
+      .updateTable("processing_runs")
+      .set({ confirmed_at: at, updated_at: at })
+      .where("id", "=", id)
+      .where("confirmed_at", "is", null)
+      .executeTakeFirst();
+    if (result.numUpdatedRows !== 1n) throw new Conflict();
+  }
+  async processingItem(id: string) {
+    return this.first<ItemRecord>(
+      this.db.selectFrom("processing_items").selectAll().where("id", "=", id),
+    );
+  }
+  async processingItems(runId: string) {
+    return this.rows<ItemRecord>(
+      this.db
+        .selectFrom("processing_items")
+        .selectAll()
+        .where("run_id", "=", runId)
+        .orderBy("position"),
+    );
+  }
+  async insertProcessingItem(item: ItemRecord) {
+    await this.db.insertInto("processing_items").values(encode(item)).execute();
+  }
+  async saveProcessingItem(item: ItemRecord) {
+    const result = await this.db
+      .updateTable("processing_items")
+      .set(encode({ ...item, updated_at: Date.now() }))
+      .where("id", "=", item.id)
+      .executeTakeFirst();
+    if (result.numUpdatedRows !== 1n) throw new Conflict();
+  }
+  async temporaryInUse(name: string) {
+    return !!(await this.db
+      .selectFrom("files")
+      .select("id")
+      .where("temp_path", "=", name)
+      .unionAll(
+        this.db
+          .selectFrom("processing_items")
+          .select("id")
+          .where("preview_name", "=", name),
+      )
+      .executeTakeFirst());
+  }
+  async processingPreviews() {
+    return this.rows<ItemRecord>(
+      this.db
+        .selectFrom("processing_items")
+        .selectAll()
+        .where("preview_name", "is not", null),
+    );
+  }
+  async transferProcessingHistory(from: string, to: string) {
+    // The replacement keeps its ID but loses its previous public path.
+    await this.db
+      .updateTable("processing_items")
+      .set({ error: "PROCESSING_CHANGED" })
+      .where("current_file_id", "=", to)
+      .where("preview_name", "is not", null)
+      .where("status", "in", ["preview", "failed"])
+      .execute();
+    await this.db
+      .updateTable("processing_items")
+      .set({ current_file_id: to })
+      .where("current_file_id", "=", from)
+      .execute();
+  }
+  async activeManualTasks() {
+    return this.rows<Task>(
+      this.db
+        .selectFrom("tasks")
+        .selectAll()
+        .where("manual_item_id", "is not", null),
+    );
+  }
+  async removeManualTask(id: string) {
+    await this.db
+      .deleteFrom("tasks")
+      .where("id", "=", id)
+      .where("manual_item_id", "is not", null)
+      .execute();
+  }
+  async processingCredential(kind: "session" | "token", id: string) {
+    return this.first<Credential>(
+      this.db
+        .selectFrom(kind === "token" ? "api_tokens" : "sessions")
+        .selectAll()
+        .where("id", "=", id),
+    );
+  }
+  async countProcessingCall(
+    actorId: string,
+    presetId: string,
+    day: string,
+    limit: number,
+  ) {
+    await this.db
+      .deleteFrom("processing_usage")
+      .where("day", "<", day)
+      .execute();
+    const row = await this.db
+      .insertInto("processing_usage")
+      .values({ actor_id: actorId, preset_id: presetId, day, calls: 1 })
+      .onConflict((oc) =>
+        oc
+          .columns(["actor_id", "preset_id", "day"])
+          .doUpdateSet({ calls: sql`processing_usage.calls + 1` })
+          .where("processing_usage.calls", "<", limit),
+      )
+      .returning("calls")
+      .executeTakeFirst();
+    return !!row;
+  }
   async tasks(id: string) {
     return this.rows<Task>(
       this.db
@@ -1713,6 +2003,7 @@ export class SqlRepositories implements Repositories {
   async insertTask(v: Task) {
     if (
       v.kind === "action" &&
+      !v.manual_item_id &&
       (await this.pipeline(v.pipeline_id!))?.kind !== "post_save"
     )
       throw new Conflict("Expected post-save pipeline");
@@ -1794,6 +2085,10 @@ export class SqlRepositories implements Repositories {
       query = query.where("file_id", "not in", options.excludedFiles);
     if (options.excludedTasks.length)
       query = query.where("id", "not in", options.excludedTasks);
+    if (options.kind === "action")
+      query = query.orderBy(
+        sql<number>`case when manual_item_id is null then 0 else 1 end`,
+      );
     if (options.kind === "write") {
       // Admission includes writes that have not claimed their database row yet.
       const active = options.activeWriteFiles.length

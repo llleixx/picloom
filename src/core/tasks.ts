@@ -1,6 +1,7 @@
 import type { FileContext, Metadata } from "@picloom/plugin-sdk";
 import type { OrganizationUpdate } from "../../shared/organization";
-import type { Organization } from "./organization";
+import { parseOrganizationUpdate, type Organization } from "./organization";
+import type { Processing } from "./processing";
 import { verifySiteAccess, type Identity } from "./auth";
 import { messageText } from "../../shared/config";
 import { pluginErrorCode } from "./errors";
@@ -56,6 +57,7 @@ export class TaskExecutor {
     private cache: ImageCache,
     private temporary: TemporarySpace,
     private organization: Organization,
+    private processing: Processing,
     private download: (
       file: FileRecord,
       path: string,
@@ -189,9 +191,7 @@ export class TaskExecutor {
           !["pending", "failed"].includes(task.status)
         )
           continue;
-        task.status = "cancelled";
-        task.next_run_at = null;
-        await r.saveTask(task);
+        await this.cancelPending(r, task);
       }
       for (const replica of replicas) {
         if (
@@ -343,12 +343,23 @@ export class TaskExecutor {
       );
     if (needsSource(await this.db.read((r) => r.tasks(fileId)))) return;
     await this.flight.wait(fileId);
-    await this.temporary.remove(join(this.config.root, "temp", file.temp_path));
-    await this.db.transaction(async (r) => {
+    const released = await this.db.transaction(async (r) => {
       const current = requireValue(await r.file(fileId));
+      if (!current.temp_path || needsSource(await r.tasks(fileId))) return;
+      const name = current.temp_path;
       current.temp_path = null;
       await r.saveFile(current, current.status);
+      if (!(await r.temporaryInUse(name))) return name;
     });
+    if (released)
+      await this.temporary.remove(join(this.config.root, "temp", released));
+  }
+  private async cancelPending(r: Repositories, task: Task) {
+    if (task.manual_item_id)
+      return this.processing.fail(r, task, "FILE_DELETING", true);
+    task.status = "cancelled";
+    task.next_run_at = null;
+    await r.saveTask(task);
   }
   private async cleanup(file: FileRecord) {
     if (["failed", "deleting"].includes(file.status)) {
@@ -370,9 +381,7 @@ export class TaskExecutor {
             (!terminal(task) ||
               (task.kind === "write" && task.status === "failed"))
           ) {
-            task.status = "cancelled";
-            task.next_run_at = null;
-            await r.saveTask(task);
+            await this.cancelPending(r, task);
           }
         }
         for (const replica of replicas) {
@@ -451,6 +460,7 @@ export class TaskExecutor {
         ? requireValue(await r.replica(task.replica_id))
         : null;
       if (replica?.status === "deleted") return null;
+      if (task.manual_item_id) await this.processing.claim(r, task);
       task.status = "running";
       task.attempts++;
       await r.saveTask(task, "pending");
@@ -459,6 +469,17 @@ export class TaskExecutor {
         await r.saveReplica(replica);
       }
       return { task, file, replica };
+    });
+  }
+  private pipelineSteps(pipelineId: string | null) {
+    return this.db.read(async (r) => {
+      const pipeline = pipelineId ? await r.pipeline(pipelineId) : null;
+      if (!pipeline || pipeline.kind !== "post_save")
+        throw new AppError(
+          "PIPELINE_MISSING",
+          "Post-save pipeline was deleted",
+        );
+      return r.steps(pipeline.id);
     });
   }
   private async run({
@@ -504,21 +525,40 @@ export class TaskExecutor {
     let decision: "pass" | "block" | "delete" = "pass";
     const results: ProcessingResult[] = [];
     let organizationUpdate: OrganizationUpdate = {};
+    let draft: ReturnType<Organization["stageManualChanges"]> | undefined;
+    let preview: { path: string; metadata: Metadata } | undefined;
     const finishAction = async (
       r: Repositories,
       current: FileRecord,
       replacement?: FileRecord,
     ) => {
-      if (decision !== "delete")
-        await this.organization.write(
-          r,
-          current.id,
-          current.owner_id,
-          organizationUpdate,
-          { ignoreMissing: true },
-        );
-      const target = replacement ?? current;
-      target.processing_results_json = results.length ? results : null;
+      if (task.manual_item_id) {
+        const result = results[0];
+        const accepted =
+          result?.organization && draft
+            ? {
+                ...result,
+                organization: await draft.commit(r, result.organization),
+              }
+            : result;
+        await this.processing.finish(r, task, current, accepted, {
+          replacementId: replacement?.id,
+          preview,
+        });
+        if (!replacement) return;
+        replacement.processing_results_json = current.processing_results_json;
+      } else {
+        if (decision !== "delete")
+          await this.organization.write(
+            r,
+            current.id,
+            current.owner_id,
+            organizationUpdate,
+            { ignoreMissing: true },
+          );
+        const target = replacement ?? current;
+        target.processing_results_json = results.length ? results : null;
+      }
       if (replacement) {
         await replaceFile(
           r,
@@ -541,17 +581,6 @@ export class TaskExecutor {
       controller.signal.throwIfAborted();
       const ctx = this.context(controller.signal);
       if (task.kind === "action") {
-        const steps = await this.db.read(async (r) => {
-          const pipeline = task.pipeline_id
-            ? await r.pipeline(task.pipeline_id)
-            : null;
-          if (!pipeline || pipeline.kind !== "post_save")
-            throw new AppError(
-              "PIPELINE_MISSING",
-              "Post-save pipeline was deleted",
-            );
-          return r.steps(pipeline.id);
-        });
         let record: FileContext = {
           id: file.id,
           createdAt: file.created_at,
@@ -561,31 +590,44 @@ export class TaskExecutor {
             this.organization.read(r, file.id),
           ),
         };
-        let path: string | undefined;
-        let metadata: Metadata = {
+        const manual = task.manual_item_id
+          ? await this.processing.start(task.manual_item_id, file)
+          : undefined;
+        const steps = manual
+          ? manual.stage
+            ? [{ id: manual.stepId, stage: manual.stage }]
+            : []
+          : await this.pipelineSteps(task.pipeline_id);
+        let path = manual?.artifact?.path;
+        let metadata: Metadata = manual?.artifact?.metadata ?? {
           mimeType: file.mime_type,
           byteSize: file.byte_size,
           width: file.width,
           height: file.height,
         };
-        let replaced = false;
+        let replaced = !!manual?.artifact;
         const data = pipelineData();
         for (const step of steps) {
           activeStep = { id: step.id, name: step.id };
-          controller.signal.throwIfAborted();
-          if ((await this.db.read((r) => r.file(file.id)))?.status !== "ready")
-            throw new AppError("FILE_DELETING", "File is no longer available");
-          const stage = this.plugins.acquire(
-            step.plugin_instance_id,
-            "post_save",
-          );
-          const definition = this.plugins.definition(stage.record);
-          activeStep.name = messageText(
-            definition,
-            definition.defaultLocale,
-            "package.name",
-          );
+          const stage =
+            "stage" in step
+              ? step.stage
+              : this.plugins.acquire(step.plugin_instance_id, "post_save");
           try {
+            controller.signal.throwIfAborted();
+            if (
+              (await this.db.read((r) => r.file(file.id)))?.status !== "ready"
+            )
+              throw new AppError(
+                "FILE_DELETING",
+                "File is no longer available",
+              );
+            const definition = this.plugins.definition(stage.record);
+            activeStep.name = messageText(
+              definition,
+              definition.defaultLocale,
+              "package.name",
+            );
             if (path === undefined) {
               path = await sourcePath();
               metadata = await identify(
@@ -605,15 +647,29 @@ export class TaskExecutor {
               controller.signal,
             );
             let active = true;
-            const catalog = this.organization.scope(
-              file.owner_id,
-              controller.signal,
-              () => active,
-            );
+            if (manual)
+              draft = this.organization.stageManualChanges(
+                record,
+                manual.kind,
+                controller.signal,
+                () => active,
+              );
+            const catalog =
+              draft?.catalog ??
+              this.organization.scope(
+                file.owner_id,
+                controller.signal,
+                () => active,
+              );
             try {
+              if (manual) {
+                await this.processing.beforeInvoke(manual.stepId, file);
+                controller.signal.throwIfAborted();
+              }
               const result = await stage.runtime.process(
                 {
-                  operationId: `${id}:${step.id}`,
+                  operationId: manual?.stepId ?? `${id}:${step.id}`,
+                  ...(manual ? { manual: { params: manual.params } } : {}),
                   record: structuredClone(record),
                   publicPath: publicPath(file.public_prefix, file.logical_key),
                   url:
@@ -639,6 +695,11 @@ export class TaskExecutor {
                 !["pass", "replace", "block", "delete"].includes(
                   result.status,
                 ) ||
+                (manual &&
+                  ((result.status !== "pass" && result.status !== "replace") ||
+                    (manual.kind === "transform" && "organization" in result) ||
+                    (manual.kind === "organize" &&
+                      result.status === "replace"))) ||
                 Object.keys(result).some(
                   (key) =>
                     !["status", "output", "organization", "details"].includes(
@@ -680,11 +741,19 @@ export class TaskExecutor {
                     throw new Error();
                   assertJson(result.details);
                 }
-                next = await this.organization.applyUpdate(
-                  file.owner_id,
-                  record.organization,
-                  result.organization,
-                );
+                next = manual
+                  ? {
+                      organization: record.organization,
+                      update:
+                        result.organization === undefined
+                          ? {}
+                          : parseOrganizationUpdate(result.organization),
+                    }
+                  : await this.organization.applyUpdate(
+                      file.owner_id,
+                      record.organization,
+                      result.organization,
+                    );
                 completed = {
                   stepId: step.id,
                   pluginId: stage.record.plugin_id,
@@ -731,7 +800,9 @@ export class TaskExecutor {
         }
         activeStep = undefined;
         controller.signal.throwIfAborted();
-        if (replaced && decision !== "delete") {
+        if (replaced && manual?.preview) {
+          preview = { path: path!, metadata };
+        } else if (replaced && decision !== "delete") {
           const nextId = crypto.randomUUID();
           const next: FileRecord = {
             ...file,
@@ -908,12 +979,14 @@ export class TaskExecutor {
             await finishAction(r, currentFile);
           }
         }
+        if (task.manual_item_id) return;
         current.status = "success";
         current.last_error = null;
         current.next_run_at = null;
         if (replica) await r.saveReplica(replica);
         await r.saveTask(current, "running");
       });
+      if (preview) owned.delete(preview.path);
       if (decision === "delete" || replacement) this.cancel(file.id);
     } catch (error) {
       if (replacement) {
@@ -941,6 +1014,18 @@ export class TaskExecutor {
           return;
         }
         const cancelled = t.kind === "action" && f.status === "deleting";
+        const code =
+          error instanceof AppError
+            ? error.code
+            : isPluginError(error)
+              ? pluginErrorCode(error.code)
+              : t.kind === "delete"
+                ? "DELETE_FAILED"
+                : t.kind === "write"
+                  ? "WRITE_FAILED"
+                  : "ACTION_FAILED";
+        if (t.manual_item_id)
+          return this.processing.fail(r, t, code, cancelled);
         // Never overwrite a concurrent user deletion. Keep completed decisions even
         // when a later plugin throws, times out or returns an invalid result.
         if (t.kind === "action" && f.status === "ready" && results.length) {
@@ -973,17 +1058,7 @@ export class TaskExecutor {
             : "failed";
         t.next_run_at =
           t.status === "pending" ? Date.now() + 1000 * 2 ** t.attempts : null;
-        t.last_error = cancelled
-          ? null
-          : error instanceof AppError
-            ? error.code
-            : isPluginError(error)
-              ? pluginErrorCode(error.code)
-              : t.kind === "delete"
-                ? "DELETE_FAILED"
-                : t.kind === "write"
-                  ? "WRITE_FAILED"
-                  : "ACTION_FAILED";
+        t.last_error = cancelled ? null : code;
         if (t.last_error && activeStep) {
           const failure = { code: t.last_error, step: activeStep };
           t.last_error = JSON.stringify(failure);

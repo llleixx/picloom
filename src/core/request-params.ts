@@ -1,6 +1,7 @@
 import type { ParamsSchema } from "@picloom/package-rules";
 import { compileSchema } from "@picloom/package-rules/validate";
 import { AppError } from "./errors";
+import type { MessageCatalog } from "../../shared/config";
 import type { Parameters, Query } from "../plugins/api";
 
 export function parseQuery(search: URLSearchParams): Query {
@@ -74,4 +75,30 @@ export function parseUploadParams(
       "Expected a params JSON object (maximum 64 fields)",
     );
   }
+}
+
+export function parameterMessages(
+  messages: MessageCatalog["messages"],
+  exposed: NonNullable<ParamsSchema["properties"]>,
+) {
+  const keys = new Set(
+    Object.values(exposed).flatMap((node) => {
+      const ui = node["x-ui"];
+      return [
+        ui?.labelKey,
+        ui?.descriptionKey,
+        ui?.groupKey,
+        ...(ui?.enumKeys ?? []),
+      ].filter((key): key is string => !!key);
+    }),
+  );
+  keys.add("package.name");
+  return Object.fromEntries(
+    Object.entries(messages).map(([locale, dictionary]) => [
+      locale,
+      Object.fromEntries(
+        Object.entries(dictionary).filter(([key]) => keys.has(key)),
+      ),
+    ]),
+  );
 }

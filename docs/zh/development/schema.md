@@ -135,7 +135,8 @@ configSchema: {
 
 ## 请求参数细节 {#请求参数}
 
-- 运行时宿主只提取当前处理链步骤已勾选开放且请求中实际传入的参数键：未声明或未开放的查询参数会被直接忽略，未传入的参数在 `input.params` 中为 `undefined`（不会自动补入 `default`）。
+- 上传和访问时，宿主只提取当前处理链步骤已勾选开放且请求中实际传入的参数键：未声明或未开放的查询参数会被直接忽略，未传入的参数在 `input.params` 中为 `undefined`（不会自动补入 `default`）。
+- [单独处理已有图片](./processors/post-save.md)时，通过 `manual.paramsSchema` 声明参数，在 `input.manual.params` 中读取校验后的值。预设可限制按次开放的字段。
 - 上传表单中的 `params` 是 JSON 字符串，值必须使用真实 JSON 类型（数值不能传 `"0"`，布尔不能传 `"false"`）。
 - 访问 URL 的查询字符串（如 `?width=800&blur=false`）由宿主按声明类型解析；同一标量参数不能重复传。
 - 把 Schema 抽成独立常量时，写成 `as const satisfies ConfigSchema`（从 `@picloom/plugin-sdk` 导入 `ConfigSchema` / `ParamsSchema`，或从 `@picloom/theme-sdk` 导入 `ThemeConfigSchema`）即可在 `definePlugin` / `defineTheme` 中保留完整类型推导。

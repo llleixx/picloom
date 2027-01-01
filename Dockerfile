@@ -3,6 +3,7 @@ WORKDIR /app
 
 FROM base AS dependencies
 COPY package.json bun.lock ./
+COPY patches ./patches
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile
 
@@ -23,6 +24,7 @@ RUN mkdir -p /out \
 
 FROM base AS notices
 COPY package.json bun.lock ./
+COPY patches ./patches
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile --production \
     && mkdir -p /notices \

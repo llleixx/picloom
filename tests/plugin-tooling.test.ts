@@ -48,6 +48,17 @@ toolingTest(
   async () => {
     const root = await mkdtemp(join(tmpdir(), "picloom-tooling-"));
     const f = await fixture();
+    // Serve only the local @picloom releases so starter dependency pins stay intact.
+    const packages = new Map<string, Blob | string>();
+    const registry = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request) {
+        const path = decodeURIComponent(new URL(request.url).pathname);
+        const body = packages.get(path);
+        return body ? new Response(body) : new Response(null, { status: 404 });
+      },
+    });
     try {
       const bin = join(root, "bin");
       await mkdir(bin);
@@ -91,17 +102,33 @@ toolingTest(
         );
         expect(entries).toContain("package/package.json");
         expect(entries).not.toContain("package/dist/removed-module.d.ts");
-        return output;
+        const pkg = await Bun.file(
+          join(repository, directory, "package.json"),
+        ).json();
+        const { name, version } = pkg;
+        const tarball = new URL(name + ".tgz", registry.url);
+        packages.set(tarball.pathname, Bun.file(output));
+        packages.set(
+          "/" + name,
+          JSON.stringify({
+            name,
+            "dist-tags": { latest: version },
+            versions: {
+              [version]: { ...pkg, dist: { tarball: tarball.href } },
+            },
+          }),
+        );
+        return { name, version, output };
       };
       await run(["bun", "run", "build:plugin-tools"], repository);
-      const rules = await pack("package-rules");
+      await pack("package-rules");
       const sdk = await pack("plugin-sdk");
       const tools = await pack("tools/plugin-tools");
       const creator = await pack("tools/create-plugin");
       const launcher = join(root, "launcher");
       await mkdir(launcher);
       await writeFile(join(launcher, "package.json"), '{"private":true}');
-      await run(["bun", "add", "--ignore-scripts", creator], launcher);
+      await run(["bun", "add", "--ignore-scripts", creator.output], launcher);
       const cli = join(
         launcher,
         "node_modules/@picloom/create-plugin/index.js",
@@ -135,27 +162,37 @@ toolingTest(
         await readFile(join(storageStarter, "src/index.ts"), "utf8"),
       ).toContain('kind: "storage"');
 
-      const packagePath = join(project, "package.json");
-      const pkg = await Bun.file(packagePath).json();
-      pkg.devDependencies["@picloom/plugin-sdk"] = `file:${sdk}`;
-      pkg.devDependencies["@picloom/plugin-tools"] = `file:${tools}`;
-      pkg.overrides = { "@picloom/package-rules": `file:${rules}` };
       expect(await Bun.file(join(project, "scripts/build.ts")).exists()).toBe(
         false,
       );
-      await Bun.write(packagePath, JSON.stringify(pkg));
-      await run(["bun", "install", "--ignore-scripts"], project);
-      await run(["bun", "run", "typecheck"], project);
-      await run(["bun", "run", "check"], project);
-      await run(["bun", "run", "build"], project);
+      const buildStarter = async (directory: string) => {
+        const pkg = await Bun.file(join(directory, "package.json")).json();
+        expect(pkg.devDependencies).toMatchObject({
+          [sdk.name]: sdk.version,
+          [tools.name]: tools.version,
+        });
+        await Bun.write(
+          join(directory, "bunfig.toml"),
+          `[install.scopes]\n"@picloom" = "${registry.url}"\n`,
+        );
+        const cache = join(root, "cache");
+        await run(
+          ["bun", "install", "--ignore-scripts", "--cache-dir", cache],
+          directory,
+        );
+        for (const command of ["typecheck", "check", "build"])
+          await run(["bun", "run", command], directory);
+      };
+      await buildStarter(project);
 
       let currentId = "example.my-plugin";
       let currentVersion = "0.1.0";
       const artifact = () =>
         join(project, "dist", `${currentId}-${currentVersion}.zip`);
-      const install = async () => {
-        const bytes = await Bun.file(artifact()).bytes();
-        expect([...extractPackageArchive(bytes).keys()].sort()).toEqual([
+      const install = async (archive = artifact()) => {
+        const bytes = await Bun.file(archive).bytes();
+        const files = extractPackageArchive(bytes);
+        expect([...files.keys()].sort()).toEqual([
           "LICENSE",
           "index.js",
           "plugin.json",
@@ -174,6 +211,7 @@ toolingTest(
         });
         expect(installed.status).toBe(201);
         expect((await installed.json()).status).toBe("loaded");
+        return JSON.parse(new TextDecoder().decode(files.get("plugin.json")));
       };
       await install();
       const profile = await f.app.configuration.profileEditor(f.profileId);
@@ -197,6 +235,66 @@ toolingTest(
       const download = await f.request(new URL(file.url).pathname);
       expect(download.status).toBe(200);
       await download.arrayBuffer();
+
+      const review = join(root, "review");
+      await run([cli, review, "--kind", "post-save"], launcher);
+      const manual = {
+        kind: "transform",
+        direct: true,
+        external: false,
+        paramsSchema: {
+          type: "object",
+          properties: { maxWidth: { type: "integer", minimum: 1 } },
+          additionalProperties: false,
+        },
+      };
+      const reviewPath = join(review, "src/index.ts");
+      const starter = await readFile(reviewPath, "utf8");
+      await Bun.write(
+        reviewPath,
+        starter
+          .replace(
+            "post_save: {",
+            `post_save: { manual: ${JSON.stringify(manual)},`,
+          )
+          .replace(
+            "width > config.maxWidth",
+            "!input.manual && width > config.maxWidth",
+          )
+          .replace(
+            "maxWidth: config.maxWidth",
+            "maxWidth: input.manual?.params.maxWidth ?? config.maxWidth",
+          ),
+      );
+      await buildStarter(review);
+      const manifest = await install(
+        join(review, "dist/example.review-0.1.0.zip"),
+      );
+      expect(manifest.stages.post_save.manual).toEqual(manual);
+      const source = {
+        type: "plugin",
+        pluginId: manifest.id,
+        version: manifest.version,
+      };
+      const options = await f.request("/api/processing-options");
+      expect(await options.json()).toContainEqual(
+        expect.objectContaining({ source, paramsSchema: manual.paramsSchema }),
+      );
+      const runReview = await f.request("/api/processing-runs", "POST", {
+        requestId: crypto.randomUUID(),
+        source,
+        fileIds: [file.id],
+        params: { maxWidth: 1 },
+      });
+      expect(runReview.status).toBe(202);
+      await f.app.files.sweep();
+      const result = await f.request(
+        "/api/processing-runs/" + (await runReview.json()).id,
+      );
+      expect((await result.json()).items[0]).toMatchObject({
+        status: "success",
+        details: { width: row!.width, maxWidth: 1 },
+      });
 
       currentVersion = "0.1.1";
       await Bun.write(
@@ -300,6 +398,7 @@ toolingTest(
           processor,
       );
     } finally {
+      await registry.stop(true);
       await f.close();
       await rm(root, { recursive: true, force: true });
     }
