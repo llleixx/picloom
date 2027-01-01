@@ -4,8 +4,6 @@
 !package.json
 !LICENSE
 !bun.lock
-!patches/
-!patches/**
 !src/
 !src/**
 src/**/*.md
