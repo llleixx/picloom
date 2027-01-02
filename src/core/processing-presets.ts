@@ -8,6 +8,7 @@ import {
 } from "../../shared/config";
 import {
   PROCESSING_PARAM_LIMIT,
+  manualProcessing,
   PROCESSING_PARAM_JSON_LIMIT,
   type ProcessingOption,
   type ProcessingPreset,
@@ -23,7 +24,11 @@ import {
 } from "../persistence/port";
 import type { PluginManager } from "../plugins/manager";
 import { AppError, Conflict, requireValue } from "./errors";
-import { parameterMessages, requestParameters } from "./request-params";
+import {
+  invalidParams,
+  parameterMessages,
+  requestParameters,
+} from "./request-params";
 import {
   hasFileAccess,
   hasSiteAccess,
@@ -47,11 +52,6 @@ function allowed(actor: Identity, kind: ProcessingOption["kind"]) {
         : hasFileAccess(actor, "files:delete") &&
           hasFileAccess(actor, "files:upload")))
   );
-}
-function declaration(manifest: PluginManifest) {
-  return manifest.kind === "processor"
-    ? manifest.stages.post_save?.manual
-    : undefined;
 }
 function exposedParameters(
   properties: NonNullable<ParamsSchema["properties"]>,
@@ -79,31 +79,38 @@ function exposedParameters(
   } while (fields.size < size);
   return Object.fromEntries(fields.values());
 }
-export function checkParamSize(values: ProcessingPreset["defaultParams"]) {
+export function checkParamSize(
+  values: ProcessingPreset["defaultParams"],
+  path = "/params",
+) {
   const keys = Object.keys(values);
   if (keys.length > PROCESSING_PARAM_LIMIT)
-    throw new AppError(
-      "INVALID_PARAMS",
+    throw invalidParams(
       `Processing parameters exceed ${PROCESSING_PARAM_LIMIT} keys`,
+      path,
     );
   if (JSON.stringify(values).length > PROCESSING_PARAM_JSON_LIMIT)
-    throw new AppError(
-      "INVALID_PARAMS",
+    throw invalidParams(
       `Serialized processing parameters exceed ${PROCESSING_PARAM_JSON_LIMIT} UTF-16 code units`,
+      path,
     );
   return keys;
 }
 export function validateParams(
   schema: ParamsSchema | undefined,
   values: ProcessingPreset["defaultParams"],
+  path = "/params",
 ) {
-  const keys = checkParamSize(values);
-  if (keys.some((key) => !Object.hasOwn(schema?.properties ?? {}, key)))
-    throw new AppError(
-      "INVALID_PARAMS",
+  const keys = checkParamSize(values, path);
+  const unknown = keys.find(
+    (key) => !Object.hasOwn(schema?.properties ?? {}, key),
+  );
+  if (unknown !== undefined)
+    throw invalidParams(
       "Unknown or disabled processing parameters",
+      path + "/" + pointer(unknown),
     );
-  requestParameters(schema, keys, values, "body");
+  requestParameters(schema, keys, values, "body", path);
 }
 export const changed = () =>
   new AppError("PROCESSING_CHANGED", "The image or preset changed", 409);
@@ -210,7 +217,7 @@ export class ProcessingPresets {
     prepared: Awaited<ReturnType<PluginManager["prepare"]>>,
     old?: ProcessingPresetRecord,
   ) {
-    const manual = declaration(this.plugins.definition(prepared.record));
+    const manual = manualProcessing(this.plugins.definition(prepared.record));
     const name = input.name.trim();
     if (
       !manual ||
@@ -224,7 +231,7 @@ export class ProcessingPresets {
         "CONFIG_INVALID",
         "Invalid preset, parameters or member call limit",
       );
-    validateParams(manual.paramsSchema, input.defaultParams);
+    validateParams(manual.paramsSchema, input.defaultParams, "/defaultParams");
     prepared.record.name = name;
     const p: ProcessingPresetRecord = {
       ...(old ?? entity()),
@@ -269,7 +276,7 @@ export class ProcessingPresets {
     manifest: PluginManifest,
     preset?: ProcessingPresetRecord,
   ): ProcessingOption | undefined {
-    const manual = declaration(manifest);
+    const manual = manualProcessing(manifest);
     if (!manual || !allowed(actor, manual.kind)) return;
     if (preset) {
       if (

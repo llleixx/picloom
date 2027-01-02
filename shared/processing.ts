@@ -1,3 +1,4 @@
+import type { PluginManifest } from "./config";
 import type { Static } from "@sinclair/typebox";
 import type { processing } from "./contracts/processing";
 
@@ -20,3 +21,9 @@ export type ProcessingItem = ProcessingRun["items"][number];
 export type ProcessingRunInput = Static<
   typeof processing.createProcessingRun.body
 >;
+
+export function manualProcessing(manifest: PluginManifest) {
+  return manifest.kind === "processor"
+    ? manifest.stages.post_save?.manual
+    : undefined;
+}

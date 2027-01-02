@@ -1,4 +1,4 @@
-import { comparePluginVersions } from "../web/src/lib/plugin-versions";
+import { comparePluginVersions } from "../shared/plugin-versions";
 import { test, expect } from "bun:test";
 import { definePlugin, type Config } from "@picloom/plugin-sdk";
 import { fixture } from "./helpers";

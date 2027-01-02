@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { comparePluginVersions } from "@/lib/plugin-versions";
+import {
+  comparePluginVersions,
+  isPluginUpgradeTarget,
+} from "../../../shared/plugin-versions";
 import {
   Dialog,
   DialogContent,
@@ -16,7 +19,6 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet";
-import { manualPlugin } from "@/lib/processing";
 import ProcessingPresetSheet from "./ProcessingPresetSheet.vue";
 import PluginConfigurationEditor from "./PluginConfigurationEditor.vue";
 import { savePipeline } from "@/lib/plugin-draft";
@@ -51,14 +53,7 @@ const editing = ref(false);
 const presetUpgrade = ref<{ id: string; version: string }>();
 function versions(u: PluginUsage) {
   return plugins.value
-    .filter(
-      (p) =>
-        p.id === props.pluginId &&
-        p.source === "external" &&
-        comparePluginVersions(p.version, u.version) > 0 &&
-        (!u.stage || p.supportedStages?.includes(u.stage)) &&
-        (u.ownerType !== "preset" || !!manualPlugin(p)),
-    )
+    .filter((p) => p.id === props.pluginId && isPluginUpgradeTarget(p, u))
     .sort((a, b) => comparePluginVersions(b.version, a.version));
 }
 const outdated = computed(() => usages.value.filter((u) => versions(u).length));

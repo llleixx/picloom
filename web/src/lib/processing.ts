@@ -1,7 +1,6 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from "vue";
 import { QueryObserver, useQuery } from "@tanstack/vue-query";
 import { createEventHook } from "@vueuse/core";
-import type { PackageView } from "../../../shared/config";
 import type {
   ProcessingItem,
   ProcessingRun,
@@ -15,12 +14,6 @@ import {
   session,
   sessionCleanups,
 } from "./api";
-
-export function manualPlugin(p: PackageView) {
-  return p.manifest.kind === "processor"
-    ? p.manifest.stages.post_save?.manual
-    : undefined;
-}
 
 export function isProcessing(run: Pick<ProcessingRun, "status">) {
   return run.status === "pending" || run.status === "running";

@@ -3,7 +3,7 @@ import { t, locale } from "@/lib/i18n";
 import { computed, ref, shallowRef } from "vue";
 import { useRouter } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
-import { comparePluginVersions } from "@/lib/plugin-versions";
+import { comparePluginVersions } from "../../../shared/plugin-versions";
 import { repoUrl, useMarketplace } from "@/lib/marketplace";
 import { size as formatSize } from "@/lib/utils";
 import PluginUpgradeSheet from "@/components/PluginUpgradeSheet.vue";
