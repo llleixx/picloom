@@ -792,7 +792,7 @@ export const en = {
     "Reveal secrets and preview plugin upgrades. Automatically selects Storage and processing.",
   "tokens.setup": "Connection details",
   "tokens.connection":
-    "Site URL  {origin}\n{auth}\nOpenAPI  {openapi}\nPermissions  {permissions}",
+    "Site URL  {origin}\n{auth}\nMCP Streamable HTTP (requires MCP_ENABLED=true)  {mcp}\nExternal processing sends images to a provider and may incur charges.\nOpenAPI  {openapi}\nPermissions  {permissions}",
   "tokens.copySetup": "Copy details without token",
   "tokens.files:upload": "Upload",
   "tokens.files:upload.hint": "Upload images and view upload profiles.",

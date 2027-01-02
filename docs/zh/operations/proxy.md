@@ -63,6 +63,8 @@ sudo nginx -t && sudo nginx -s reload
 
 若 Nginx 运行在另一容器中，将两者加入同一 Docker 网络，并把上游改为 `http://picloom:7425`。
 
+启用 [MCP](../guide/integrations.md#mcp) 后，`/api/mcp` 使用管理域名。代理应保留 Host、Origin、Authorization、MCP-Protocol-Version、Mcp-Method 和 Mcp-Name，允许 POST 返回 JSON 或事件流。若代理缓冲导致客户端等待，请为该路径关闭响应缓冲。
+
 ## 获取真实客户端 IP
 
 游客每日额度等功能依赖客户端 IP。Picloom 仅在直连来源命中可信代理列表时读取 `X-Real-IP`，否则使用直连来源 IP。

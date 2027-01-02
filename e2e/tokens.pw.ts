@@ -39,7 +39,11 @@ test("a site token can be permanent and connection details omit the secret", asy
     .toContain(service.url + "/api/openapi.json");
   const details = await page.evaluate(() => navigator.clipboard.readText());
   expect(details).toContain(service.url + "/api/auth/permissions");
-  expect(details).toContain("Authorization: Bearer");
+  expect(details).toContain(service.url + "/api/mcp");
+  expect(details).toContain("MCP_ENABLED=true");
+  expect(details).toContain("Streamable HTTP");
+  expect(details).toContain("may incur charges");
+  expect(details).toContain("Authorization: Bearer <TOKEN>");
   expect(details).not.toContain(token);
 
   // The standalone request fixture has no browser cookies.

@@ -121,6 +121,7 @@ const reference = [
         text: "Settings & Environment Variables",
         link: "/reference/settings",
       },
+      { text: "MCP tools", link: "/reference/mcp-tools" },
       { text: "HTTP API", link: "/reference/http-api" },
       { text: "API operations", link: "/reference/api-operations" },
       {

@@ -69,6 +69,12 @@ HTTP_PORT=7425
 
 For domains, HTTPS, and trusted proxies, see [Domains & Reverse Proxy](./proxy.md).
 
+## Enable MCP {#mcp}
+
+Set `MCP_ENABLED=true` in your deployment’s `.env`. Recreate the application with `docker compose up -d` using your existing Compose file. For older Compose files, add `MCP_ENABLED: ${MCP_ENABLED:-false}` to the `picloom` service’s `environment`. No new port or volume is needed. To disable MCP, set it to `false` and recreate the container. Existing API tokens remain valid.
+
+For remote access, [configure the site URL and reverse proxy](./proxy.md) before [connecting a client](../guide/integrations.md#mcp). Without a configured site URL, only loopback requests without an Origin header are accepted.
+
 ## Build from Source {#build-from-source}
 
 Outside your deployment directory, clone the source repository and build the image:

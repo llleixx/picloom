@@ -69,6 +69,12 @@ HTTP_PORT=7425
 
 域名、HTTPS 与可信代理配置见 [域名与反向代理](./proxy.md)。
 
+## 启用 MCP {#mcp}
+
+在部署目录的 `.env` 中设置 `MCP_ENABLED=true`，用原 Compose 文件执行 `docker compose up -d` 重建应用容器。沿用旧版 Compose 时，在 `picloom` 服务的 `environment` 中加入 `MCP_ENABLED: ${MCP_ENABLED:-false}`。无需新端口或数据卷。设为 `false` 并重建即可关闭，现有 API 令牌继续有效。
+
+远程使用时先配置[站点地址与反向代理](./proxy.md)，然后[连接客户端](../guide/integrations.md#mcp)。未设置站点地址时，仅支持不带 Origin 的本机回环请求。
+
 ## 从源码构建镜像
 
 在部署目录之外获取源码并构建镜像：

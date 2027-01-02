@@ -91,6 +91,7 @@ const reference = [
     text: "查阅",
     items: [
       { text: "设置与环境变量", link: "/zh/reference/settings" },
+      { text: "MCP 工具索引", link: "/zh/reference/mcp-tools" },
       { text: "HTTP API", link: "/zh/reference/http-api" },
       { text: "API 操作索引", link: "/zh/reference/api-operations" },
       {

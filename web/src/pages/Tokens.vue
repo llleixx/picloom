@@ -97,6 +97,7 @@ const connection = computed(() =>
   t("tokens.connection", {
     origin: location.origin,
     auth: "Authorization: Bearer <TOKEN>",
+    mcp: location.origin + "/api/mcp",
     openapi: location.origin + apiPath("getOpenApi"),
     permissions: location.origin + apiPath("getPermissions"),
   }),

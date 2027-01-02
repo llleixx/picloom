@@ -37,6 +37,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run api:check
       - run: bun install --cwd docs --frozen-lockfile
       - run: bun run docs:build
         env:

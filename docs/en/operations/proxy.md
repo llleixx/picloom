@@ -63,6 +63,8 @@ sudo nginx -t && sudo nginx -s reload
 
 If Nginx runs in another container, attach both containers to the same Docker network and change the upstream to `http://picloom:7425`.
 
+When [MCP](../guide/integrations.md#mcp) is enabled, route `/api/mcp` through the management domain. Preserve Host, Origin, Authorization, MCP-Protocol-Version, Mcp-Method and Mcp-Name. Allow JSON and event-stream responses to POST requests. If the proxy delays events, disable response buffering for this path.
+
 ## Forward Real Client IPs {#forward-real-client-ips}
 
 Features such as guest daily quotas rely on the client IP. Picloom reads `X-Real-IP` only when the direct connection source matches the trusted proxy list; otherwise it uses the direct peer IP.

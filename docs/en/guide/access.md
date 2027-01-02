@@ -15,7 +15,7 @@ Signed-in users can change their password on the **Account** page at the bottom 
 
 1. In **Library → API Tokens**, choose **Create** and name the token after the app or task. The default lifetime is 90 days. Every preset supports **Never expires** and a custom date.
 2. Pick a **Permission preset**. **Upload only** is the default. **Manage my files** selects all personal permissions, including **Process images**. **Manage the site** selects every site module and sensitive permission your role can grant. **Custom permissions** starts with an empty selection. You can also adjust any preset with the checkboxes.
-3. Select **Create token** and copy the token. Picloom displays it once. **Copy details without token** copies the site URL, authorization header template, OpenAPI URL and permissions URL. Supply the token separately to your tool.
+3. Select **Create token** and copy the token. Picloom displays it once. **Copy details without token** copies the site URL, authorization header template, OpenAPI URL, permissions URL and [MCP endpoint](./integrations.md#mcp). Supply the token separately to your tool.
 
 For a trusted agent that will manage the whole deployment, sign in as Owner and choose **Manage the site**. A tool that only changes the public theme needs just **Themes**. For ShareX and PicGo, use **Upload only** and follow [External Integrations](./integrations.md).
 
