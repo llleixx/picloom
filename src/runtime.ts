@@ -90,12 +90,12 @@ export async function startRuntime(
     await unlock();
     throw e;
   }
-  let serve = handler(app),
+  const active = new InFlight();
+  let serve = handler(app, active),
     maintenance = false,
     stopped = false;
   const maintenanceFlight = new InFlight();
-  const active = new InFlight(),
-    backups = new Backups(base.root, base.databaseUrl);
+  const backups = new Backups(base.root, base.databaseUrl);
   const jobs = [
     {
       run: () => app.cleanups.tick(),
@@ -193,12 +193,12 @@ export async function startRuntime(
             if (rollback) {
               await rollback();
               app = await bootstrap(base, {}, { lock: false });
-              serve = handler(app);
+              serve = handler(app, active);
               maintenance = false;
             }
             throw e;
           }
-          serve = handler(app);
+          serve = handler(app, active);
         }
         if (stopped) await app.files.tasks.pause();
         else app.files.tasks.resume();

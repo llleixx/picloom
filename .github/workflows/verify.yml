@@ -65,7 +65,7 @@ jobs:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - run: bun run test:postgres
-      - run: bun test --parallel=4 --no-orphans tests/import.test.ts tests/replacement.test.ts tests/concurrent-uploads.test.ts tests/user-deletion.test.ts tests/site-access.test.ts tests/extension-access.test.ts tests/management-api.test.ts tests/manual-processing.test.ts tests/manual-organization.test.ts tests/manual-options.test.ts
+      - run: bun test --parallel=4 --no-orphans tests/import.test.ts tests/replacement.test.ts tests/concurrent-uploads.test.ts tests/user-deletion.test.ts tests/site-access.test.ts tests/extension-access.test.ts tests/management-api.test.ts tests/manual-processing.test.ts tests/manual-organization.test.ts tests/manual-options.test.ts tests/mcp-*.test.ts
         env:
           TEST_FIXTURE_POSTGRES_URL: ${{ env.TEST_POSTGRES_URL }}
 
