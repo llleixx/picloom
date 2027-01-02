@@ -12,6 +12,7 @@ export interface Settings extends RuntimeSettings {
   guestMaxUploadBytes: number | null;
   guestDailyUploadLimit: number | null;
   databaseUrl: string;
+  mcpEnabled: boolean;
   registryUrl: string;
   trustedProxies: string[];
   root: string;
@@ -43,6 +44,7 @@ export function settings(overrides: Partial<Settings> = {}): Settings {
     guestMaxUploadBytes: null,
     guestDailyUploadLimit: null,
     databaseUrl: process.env.DATABASE_URL ?? "",
+    mcpEnabled: process.env.MCP_ENABLED === "true",
     registryUrl: process.env.REGISTRY_URL?.trim() || DEFAULT_REGISTRY_URL,
     trustedProxies: (process.env.TRUSTED_PROXIES ?? "")
       .split(",")
@@ -156,7 +158,11 @@ export function settings(overrides: Partial<Settings> = {}): Settings {
         "IMAGE_ORIGIN must be an HTTP(S) origin without a path or trailing slash",
       );
   }
-  for (const setting of ["HOTLINK_ENABLED", "HOTLINK_ALLOW_EMPTY"])
+  for (const setting of [
+    "HOTLINK_ENABLED",
+    "HOTLINK_ALLOW_EMPTY",
+    "MCP_ENABLED",
+  ])
     if (
       process.env[setting] !== undefined &&
       !["true", "false"].includes(process.env[setting]!)

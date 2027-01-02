@@ -1,5 +1,17 @@
 # External Integrations
 
+## Connect an AI client {#mcp}
+
+1. [Enable MCP](../operations/deploy.md#mcp) on the server. Use the site’s management domain, such as `https://pic.example.com`.
+2. [Create a token](./access.md#api-tokens) in **Library → API Tokens**. Grant **Read** for image search or **Themes** to change the theme. For full site management, sign in as Owner and select **Manage the site**.
+3. Choose **Streamable HTTP** in a client that supports custom headers. Set the URL to `https://pic.example.com/api/mcp`. Set `Authorization: Bearer <TOKEN>` in the client’s credential settings, replacing `<TOKEN>` with the token. Clients that require browser OAuth cannot connect directly.
+
+Try “Give me Markdown links for my five latest images.” The available [tools](../reference/mcp-tools.md) depend on the token. Check its grants if the list is empty. For a 404, check that MCP is enabled. A 401 indicates missing or invalid credentials. For a 403, check the proxy’s Host and Origin headers.
+
+A token lets the client act on your behalf. Ask to see a sample to stop at the preview. Applying a conversion to the batch can replace originals. External processing sends images to a provider and may incur charges. To upgrade a plugin, install the target version and migrate the selected configurations. When switching themes, specify any settings to carry over. Each version stores its own configuration.
+
+Use [PicGo](#picgo) or the upload API for local images. The remote MCP server cannot read files on your computer.
+
 ## Prepare a Token and Profile ID
 
 1. In **Library → API Tokens**, [create a token](./access.md#api-tokens), select **Upload** (`files:upload`), and allow the target upload profile.

@@ -1,4 +1,4 @@
-import type { ParamsSchema } from "@picloom/package-rules";
+import { pointer, type ParamsSchema } from "@picloom/package-rules";
 import { compileSchema } from "@picloom/package-rules/validate";
 import { AppError } from "./errors";
 import type { MessageCatalog } from "../../shared/config";
@@ -12,11 +12,21 @@ export function parseQuery(search: URLSearchParams): Query {
   return result;
 }
 
+export function invalidParams(message: string, path?: string) {
+  return new AppError(
+    "INVALID_PARAMS",
+    message,
+    400,
+    path ? [{ path, message }] : undefined,
+  );
+}
+
 export function requestParameters(
   schema: ParamsSchema | undefined,
   enabled: string[],
   query: Query | Record<string, unknown>,
   source: "query" | "body" = "query",
+  bodyPath?: string,
 ): Parameters {
   const result: Parameters = Object.create(null);
   const properties = schema?.properties ?? {};
@@ -44,7 +54,10 @@ export function requestParameters(
       }
     }
     if (!compileSchema(rule, "params")(value))
-      throw new AppError("INVALID_PARAMS", "Invalid parameter: " + key);
+      throw invalidParams(
+        "Invalid parameter: " + key,
+        bodyPath && bodyPath + "/" + pointer(key),
+      );
     result[key] = value as string | number | boolean;
   }
   return result;

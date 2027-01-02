@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Persistence } from "../persistence/port";
 import type { LocalUsage, SystemStatus } from "../../shared/api";
 import { localUsage } from "../infra/disk-usage";
-import { taskFailure } from "./errors";
+import { taskFailure, taskCode } from "./errors";
 export class SystemMonitor {
   private started = performance.now();
   private pending: Promise<void> | undefined;
@@ -75,10 +75,7 @@ export class SystemMonitor {
         }
         return {
           ...f,
-          error:
-            error && /^[A-Z][A-Z0-9_]{0,79}$/.test(error)
-              ? error
-              : "TASK_FAILED",
+          error: taskCode(error) ?? "TASK_FAILED",
         };
       }),
       database: this.database,

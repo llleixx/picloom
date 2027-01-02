@@ -1,5 +1,8 @@
+import type { InFlight } from "../core/concurrency";
+import { mcpHandler } from "../mcp/server";
 import {
   authorized,
+  auditWrite,
   checkAccess,
   operationFor,
   permissionView,
@@ -87,9 +90,20 @@ const view = (f: FileRecord, origin: string): FileView => ({
   error: f.last_error,
   url: origin + publicPath(f.public_prefix, f.logical_key),
 });
-export function handler(app: Application) {
-  return async (req: Request, client = "127.0.0.1"): Promise<Response> => {
-    const requestId = crypto.randomUUID();
+export function handler(app: Application, active?: InFlight) {
+  const serve = applicationHandler(app);
+  const mcp = mcpHandler(app, serve, active);
+  return (req: Request, client = "127.0.0.1") =>
+    new URL(req.url).pathname === "/api/mcp"
+      ? mcp(req, client)
+      : serve(req, client);
+}
+export function applicationHandler(app: Application) {
+  return async (
+    req: Request,
+    client: string,
+    requestId: string = crypto.randomUUID(),
+  ): Promise<Response> => {
     const requestOrigin = resolveRequestOrigin(req);
     const json = (
       value: unknown,
@@ -183,67 +197,76 @@ export function handler(app: Application) {
         }
         if (op.id === "uploadFromUrl") {
           const auth = await uploadActor();
-          const guestIp = auth ? null : normalizeGuestIp(client);
-          const input = await op.readBody();
-          if (typeof input.url !== "string" || input.url.length > 8192)
-            throw new AppError("INVALID_INPUT", "Expected url");
-          const profileId = await app.auth.resolveUploadProfile(
-            input.profileId,
-            auth,
-          );
-          await app.files.validateUpload(profileId, 1, auth, guestIp);
-          await app.files.uploadOrganization(
-            app.auth.uploadOwner(auth).ownerId,
-            input.organization,
-          );
-          const [profile] = await app.files.uploadProfiles(auth, profileId);
-          if (!profile || !("enabled" in profile))
-            throw new AppError("FORBIDDEN", "Upload profile unavailable", 403);
-          const leave = app.files.temporary.enterUpload();
-          let inputPath: string | undefined;
-          let handedOff = false;
-          try {
-            inputPath = app.files.temporary.create(profile.maxUploadBytes);
-            const name = await downloadImage(
-              input.url,
-              profile.maxUploadBytes,
-              req.signal,
-              async (stream, name, signal) => {
-                await app.files.temporary.write(
-                  inputPath!,
-                  stream,
-                  profile.maxUploadBytes,
-                  signal,
-                  "TOO_LARGE",
-                );
-                return name;
-              },
+          const upload = async () => {
+            const guestIp = auth ? null : normalizeGuestIp(client);
+            const input = await op.readBody();
+            if (typeof input.url !== "string" || input.url.length > 8192)
+              throw new AppError("INVALID_INPUT", "Expected url");
+            const profileId = await app.auth.resolveUploadProfile(
+              input.profileId,
+              auth,
             );
-            const blob = Bun.file(inputPath);
-            handedOff = true;
-            return json(
-              await app.files.upload(
-                { size: blob.size, name, stream: () => blob.stream() },
-                profileId,
-                auth,
-                req.signal,
-                {},
-                undefined,
-                guestIp,
-                inputPath,
-                input.organization,
-                true,
-              ),
-              201,
+            await app.files.validateUpload(profileId, 1, auth, guestIp);
+            await app.files.uploadOrganization(
+              app.auth.uploadOwner(auth).ownerId,
+              input.organization,
             );
-          } finally {
+            const [profile] = await app.files.uploadProfiles(auth, profileId);
+            if (!profile || !("enabled" in profile))
+              throw new AppError(
+                "FORBIDDEN",
+                "Upload profile unavailable",
+                403,
+              );
+            const leave = app.files.temporary.enterUpload();
+            let inputPath: string | undefined;
+            let handedOff = false;
             try {
-              if (inputPath && !handedOff)
-                await app.files.temporary.remove(inputPath);
+              inputPath = app.files.temporary.create(profile.maxUploadBytes);
+              const name = await downloadImage(
+                input.url,
+                profile.maxUploadBytes,
+                req.signal,
+                async (stream, name, signal) => {
+                  await app.files.temporary.write(
+                    inputPath!,
+                    stream,
+                    profile.maxUploadBytes,
+                    signal,
+                    "TOO_LARGE",
+                  );
+                  return name;
+                },
+              );
+              const blob = Bun.file(inputPath);
+              handedOff = true;
+              return json(
+                await app.files.upload(
+                  { size: blob.size, name, stream: () => blob.stream() },
+                  profileId,
+                  auth,
+                  req.signal,
+                  {},
+                  undefined,
+                  guestIp,
+                  inputPath,
+                  input.organization,
+                  true,
+                ),
+                201,
+              );
             } finally {
-              leave();
+              try {
+                if (inputPath && !handedOff)
+                  await app.files.temporary.remove(inputPath);
+              } finally {
+                leave();
+              }
             }
-          }
+          };
+          return await (auth
+            ? auditWrite(auth, op, requestId, upload)
+            : upload());
         }
         if (op.access === "uploadKey") {
           const { id, index } = op.params;

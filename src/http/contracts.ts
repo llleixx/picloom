@@ -201,6 +201,14 @@ export async function authorized(
   checkAccess(actor, op);
   if (op.query) validateQuery(op.query, new URL(req.url).searchParams);
   if (op.method === "GET" || op.method === "HEAD") return run(actor);
+  return auditWrite(actor, op, requestId, () => run(actor));
+}
+export async function auditWrite(
+  actor: Identity,
+  op: Route,
+  requestId: string,
+  run: () => Promise<Response>,
+) {
   // Never log request contents, query strings, raw URLs or staging tickets.
   const targetId = op.params.id;
   const audit = {
@@ -216,7 +224,7 @@ export async function authorized(
         : undefined,
   };
   try {
-    const response = await run(actor);
+    const response = await run();
     console.info(JSON.stringify({ ...audit, status: response.status }));
     return response;
   } catch (error) {

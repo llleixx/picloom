@@ -1,5 +1,10 @@
+import { SITE_SCOPES } from "../shared/api";
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -11,6 +16,7 @@ const composeKeys = new Set([
   "INITIAL_OWNER_USERNAME",
   "INITIAL_OWNER_PASSWORD",
   "PUBLIC_ORIGIN",
+  "MCP_ENABLED",
   "HTTP_PORT",
   "PUBLISH_ADDRESS",
   "POSTGRES_PASSWORD",
@@ -81,6 +87,7 @@ INITIAL_OWNER_USERNAME=${username}
 INITIAL_OWNER_PASSWORD=${password}
 POSTGRES_PASSWORD=${crypto.randomUUID().replaceAll("-", "")}
 PUBLIC_ORIGIN=${origin}
+MCP_ENABLED=true
 HTTP_PORT=${port}
 PUBLISH_ADDRESS=127.0.0.1
 `,
@@ -119,6 +126,75 @@ PUBLISH_ADDRESS=127.0.0.1
       signal: AbortSignal.timeout(30000),
     });
   }
+  async function checkMcp(fileId: string) {
+    const issued = await request("/api/tokens", "POST", {
+      name: "Docker smoke test",
+      scopes: SITE_SCOPES,
+    });
+    assert.equal(issued.status, 201);
+    const { token } = await issued.json();
+    for (const mode of ["legacy", "auto"] as const) {
+      const sdk = new Client(
+        { name: "picloom-smoke", version: "1" },
+        { versionNegotiation: { mode } },
+      );
+      try {
+        await sdk.connect(
+          new StreamableHTTPClientTransport(new URL("/api/mcp", origin), {
+            requestInit: { headers: { Authorization: "Bearer " + token } },
+          }),
+        );
+        const { tools } = await sdk.listTools();
+        assert.equal(tools.length, 26);
+        async function call(name: string, args: Record<string, unknown> = {}) {
+          const result = await sdk.callTool({ name, arguments: args });
+          assert.notEqual(result.isError, true, name);
+          assert.ok(result.structuredContent, name);
+          return result.structuredContent as Record<string, unknown>;
+        }
+        const data = await call("search_images", { limit: 1 });
+        assert.ok(Array.isArray(data.items));
+        assert.equal(data.items[0]?.id, fileId);
+        if (mode === "auto") {
+          await call("list_extensions");
+          await call("list_processing_options");
+          await call("get_site_status");
+          const installed = await call("install_extension", {
+            kind: "plugin",
+            id: demoManifest.id,
+            version: demoManifest.version,
+          });
+          assert.equal(installed.alreadyInstalled, true);
+          const tag = await call("create_category", {
+            kind: "tag",
+            name: "MCP smoke",
+          });
+          assert.equal(typeof tag.id, "string");
+          const batch = await call("organize_images", {
+            kind: "tag",
+            ids: [fileId, "missing"],
+            add: [tag.id],
+          });
+          assert.deepEqual(batch.succeeded, [fileId]);
+          assert.ok(batch.requestId);
+          const detail = await sdk.callTool({
+            name: "get_image",
+            arguments: { id: fileId, includeThumbnail: true },
+          });
+          assert.ok(
+            Array.isArray(detail.content) &&
+              detail.content.some(
+                (part) =>
+                  part.type === "image" && part.mimeType === "image/webp",
+              ),
+          );
+        }
+      } finally {
+        await sdk.close();
+      }
+    }
+    console.log(backend + ": both MCP clients found the uploaded image");
+  }
   async function login() {
     const result = await request("/api/auth/login", "POST", {
       username,
@@ -155,6 +231,7 @@ PUBLISH_ADDRESS=127.0.0.1
     const uploaded = await request("/api/files", "POST", form);
     assert.equal(uploaded.status, 201, await uploaded.clone().text());
     const file = await uploaded.json();
+    await checkMcp(file.id);
     const thumbnail = await request(`/api/files/${file.id}/thumbnail`);
     assert.equal(thumbnail.status, 200);
     const metadata = await sharp(await thumbnail.arrayBuffer()).metadata();
@@ -195,9 +272,17 @@ PUBLISH_ADDRESS=127.0.0.1
       /Database initialized/,
     );
     // Recreate containers and their networks, retaining the test volumes.
+    await writeFile(
+      envFile,
+      (await readFile(envFile, "utf8")).replace(
+        "MCP_ENABLED=true",
+        "MCP_ENABLED=false",
+      ),
+    );
     await compose("down");
     await compose("up", "-d", "--no-build", "--wait", "--wait-timeout", "180");
     await login();
+    assert.equal((await request("/api/mcp", "POST", {})).status, 404);
     const plugins = await (await request("/api/plugins")).json();
     assert.ok(
       plugins.some(

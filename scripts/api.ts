@@ -1,3 +1,5 @@
+import { fromJsonSchema } from "@modelcontextprotocol/server";
+import { tools } from "../src/mcp/registry";
 import { operations, type Operation } from "../src/http/contracts";
 
 const check = process.argv.includes("--check");
@@ -77,4 +79,90 @@ for (const lang of ["en", "zh"])
   await generate(
     "docs/" + lang + "/reference/api-operations.md",
     reference(lang === "zh"),
+  );
+
+const examples = [
+  ["search_images", { limit: 5 }],
+  [
+    "start_processing",
+    {
+      fileIds: ["image-id"],
+      source: { type: "preset", presetId: "preset-id", configVersion: 1 },
+      requestId: "batch-1",
+    },
+  ],
+  ["set_theme_state", { state: "active", id: "theme-id", version: "2.0.0" }],
+  [
+    "upgrade_plugin_config",
+    { pluginId: "plugin-id", keys: ["instance-key"], targetVersion: "2.0.0" },
+  ],
+] as const;
+
+const inputs = new Map<string, ReturnType<typeof fromJsonSchema>>();
+for (const tool of tools) {
+  if (inputs.has(tool.name)) throw Error("Duplicate MCP tool: " + tool.name);
+  for (const id of tool.operations) {
+    const op = operations.find((op) => op.id === id);
+    if (
+      !op ||
+      op.access === "session" ||
+      op.access === "uploadKey" ||
+      op.id === "login"
+    )
+      throw Error(
+        tool.name + " requires an operation unavailable to tokens: " + id,
+      );
+    if (tool.readOnly && op.method !== "GET" && op.method !== "HEAD")
+      throw Error(tool.name + " declares a write operation: " + id);
+  }
+  try {
+    inputs.set(tool.name, fromJsonSchema(tool.input));
+    fromJsonSchema(tool.output);
+  } catch (cause) {
+    throw Error("Invalid MCP schema for " + tool.name, { cause });
+  }
+}
+for (const [name, args] of examples) {
+  const input = inputs.get(name);
+  if (!input || (await input["~standard"].validate(args)).issues)
+    throw Error("Invalid MCP example for " + name);
+}
+
+function toolReference(zh: boolean) {
+  const header = zh
+    ? [
+        "# MCP 工具索引",
+        "在[外部集成](../guide/integrations.md#mcp)中连接客户端。实际列表取决于令牌权限。表中列出各分支可能调用的[管理 API 操作](./api-operations.md)，一次调用只执行所需分支。",
+        "| 工具 | 用途 | 可能调用的操作 |",
+      ]
+    : [
+        "# MCP Tools",
+        "Follow [External Integrations](../guide/integrations.md#mcp) to connect. The list depends on the token. Each tool calls only the [management API operations](./api-operations.md) needed for the selected action.",
+        "| Tool | Purpose | Possible operations |",
+      ];
+  return (
+    header.join("\n\n") +
+    "\n| --- | --- | --- |\n" +
+    tools
+      .map((t) => {
+        const description = (zh ? t.zh : t.description).replaceAll("|", "\\|");
+        const ids = t.operations.map((id) => "`" + id + "`").join(", ");
+        return "| `" + t.name + "` | " + description + " | " + ids + " |";
+      })
+      .join("\n") +
+    (zh
+      ? "\n\n## 调用示例\n\n将示例中的 ID、配置键和版本替换为当前实例查询到的值。每批处理使用新的 requestId。\n\n"
+      : "\n\n## Example calls\n\nUse IDs, keys and versions from your instance. Choose a new requestId for each batch.\n\n") +
+    examples
+      .map(
+        ([name, args]) => "- `" + name + "` · `" + JSON.stringify(args) + "`",
+      )
+      .join("\n") +
+    "\n"
+  );
+}
+for (const lang of ["en", "zh"])
+  await generate(
+    "docs/" + lang + "/reference/mcp-tools.md",
+    toolReference(lang === "zh"),
   );

@@ -8,7 +8,7 @@ import ThemeLink from "@/components/ThemeLink.vue";
 import PackageTabs from "@/components/PackageTabs.vue";
 import PackageUploadStatus from "../components/PackageUploadStatus.vue";
 import { usePackageUpload } from "../lib/package-upload";
-import { comparePluginVersions } from "../lib/plugin-versions";
+import { comparePluginVersions } from "../../../shared/plugin-versions";
 import { repoUrl, useMarketplace } from "../lib/marketplace";
 import { size as formatSize } from "../lib/utils";
 import { t, locale } from "../lib/i18n";

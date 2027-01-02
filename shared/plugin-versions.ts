@@ -1,3 +1,6 @@
+import { manualProcessing } from "./processing";
+import type { PackageView, PluginUsage } from "./config";
+
 function compareIdentifiers(a: string, b: string): number {
   const numericA = /^\d+$/.test(a);
   const numericB = /^\d+$/.test(b);
@@ -24,4 +27,15 @@ export function comparePluginVersions(a: string, b: string): number {
     if (order) return order;
   }
   return preA.length - preB.length;
+}
+
+export function isPluginUpgradeTarget(target: PackageView, usage: PluginUsage) {
+  const { manifest } = target;
+  return (
+    target.status === "loaded" &&
+    target.source === "external" &&
+    comparePluginVersions(target.version, usage.version) > 0 &&
+    (!usage.stage || !!target.supportedStages?.includes(usage.stage)) &&
+    (usage.ownerType !== "preset" || !!manualProcessing(manifest))
+  );
 }

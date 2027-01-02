@@ -47,6 +47,12 @@ export function requireValue<T>(
   return value;
 }
 
+export function taskCode(value: string | null) {
+  return value === null || /^[A-Z][A-Z0-9_]{0,79}$/.test(value)
+    ? value
+    : "TASK_FAILED";
+}
+
 /** Task errors are codes, with optional failure context for a pipeline step. */
 export function taskFailure(value: string | null): {
   code: string | null;

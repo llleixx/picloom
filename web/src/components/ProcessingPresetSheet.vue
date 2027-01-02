@@ -17,11 +17,11 @@ import {
   localizePackage,
   type PluginConfiguration,
 } from "../../../shared/config";
-import type {
-  ProcessingPreset,
-  ProcessingOption,
+import {
+  manualProcessing,
+  type ProcessingPreset,
+  type ProcessingOption,
 } from "../../../shared/processing";
-import { manualPlugin } from "@/lib/processing";
 import PluginConfigurationEditor from "./PluginConfigurationEditor.vue";
 import DiscardChangesDialog from "./DiscardChangesDialog.vue";
 import ProcessingParameters from "./ProcessingParameters.vue";
@@ -50,7 +50,7 @@ const pluginQuery = useQuery({
 });
 const plugins = computed(() =>
   (pluginQuery.data.value ?? [])
-    .filter((p) => p.status === "loaded" && manualPlugin(p))
+    .filter((p) => p.status === "loaded" && manualProcessing(p.manifest))
     .map((p) => localizePackage(p, locale.value)),
 );
 const selected = computed(() =>
@@ -60,7 +60,9 @@ const selected = computed(() =>
       p.version === form.value?.plugin.version,
   ),
 );
-const manual = computed(() => selected.value && manualPlugin(selected.value));
+const manual = computed(
+  () => selected.value && manualProcessing(selected.value.manifest),
+);
 const keys = computed(() =>
   Object.keys(manual.value?.paramsSchema?.properties ?? {}),
 );

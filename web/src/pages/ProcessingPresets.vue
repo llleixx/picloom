@@ -4,9 +4,11 @@ import { useQuery } from "@tanstack/vue-query";
 import { Plus } from "lucide-vue-next";
 import { locale, t } from "@/lib/i18n";
 import { callApi, errorText, notify, queryClient } from "@/lib/api";
-import { manualPlugin } from "@/lib/processing";
 import { localizePackage } from "../../../shared/config";
-import type { ProcessingPreset } from "../../../shared/processing";
+import {
+  manualProcessing,
+  type ProcessingPreset,
+} from "../../../shared/processing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -29,7 +31,7 @@ const plugins = useQuery({
 });
 const available = computed(() =>
   (plugins.data.value ?? [])
-    .filter((p) => p.status === "loaded" && manualPlugin(p))
+    .filter((p) => p.status === "loaded" && manualProcessing(p.manifest))
     .map((p) => localizePackage(p, locale.value)),
 );
 function label(pluginId: string, version: string) {

@@ -719,7 +719,7 @@ export const zhCN = {
     "查看密钥明文，预览插件升级。勾选后会自动选中「存储与处理」。",
   "tokens.setup": "接入说明",
   "tokens.connection":
-    "站点地址  {origin}\n{auth}\nOpenAPI  {openapi}\n权限查询  {permissions}",
+    "站点地址  {origin}\n{auth}\nMCP Streamable HTTP（需启用 MCP_ENABLED=true）  {mcp}\n外部处理会将图片发送给服务商，可能产生费用。\nOpenAPI  {openapi}\n权限查询  {permissions}",
   "tokens.copySetup": "复制接入说明（不含令牌）",
   "tokens.files:upload": "上传",
   "tokens.files:upload.hint": "上传图片，查看上传配置。",
